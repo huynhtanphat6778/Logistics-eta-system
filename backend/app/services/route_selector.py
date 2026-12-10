@@ -1,5 +1,6 @@
 import math
-from dataclasses import dataclass, field
+import numbers
+from dataclasses import dataclass, field, replace
 from typing import List, Optional, Tuple, Any, Union, Dict
 
 SOURCE_ML = "ML"
@@ -9,6 +10,20 @@ SOURCE_OSRM = "OSRM"
 class NoValidRouteError(Exception):
     """Lỗi khi không có tuyến đường nào hợp lệ."""
     pass
+
+
+def _parse_drivable(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, int) and val in (0, 1):
+        return bool(val)
+    if isinstance(val, str):
+        lowered = val.strip().lower()
+        if lowered == "true":
+            return True
+        if lowered == "false":
+            return False
+    raise ValueError(f"Giá trị drivable không hợp lệ: {val!r}")
 
 
 @dataclass
@@ -23,7 +38,10 @@ class RouteCandidate:
 
     @classmethod
     def from_dict(cls, data: dict):
-        route_id = str(data.get("route_id", ""))
+        raw_id = data.get("route_id")
+        if raw_id is None or not str(raw_id).strip():
+            raise ValueError("route_id không được rỗng hoặc None")
+        route_id = str(raw_id).strip()
 
         def _parse_coord(val):
             if val is None:
@@ -36,12 +54,13 @@ class RouteCandidate:
 
         origin = _parse_coord(data.get("origin"))
         destination = _parse_coord(data.get("destination"))
+        drivable = _parse_drivable(data.get("drivable", True)) if "drivable" in data else True
 
         return cls(
             route_id=route_id,
             origin=origin,
             destination=destination,
-            drivable=data.get("drivable", True),
+            drivable=drivable,
             eta_ml=data.get("eta_ml"),
             eta_osrm=data.get("eta_osrm"),
             distance_m=data.get("distance_m")
@@ -90,27 +109,23 @@ def calculate_haversine_distance(origin, destination) -> float:
     return r * c
 
 
+def _is_valid_eta(val: Any) -> bool:
+    if val is None or isinstance(val, bool) or not isinstance(val, numbers.Real):
+        return False
+    f = float(val)
+    return math.isfinite(f) and f >= 0
+
+
 def resolve_eta(candidate: RouteCandidate) -> Tuple[Optional[float], Optional[str]]:
     """Xác định ETA và nguồn dữ liệu hợp lệ (ML -> OSRM)."""
     if not candidate.drivable:
         return None, None
 
-    # Kiểm tra tính hợp lệ của eta_ml
-    valid_ml = False
-    ml_val = candidate.eta_ml
+    if _is_valid_eta(candidate.eta_ml):
+        return float(candidate.eta_ml), SOURCE_ML
 
-    if ml_val is not None and not isinstance(ml_val, bool) and isinstance(ml_val, (int, float)):
-        if not math.isnan(ml_val) and not math.isinf(ml_val) and ml_val >= 0:
-            valid_ml = True
-
-    if valid_ml:
-        return float(ml_val), SOURCE_ML
-
-    # Fallback sang OSRM nếu eta_ml không hợp lệ
-    osrm_val = candidate.eta_osrm
-    if osrm_val is not None and not isinstance(osrm_val, bool) and isinstance(osrm_val, (int, float)):
-        if not math.isnan(osrm_val) and not math.isinf(osrm_val) and osrm_val >= 0:
-            return float(osrm_val), SOURCE_OSRM
+    if _is_valid_eta(candidate.eta_osrm):
+        return float(candidate.eta_osrm), SOURCE_OSRM
 
     return None, None
 
@@ -131,13 +146,14 @@ def needs_osrm_fallback(candidate: Union[RouteCandidate, List[RouteCandidate]]) 
 
 
 def fill_osrm_fallback(candidates: List[RouteCandidate], osrm_client) -> Tuple[List[RouteCandidate], Dict[str, str]]:
-    failures = {}
+    failures: Dict[str, str] = {}
+    copied = [replace(c) for c in candidates]
     if osrm_client is None:
-        return candidates, failures
+        return copied, failures
 
-    cache = {}
+    cache: Dict[Tuple[Tuple[float, float], Tuple[float, float]], Any] = {}
 
-    for c in candidates:
+    for c in copied:
         if not c.drivable:
             continue
 
@@ -148,68 +164,88 @@ def fill_osrm_fallback(candidates: List[RouteCandidate], osrm_client) -> Tuple[L
         if c.origin is None or c.destination is None:
             continue
 
-        cache_key = (c.origin, c.destination)
+        origin_key = tuple(c.origin)
+        dest_key = tuple(c.destination)
+        cache_key = (origin_key, dest_key)
+
         if cache_key in cache:
             res_val = cache[cache_key]
             if isinstance(res_val, Exception):
                 failures[c.route_id] = str(res_val)
             else:
-                c.eta_osrm = res_val.duration_s
-                if c.distance_m is None:
-                    c.distance_m = res_val.distance_m
+                dur_s, dist_m = res_val
+                c.eta_osrm = dur_s
+                if c.distance_m is None and dist_m is not None:
+                    c.distance_m = dist_m
             continue
 
         try:
-            res = osrm_client.route(c.origin, c.destination)
+            res = osrm_client.route(origin_key, dest_key)
             if hasattr(res, 'duration_s'):
-                c.eta_osrm = res.duration_s
-                if c.distance_m is None:
-                    c.distance_m = res.distance_m
-                cache[cache_key] = res
+                dur_s = float(res.duration_s)
+                dist_m = getattr(res, 'distance_m', None)
             else:
-                c.eta_osrm = float(res)
-                cache[cache_key] = res
+                dur_s = float(res)
+                dist_m = None
+            c.eta_osrm = dur_s
+            if c.distance_m is None and dist_m is not None:
+                c.distance_m = dist_m
+            cache[cache_key] = (dur_s, dist_m)
         except Exception as e:
             failures[c.route_id] = str(e)
             cache[cache_key] = e
 
-    return candidates, failures
+    return copied, failures
 
 
-def select_route(candidates: List[RouteCandidate]) -> SelectionResult:
+def select_route(
+    candidates: List[RouteCandidate],
+    failure_reasons: Optional[Dict[str, str]] = None,
+) -> SelectionResult:
     if not candidates:
         raise NoValidRouteError("Danh sách tuyến đường rỗng.")
 
-    excluded = []
+    failure_reasons = failure_reasons or {}
+    excluded: List[Tuple[str, str]] = []
+    excluded_ids = set()
     seen_ids = set()
     valid_candidates = []
 
+    def _add_excluded(rid: str, reason: str) -> None:
+        if rid not in excluded_ids:
+            excluded_ids.add(rid)
+            excluded.append((rid, reason))
+
     for c in candidates:
-        # 1. Lọc route_id trùng
+        # 1. Lọc tuyến không đi được trước khi kiểm tra trùng route_id
+        if not c.drivable:
+            _add_excluded(c.route_id, "không đi được")
+            continue
+
+        # 2. Lọc route_id trùng
         if c.route_id in seen_ids:
-            excluded.append((c.route_id, "route_id trùng lặp"))
+            _add_excluded(c.route_id, "route_id trùng lặp")
             continue
         seen_ids.add(c.route_id)
-
-        # 2. Lọc tuyến không đi được
-        if not c.drivable:
-            excluded.append((c.route_id, "không đi được"))
-            continue
 
         # 3. Lọc tuyến thiếu ETA
         eta, _ = resolve_eta(c)
         if eta is None:
-            excluded.append((c.route_id, "thiếu ETA"))
+            reason = f"OSRM lỗi: {failure_reasons[c.route_id]}" if c.route_id in failure_reasons else "thiếu ETA"
+            _add_excluded(c.route_id, reason)
             continue
 
         valid_candidates.append(c)
 
     if not valid_candidates:
+        if failure_reasons:
+            first_err = next(iter(failure_reasons.values()))
+            raise NoValidRouteError(f"OSRM lỗi: {first_err}")
         raise NoValidRouteError("Không có tuyến đường nào hợp lệ.")
 
     # Kiểm tra nguồn dữ liệu để tạo cảnh báo (warnings)
     sources = {resolve_eta(c)[1] for c in valid_candidates}
-    warnings = []
+    warnings: List[str] = []
     if SOURCE_OSRM in sources:
         warnings.append("Có tuyến đường dùng fallback")
     if len(sources) > 1:
@@ -250,29 +286,14 @@ def select_route_with_fallback(candidates: List[RouteCandidate], osrm_client=Non
     if not candidates:
         raise NoValidRouteError("Danh sách tuyến đường rỗng.")
 
-    # Lọc các tuyến cần gọi OSRM
-    cands_to_fill = []
-    for c in candidates:
-        if c.drivable and c.origin is not None and c.destination is not None:
-            eta, _ = resolve_eta(c)
-            if eta is None:
-                cands_to_fill.append(c)
+    working = [replace(c) for c in candidates]
+    osrm_failures: Dict[str, str] = {}
+    if osrm_client is not None and needs_osrm_fallback(working):
+        working, osrm_failures = fill_osrm_fallback(working, osrm_client)
 
-    osrm_failures = {}
-    if cands_to_fill and osrm_client is not None:
-        _, osrm_failures = fill_osrm_fallback(candidates, osrm_client)
+    res = select_route(working, failure_reasons=osrm_failures)
 
-    try:
-        res = select_route(candidates)
-    except NoValidRouteError as e:
-        if osrm_failures:
-            first_err = list(osrm_failures.values())[0]
-            raise NoValidRouteError(f"OSRM lỗi: {first_err}")
-        raise e
-
-    # Bổ sung thông tin lỗi OSRM vào danh sách excluded & warnings
-    for route_id, err_msg in osrm_failures.items():
-        res.excluded.append((route_id, f"OSRM lỗi: {err_msg}"))
+    if osrm_failures and "Gọi OSRM thất bại" not in res.warnings:
         res.warnings.append("Gọi OSRM thất bại")
 
     return res

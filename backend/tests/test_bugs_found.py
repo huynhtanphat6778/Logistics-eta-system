@@ -23,10 +23,9 @@ client = TestClient(app)
 
 
 # =====================================================================
-# NHÓM 4: Route Selector (BUG-01 .. BUG-07)
+# NHÓM 4: Route Selector (BUG-01 .. BUG-07, cả hai bản)
 # =====================================================================
 
-@pytest.mark.xfail(strict=True, reason="BUG-01: fill_osrm_fallback cache assumes object with .duration_s")
 def test_bug_01_fill_osrm_fallback_cache_float_return():
     osrm = MagicMock()
     osrm.route.return_value = 123.0
@@ -38,7 +37,6 @@ def test_bug_01_fill_osrm_fallback_cache_float_return():
     assert filled[1].eta_osrm == 123.0
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-02: list origin/destination unhashable in cache_key")
 def test_bug_02_fill_osrm_fallback_list_coords_cache():
     osrm = MagicMock()
     osrm.route.return_value = MagicMock(duration_s=100.0, distance_m=1000.0)
@@ -49,15 +47,15 @@ def test_bug_02_fill_osrm_fallback_list_coords_cache():
     assert filled[1].eta_osrm == 100.0
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-03: RouteCandidate.from_dict strict bool parsing for drivable")
 def test_bug_03_from_dict_strict_drivable():
     c = RouteCandidate.from_dict({"route_id": "R1", "drivable": "false", "eta_ml": 100.0})
     assert c.drivable is False
+    assert RouteCandidate.from_dict({"route_id": "R1b", "drivable": 0, "eta_ml": 100.0}).drivable is False
+    assert RouteCandidate.from_dict({"route_id": "R1c", "drivable": "true", "eta_ml": 100.0}).drivable is True
     with pytest.raises(ValueError):
         RouteCandidate.from_dict({"route_id": "R2", "drivable": "maybe", "eta_ml": 100.0})
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-04: resolve_eta should accept numpy numeric types")
 def test_bug_04_resolve_eta_numpy_types():
     c1 = RouteCandidate(route_id="R1", eta_ml=np.float32(120.0))
     c2 = RouteCandidate(route_id="R2", eta_ml=np.int64(90))
@@ -67,7 +65,6 @@ def test_bug_04_resolve_eta_numpy_types():
     assert eta2 == pytest.approx(90.0) and src2 is not None
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-05: duplicate route_id in excluded and duplicate warnings")
 def test_bug_05_no_duplicate_excluded_or_warnings():
     osrm = MagicMock()
     osrm.route.side_effect = RuntimeError("timeout")
@@ -80,7 +77,6 @@ def test_bug_05_no_duplicate_excluded_or_warnings():
     assert len(res.warnings) == len(set(res.warnings))
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-06: duplicate route_id checked before filtering non-drivable")
 def test_bug_06_duplicate_id_after_filtering_non_drivable():
     c_bad = RouteCandidate(route_id="R1", drivable=False, eta_ml=50.0)
     c_good = RouteCandidate(route_id="R1", drivable=True, eta_ml=100.0)
@@ -88,11 +84,58 @@ def test_bug_06_duplicate_id_after_filtering_non_drivable():
     assert res.best.route_id == "R1"
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-07: from_dict should reject None or empty route_id")
 def test_bug_07_from_dict_rejects_empty_or_none_route_id():
     for bad in (None, "", "   "):
         with pytest.raises(ValueError):
             RouteCandidate.from_dict({"route_id": bad, "eta_ml": 100.0})
+
+
+def test_group4_select_route_with_fallback_does_not_mutate_input():
+    osrm = MagicMock()
+    osrm.route.return_value = MagicMock(duration_s=150.0, distance_m=2000.0)
+    c1 = RouteCandidate(route_id="R1", origin=(10.0, 106.0), destination=(10.1, 106.1))
+    res = select_route_with_fallback([c1], osrm)
+    assert res.best.route_id == "R1"
+    assert c1.eta_osrm is None
+    assert c1.distance_m is None
+
+
+def test_group4_src_route_selector_parity():
+    import route_selector as src_rs
+    from osrm_client import OsrmError
+
+    # BUG-01 & BUG-02 on src/route_selector
+    osrm = MagicMock()
+    osrm.route.return_value = 111.0
+    c1 = src_rs.RouteCandidate(route_id="R1", origin=[10.0, 106.0], destination=[10.1, 106.1])
+    c2 = src_rs.RouteCandidate(route_id="R2", origin=[10.0, 106.0], destination=[10.1, 106.1])
+    filled, failures = src_rs.fill_osrm_fallback([c1, c2], osrm)
+    assert not failures
+    assert filled[0].eta_osrm == 111.0 and filled[1].eta_osrm == 111.0
+    assert osrm.route.call_count == 1
+
+    # BUG-03 & BUG-07 on src/route_selector
+    assert src_rs.RouteCandidate.from_dict({"route_id": "R1", "drivable": "false"}).drivable is False
+    with pytest.raises(ValueError):
+        src_rs.RouteCandidate.from_dict({"route_id": "R1", "drivable": "invalid"})
+    for bad in (None, "", "   "):
+        with pytest.raises(ValueError):
+            src_rs.RouteCandidate.from_dict({"route_id": bad})
+
+    # BUG-04 on src/route_selector
+    eta_np, src_np = src_rs.resolve_eta(src_rs.RouteCandidate(route_id="R_NP", eta_ml=np.float32(80.0)))
+    assert eta_np == pytest.approx(80.0) and src_np == src_rs.SOURCE_ML
+
+    # BUG-05 & BUG-06 on src/route_selector
+    osrm_err = MagicMock()
+    osrm_err.route.side_effect = OsrmError("down")
+    r_bad = src_rs.RouteCandidate(route_id="R1", drivable=False, eta_ml=10.0)
+    r_good = src_rs.RouteCandidate(route_id="R1", drivable=True, eta_ml=50.0)
+    r_fail = src_rs.RouteCandidate(route_id="R_F", origin=(10.0, 106.0), destination=(10.1, 106.1))
+    res = src_rs.select_route_with_fallback([r_bad, r_good, r_fail], osrm_err)
+    assert res.best.route_id == "R1"
+    excluded_ids = [rid for rid, _ in res.excluded]
+    assert len(excluded_ids) == len(set(excluded_ids))
 
 
 # =====================================================================

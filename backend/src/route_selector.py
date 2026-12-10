@@ -20,6 +20,7 @@ Fallback OSRM thật (select_route_with_fallback)
 from __future__ import annotations
 
 import math
+import numbers
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -44,6 +45,20 @@ def _as_coord(value: Any) -> Optional[Coord]:
     raise ValueError(f"Toạ độ phải là (lat, lon): {value!r}")
 
 
+def _parse_drivable(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, int) and val in (0, 1):
+        return bool(val)
+    if isinstance(val, str):
+        lowered = val.strip().lower()
+        if lowered == "true":
+            return True
+        if lowered == "false":
+            return False
+    raise ValueError(f"Giá trị drivable không hợp lệ: {val!r}")
+
+
 @dataclass(frozen=True)
 class RouteCandidate:
     route_id: str
@@ -56,12 +71,16 @@ class RouteCandidate:
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "RouteCandidate":
+        raw_id = d.get("route_id")
+        if raw_id is None or not str(raw_id).strip():
+            raise ValueError("route_id không được rỗng hoặc None")
+        drivable = _parse_drivable(d.get("drivable", True)) if "drivable" in d else True
         return cls(
-            route_id=str(d["route_id"]),
+            route_id=str(raw_id).strip(),
             eta_ml=d.get("eta_ml"),
             eta_osrm=d.get("eta_osrm"),
             distance_m=d.get("distance_m"),
-            drivable=bool(d.get("drivable", True)),
+            drivable=drivable,
             origin=_as_coord(d.get("origin")),
             destination=_as_coord(d.get("destination")),
         )
@@ -85,12 +104,9 @@ class SelectionResult:
 
 
 def _valid_number(x: Any) -> bool:
-    if x is None or isinstance(x, bool):
+    if x is None or isinstance(x, bool) or not isinstance(x, numbers.Real):
         return False
-    try:
-        v = float(x)
-    except (TypeError, ValueError):
-        return False
+    v = float(x)
     return math.isfinite(v) and v >= 0
 
 
@@ -116,21 +132,28 @@ def select_route(candidates: Iterable[RouteCandidate],
 
     ranked: List[RankedRoute] = []
     excluded: List[Tuple[str, str]] = []
+    excluded_ids = set()
     seen = set()
+
+    def _add_excluded(rid: str, reason: str) -> None:
+        if rid not in excluded_ids:
+            excluded_ids.add(rid)
+            excluded.append((rid, reason))
+
     for c in cands:
+        if not c.drivable:
+            _add_excluded(c.route_id, "đường không đi được")
+            continue
         if c.route_id in seen:
-            excluded.append((c.route_id, "route_id trùng lặp"))
+            _add_excluded(c.route_id, "route_id trùng lặp")
             continue
         seen.add(c.route_id)
-        if not c.drivable:
-            excluded.append((c.route_id, "đường không đi được"))
-            continue
         eta, src = resolve_eta(c)
         if eta is None:
             reason = "thiếu ETA (cả ML lẫn OSRM)"
             if c.route_id in failure_reasons:
                 reason += f"; {failure_reasons[c.route_id]}"
-            excluded.append((c.route_id, reason))
+            _add_excluded(c.route_id, reason)
             continue
         dist = float(c.distance_m) if _valid_number(c.distance_m) else None
         ranked.append(RankedRoute(c.route_id, eta, src, dist))
@@ -167,20 +190,44 @@ def fill_osrm_fallback(candidates: Iterable[RouteCandidate],
     filled: List[RouteCandidate] = []
     failures: Dict[str, str] = {}
     called = set()
+    cache: Dict[Tuple[Coord, Coord], Any] = {}
     for c in candidates:
         if (not needs_osrm_fallback(c) or c.origin is None or c.destination is None
                 or c.route_id in called):
             filled.append(c)
             continue
         called.add(c.route_id)
+        origin_key = tuple(c.origin)
+        dest_key = tuple(c.destination)
+        cache_key = (origin_key, dest_key)
+
+        if cache_key in cache:
+            cached = cache[cache_key]
+            if isinstance(cached, Exception):
+                failures[c.route_id] = f"OSRM lỗi: {cached}"
+                filled.append(c)
+            else:
+                dur_s, dist_m = cached
+                distance = c.distance_m if _valid_number(c.distance_m) else dist_m
+                filled.append(replace(c, eta_osrm=dur_s, distance_m=distance))
+            continue
+
         try:
-            result = osrm.route(c.origin, c.destination)
+            result = osrm.route(origin_key, dest_key)
         except OsrmError as exc:
             failures[c.route_id] = f"OSRM lỗi: {exc}"
+            cache[cache_key] = exc
             filled.append(c)
             continue
-        distance = c.distance_m if _valid_number(c.distance_m) else result.distance_m
-        filled.append(replace(c, eta_osrm=result.duration_s, distance_m=distance))
+        if hasattr(result, "duration_s"):
+            dur_s = float(result.duration_s)
+            dist_m = getattr(result, "distance_m", None)
+        else:
+            dur_s = float(result)
+            dist_m = None
+        cache[cache_key] = (dur_s, dist_m)
+        distance = c.distance_m if _valid_number(c.distance_m) else dist_m
+        filled.append(replace(c, eta_osrm=dur_s, distance_m=distance))
     return filled, failures
 
 
