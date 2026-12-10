@@ -191,10 +191,9 @@ def test_bug_20_gps_ingest_rejects_nan():
 
 
 # =====================================================================
-# NHÓM 1: Trip State & Timestamps (BUG-14 .. BUG-16)
+# NHÓM 1: Trip State & Timestamps (BUG-14 .. BUG-16, Race)
 # =====================================================================
 
-@pytest.mark.xfail(strict=True, reason="BUG-14: naive timestamp normalized to UTC+7 and bad timestamp raises ValueError")
 def test_bug_14_naive_and_invalid_timestamp():
     store = TripStateStore(":memory:")
     store.create_trip("T_TZ", "V1", {"lat": 10.0, "lng": 106.0}, [{"order_id": "S1", "lat": 10.1, "lng": 106.1}])
@@ -206,7 +205,6 @@ def test_bug_14_naive_and_invalid_timestamp():
         store.process_gps_ping("T_TZ", 10.03, 106.03, "not-a-timestamp")
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-15: reject future timestamp beyond threshold with 422")
 def test_bug_15_reject_far_future_timestamp():
     from app.services.trip_state_service import trip_state_service
     trip_state_service.create_trip(
@@ -228,7 +226,6 @@ def test_bug_15_reject_far_future_timestamp():
         trip_state_service.delete_trip("TRIP_BUG15")
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-16: ping to unknown trip_id must return 404, not create ghost trip")
 def test_bug_16_unknown_trip_id_returns_404():
     res = client.post("/api/v1/gps/ingest", json={
         "trip_id": "GHOST_TRIP_999",
@@ -238,6 +235,36 @@ def test_bug_16_unknown_trip_id_returns_404():
         "timestamp": "2026-11-10T14:35:00Z",
     })
     assert res.status_code == 404
+
+
+def test_group1_concurrent_20_pings_no_lost_updates():
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = TripStateStore(":memory:")
+    store.create_trip(
+        "T_RACE",
+        "V1",
+        {"lat": 10.0, "lng": 106.0},
+        [{"order_id": "S1", "lat": 10.5, "lng": 106.5}],
+    )
+    timestamps = [f"2026-11-10T10:{i:02d}:00Z" for i in range(20)]
+
+    def send_ping(idx: int):
+        try:
+            store.process_gps_ping("T_RACE", 10.0 + idx * 0.001, 106.0 + idx * 0.001, timestamps[idx])
+            return True
+        except ValueError:
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(send_ping, range(20)))
+
+    assert any(results)
+    final_trip = store.get_trip("T_RACE")
+    # The final last_timestamp must correspond to the highest accepted timestamp index
+    max_accepted_idx = max(i for i, ok in enumerate(results) if ok)
+    assert final_trip["last_timestamp"] == timestamps[max_accepted_idx]
+    assert final_trip["last_location"]["lat"] == pytest.approx(10.0 + max_accepted_idx * 0.001)
 
 
 # =====================================================================

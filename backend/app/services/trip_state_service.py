@@ -18,12 +18,28 @@ import json
 import os
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "trips.db"
+VN_TZ = timezone(timedelta(hours=7))
+MAX_FUTURE_TIMESTAMP_DRIFT = timedelta(minutes=5)
+
+
+class TripNotFoundError(KeyError):
+    """Không tìm thấy chuyến đi."""
+
+
+def _parse_utc_timestamp(value: str) -> datetime:
+    """Chuẩn hóa timestamp ISO 8601 về UTC có múi giờ (naive -> UTC+7)."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Timestamp GPS không hợp lệ")
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=VN_TZ)
+    return dt.astimezone(timezone.utc)
 
 
 def haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -88,24 +104,32 @@ class TripStateStore:
     # ------------------------------------------------------------------
     # Đọc / ghi
     # ------------------------------------------------------------------
-    def get_trip(self, trip_id: str) -> Optional[Dict[str, Any]]:
-        return self._trips.get(trip_id)
-
-    def save(self, trip: Dict[str, Any]) -> None:
+    def _persist_locked(self, trip: Dict[str, Any]) -> None:
         now = _now_iso()
         trip.setdefault("created_at", now)
         trip["updated_at"] = now
+        stored = copy.deepcopy(trip)
+        self._trips[stored["trip_id"]] = stored
+        self._db.execute(
+            "INSERT INTO trips (trip_id, data, created_at, updated_at) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT(trip_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+            (stored["trip_id"], json.dumps(stored, ensure_ascii=False), stored["created_at"], now),
+        )
+        self._db.commit()
+
+    def get_trip(self, trip_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:
-            self._trips[trip["trip_id"]] = trip
-            self._db.execute(
-                "INSERT INTO trips (trip_id, data, created_at, updated_at) VALUES (?, ?, ?, ?)"
-                " ON CONFLICT(trip_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
-                (trip["trip_id"], json.dumps(trip, ensure_ascii=False), trip["created_at"], now),
-            )
-            self._db.commit()
+            trip = self._trips.get(trip_id)
+            return copy.deepcopy(trip) if trip is not None else None
+
+    def save(self, trip: Dict[str, Any]) -> None:
+        with self._lock:
+            self._persist_locked(trip)
 
     def list_trips(self) -> List[Dict[str, Any]]:
-        return sorted(self._trips.values(), key=lambda t: t.get("updated_at") or "", reverse=True)
+        with self._lock:
+            trips = [copy.deepcopy(t) for t in self._trips.values()]
+        return sorted(trips, key=lambda t: t.get("updated_at") or "", reverse=True)
 
     def delete_trip(self, trip_id: str) -> bool:
         with self._lock:
@@ -125,43 +149,45 @@ class TripStateStore:
         stops: List[Dict[str, Any]],
         planned_geometry: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        if trip_id in self._trips:
-            raise KeyError(trip_id)
-        trip = {
-            "trip_id": trip_id,
-            "vehicle_id": vehicle_id,
-            "status": "PLANNED",
-            "depot": dict(depot),
-            "stops": [{**s, "status": "PENDING"} for s in stops],
-            "last_location": dict(depot),
-            "last_timestamp": None,
-            "current_eta_min": 0.0,
-            "remaining_distance_km": 0.0,
-            "delay_risk": "on_time",
-            "planned_geometry": planned_geometry,
-        }
-        self.save(trip)
-        return trip
+        with self._lock:
+            if trip_id in self._trips:
+                raise KeyError(trip_id)
+            trip = {
+                "trip_id": trip_id,
+                "vehicle_id": vehicle_id,
+                "status": "PLANNED",
+                "depot": dict(depot),
+                "stops": [{**s, "status": "PENDING"} for s in stops],
+                "last_location": dict(depot),
+                "last_timestamp": None,
+                "current_eta_min": 0.0,
+                "remaining_distance_km": 0.0,
+                "delay_risk": "on_time",
+                "planned_geometry": planned_geometry,
+            }
+            self._persist_locked(trip)
+            return copy.deepcopy(self._trips[trip_id])
 
     def reset_trip(self, trip_id: str) -> Optional[Dict[str, Any]]:
         """Đưa chuyến về lúc xuất phát (mọi điểm chưa giao) để chạy lại / phát lại."""
-        trip = self.get_trip(trip_id)
-        if not trip:
-            return None
-        for stop in trip["stops"]:
-            stop["status"] = "PENDING"
-        trip.update({
-            "status": "PLANNED",
-            "last_location": dict(trip["depot"]),
-            "last_timestamp": None,
-            "current_eta_min": 0.0,
-            "remaining_distance_km": 0.0,
-            "delay_risk": "on_time",
-        })
-        for field in _LIVE_FIELDS:
-            trip.pop(field, None)
-        self.save(trip)
-        return trip
+        with self._lock:
+            trip = self._trips.get(trip_id)
+            if not trip:
+                return None
+            for stop in trip["stops"]:
+                stop["status"] = "PENDING"
+            trip.update({
+                "status": "PLANNED",
+                "last_location": dict(trip["depot"]),
+                "last_timestamp": None,
+                "current_eta_min": 0.0,
+                "remaining_distance_km": 0.0,
+                "delay_risk": "on_time",
+            })
+            for field in _LIVE_FIELDS:
+                trip.pop(field, None)
+            self._persist_locked(trip)
+            return copy.deepcopy(trip)
 
     # ------------------------------------------------------------------
     # GPS
@@ -174,62 +200,75 @@ class TripStateStore:
         timestamp_str: str,
         device_id: Optional[str] = None
     ) -> Dict[str, Any]:
-        """Cập nhật vị trí và điểm đã giao. Endpoint gọi save() sau khi tính xong ETA."""
-        trip = self.get_trip(trip_id)
-        if not trip:
-            trip = {
-                "trip_id": trip_id,
-                "vehicle_id": device_id or "TRUCK_DEFAULT",
-                "status": "IN_TRANSIT",
-                "depot": {"lat": lat, "lng": lng},
-                "stops": [
-                    {"order_id": "ORD_NEXT", "lat": lat + 0.015, "lng": lng + 0.015, "status": "PENDING"}
-                ],
-                "last_location": None,
-                "last_timestamp": None,
-                "current_eta_min": 20.0,
-                "remaining_distance_km": 3.0,
-                "delay_risk": "on_time"
-            }
-            self._trips[trip_id] = trip
+        """Cập nhật vị trí và điểm đã giao trong một khóa nguyên tử."""
+        new_dt = _parse_utc_timestamp(timestamp_str)
+        now_utc = datetime.now(timezone.utc)
+        if new_dt > now_utc + MAX_FUTURE_TIMESTAMP_DRIFT:
+            raise ValueError(
+                f"Timestamp GPS vượt quá giờ máy chủ hơn {int(MAX_FUTURE_TIMESTAMP_DRIFT.total_seconds() // 60)} phút"
+            )
 
-        # Chặn GPS trùng hoặc cũ timestamp (4.5.6)
-        if trip["last_timestamp"]:
-            try:
-                new_dt = datetime.fromisoformat(timestamp_str.replace('Z', '+00:00'))
-                last_dt = datetime.fromisoformat(trip["last_timestamp"].replace('Z', '+00:00'))
+        with self._lock:
+            trip = self._trips.get(trip_id)
+            if not trip:
+                raise TripNotFoundError(f"Không tìm thấy chuyến đi có ID: {trip_id}")
+
+            # Chặn GPS trùng hoặc cũ timestamp (4.5.6)
+            if trip["last_timestamp"]:
+                last_dt = _parse_utc_timestamp(trip["last_timestamp"])
                 if new_dt <= last_dt:
                     raise ValueError("Tín hiệu GPS có timestamp cũ hoặc trùng lặp với thời gian trước đó")
-            except ValueError as ve:
-                if "timestamp cũ" in str(ve):
-                    raise ve
 
-        completed = []
-        next_stop = None
+            completed = []
+            next_stop = None
 
-        for stop in trip["stops"]:
-            if stop["status"] == "COMPLETED":
-                completed.append(stop["order_id"])
-            elif stop["status"] == "PENDING":
-                dist = haversine(lat, lng, stop["lat"], stop["lng"])
-                if dist <= 0.15: # < 150m
-                    stop["status"] = "COMPLETED"
+            for stop in trip["stops"]:
+                if stop["status"] == "COMPLETED":
                     completed.append(stop["order_id"])
-                elif not next_stop:
-                    next_stop = stop
+                elif stop["status"] == "PENDING":
+                    dist = haversine(lat, lng, stop["lat"], stop["lng"])
+                    if dist <= 0.15: # < 150m
+                        stop["status"] = "COMPLETED"
+                        completed.append(stop["order_id"])
+                    elif not next_stop:
+                        next_stop = stop
 
-        trip["last_location"] = {"lat": lat, "lng": lng}
-        trip["last_timestamp"] = timestamp_str
-        if trip["status"] == "PLANNED":
-            trip["status"] = "IN_TRANSIT"
-        if device_id:
-            trip["vehicle_id"] = device_id
+            trip["last_location"] = {"lat": lat, "lng": lng}
+            trip["last_timestamp"] = timestamp_str
+            if trip["status"] == "PLANNED":
+                trip["status"] = "IN_TRANSIT"
+            if device_id:
+                trip["vehicle_id"] = device_id
 
-        return {
-            "trip": trip,
-            "completed_stops": completed,
-            "next_stop": next_stop
-        }
+            self._persist_locked(trip)
+
+            return {
+                "trip": copy.deepcopy(trip),
+                "completed_stops": list(completed),
+                "next_stop": copy.deepcopy(next_stop),
+            }
+
+    def update_live_eta(
+        self,
+        trip_id: str,
+        eta_res: Dict[str, Any],
+        is_completed: bool,
+    ) -> None:
+        """Cập nhật các chỉ số ETA vào chuyến hiện tại dưới khóa."""
+        with self._lock:
+            trip = self._trips.get(trip_id)
+            if not trip:
+                return
+            trip["current_eta_min"] = eta_res["updated_eta_min"]
+            trip["remaining_distance_km"] = eta_res["remaining_distance_km"]
+            trip["delay_risk"] = eta_res["delay_risk"]
+            trip["eta_source"] = eta_res["source"]
+            trip["remaining_total_distance_km"] = eta_res["remaining_total_distance_km"]
+            trip["eta_to_last_stop_min"] = eta_res["eta_to_last_stop_min"]
+            trip["remaining_geometry"] = eta_res["remaining_geometry"]
+            if is_completed:
+                trip["status"] = "COMPLETED"
+            self._persist_locked(trip)
 
 
 trip_state_service = TripStateStore()

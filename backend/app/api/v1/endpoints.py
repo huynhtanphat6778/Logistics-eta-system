@@ -34,7 +34,7 @@ from app.services.multistop_optimizer import (
 )
 
 # Import Services Tuần 4
-from app.services.trip_state_service import trip_state_service
+from app.services.trip_state_service import TripNotFoundError, trip_state_service
 from app.services.realtime_eta_service import calculate_realtime_eta_and_risk
 from app.services.realtime_eta_service import parse_timestamp as parse_gps_timestamp
 
@@ -406,6 +406,8 @@ def ingest_gps_telemetry(payload: GpsIngestRequest):
             timestamp_str=payload.timestamp,
             device_id=payload.device_id
         )
+    except TripNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as ve:
         raise HTTPException(status_code=422, detail=str(ve))
     except Exception as e:
@@ -426,17 +428,8 @@ def ingest_gps_telemetry(payload: GpsIngestRequest):
         timestamp=payload.timestamp,
     )
 
-    # Cập nhật các chỉ số mới vào lưu trữ trạng thái chuyến đi
-    trip["current_eta_min"] = eta_res["updated_eta_min"]
-    trip["remaining_distance_km"] = eta_res["remaining_distance_km"]
-    trip["delay_risk"] = eta_res["delay_risk"]
-    trip["eta_source"] = eta_res["source"]
-    trip["remaining_total_distance_km"] = eta_res["remaining_total_distance_km"]
-    trip["eta_to_last_stop_min"] = eta_res["eta_to_last_stop_min"]
-    trip["remaining_geometry"] = eta_res["remaining_geometry"]
-    if not remaining_stops:
-        trip["status"] = "COMPLETED"
-    trip_state_service.save(trip)   # ghi vào SQLite để khởi động lại không mất
+    # Cập nhật các chỉ số mới vào lưu trữ trạng thái chuyến đi dưới khóa
+    trip_state_service.update_live_eta(payload.trip_id, eta_res, not remaining_stops)
 
     return GpsIngestResponse(
         status="SUCCESS",

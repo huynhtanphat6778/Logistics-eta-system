@@ -112,23 +112,34 @@ def test_no_remaining_stops():
 
 
 def test_ingest_and_status_return_remaining_route():
-    trip_id = "TRIP_TEST_ML"
-    with patch.object(rt, "get_route_with_error_handling", return_value=fake_osrm(first_km=2.1, first_min=4.0)):
-        r = client.post("/api/v1/gps/ingest", json={
-            "trip_id": trip_id, "device_id": "TRUCK_09", "lat": 10.7769, "lng": 106.7009,
-            "speed_kmh": 30, "timestamp": "2026-12-01T17:30:00+07:00",
-        })
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["source"] == rt.SOURCE_ML
-    assert body["remaining_distance_km"] == 2.1
-    assert body["eta_to_last_stop_min"] is not None
+    from app.services.trip_state_service import trip_state_service
 
-    status = client.get(f"/api/v1/trips/{trip_id}/status").json()
-    assert status["eta_source"] == rt.SOURCE_ML
-    assert status["updated_eta_min"] == body["updated_eta_min"]
-    assert status["remaining_geometry"]["type"] == "LineString"
-    assert status["stops"] and {"lat", "lng", "status"} <= set(status["stops"][0])
+    trip_id = "TRIP_TEST_ML"
+    trip_state_service.create_trip(
+        trip_id,
+        "TRUCK_09",
+        {"lat": 10.7691, "lng": 106.7064},
+        STOPS,
+    )
+    try:
+        with patch.object(rt, "get_route_with_error_handling", return_value=fake_osrm(first_km=2.1, first_min=4.0)):
+            r = client.post("/api/v1/gps/ingest", json={
+                "trip_id": trip_id, "device_id": "TRUCK_09", "lat": 10.7769, "lng": 106.7009,
+                "speed_kmh": 30, "timestamp": "2026-12-01T17:30:00+07:00",
+            })
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["source"] == rt.SOURCE_ML
+        assert body["remaining_distance_km"] == 2.1
+        assert body["eta_to_last_stop_min"] is not None
+
+        status = client.get(f"/api/v1/trips/{trip_id}/status").json()
+        assert status["eta_source"] == rt.SOURCE_ML
+        assert status["updated_eta_min"] == body["updated_eta_min"]
+        assert status["remaining_geometry"]["type"] == "LineString"
+        assert status["stops"] and {"lat", "lng", "status"} <= set(status["stops"][0])
+    finally:
+        trip_state_service.delete_trip(trip_id)
 
 
 def test_ingest_rejects_bad_timestamp():
