@@ -1,0 +1,300 @@
+"""
+Regression tests for BUG-01 through BUG-20.
+Each test initially marked xfail(strict=True) until its group is fixed.
+"""
+
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.services.route_selector import (
+    RouteCandidate,
+    fill_osrm_fallback,
+    resolve_eta,
+    select_route,
+    select_route_with_fallback,
+)
+from app.services.trip_state_service import TripStateStore
+
+client = TestClient(app)
+
+
+# =====================================================================
+# NHÓM 4: Route Selector (BUG-01 .. BUG-07)
+# =====================================================================
+
+@pytest.mark.xfail(strict=True, reason="BUG-01: fill_osrm_fallback cache assumes object with .duration_s")
+def test_bug_01_fill_osrm_fallback_cache_float_return():
+    osrm = MagicMock()
+    osrm.route.return_value = 123.0
+    c1 = RouteCandidate(route_id="R1", origin=(10.0, 106.0), destination=(10.1, 106.1))
+    c2 = RouteCandidate(route_id="R2", origin=(10.0, 106.0), destination=(10.1, 106.1))
+    filled, failures = fill_osrm_fallback([c1, c2], osrm)
+    assert not failures
+    assert filled[0].eta_osrm == 123.0
+    assert filled[1].eta_osrm == 123.0
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-02: list origin/destination unhashable in cache_key")
+def test_bug_02_fill_osrm_fallback_list_coords_cache():
+    osrm = MagicMock()
+    osrm.route.return_value = MagicMock(duration_s=100.0, distance_m=1000.0)
+    c1 = RouteCandidate(route_id="R1", origin=[10.0, 106.0], destination=[10.1, 106.1])
+    c2 = RouteCandidate(route_id="R2", origin=[10.0, 106.0], destination=[10.1, 106.1])
+    filled, failures = fill_osrm_fallback([c1, c2], osrm)
+    assert not failures
+    assert filled[1].eta_osrm == 100.0
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-03: RouteCandidate.from_dict strict bool parsing for drivable")
+def test_bug_03_from_dict_strict_drivable():
+    c = RouteCandidate.from_dict({"route_id": "R1", "drivable": "false", "eta_ml": 100.0})
+    assert c.drivable is False
+    with pytest.raises(ValueError):
+        RouteCandidate.from_dict({"route_id": "R2", "drivable": "maybe", "eta_ml": 100.0})
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-04: resolve_eta should accept numpy numeric types")
+def test_bug_04_resolve_eta_numpy_types():
+    c1 = RouteCandidate(route_id="R1", eta_ml=np.float32(120.0))
+    c2 = RouteCandidate(route_id="R2", eta_ml=np.int64(90))
+    eta1, src1 = resolve_eta(c1)
+    eta2, src2 = resolve_eta(c2)
+    assert eta1 == pytest.approx(120.0) and src1 is not None
+    assert eta2 == pytest.approx(90.0) and src2 is not None
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-05: duplicate route_id in excluded and duplicate warnings")
+def test_bug_05_no_duplicate_excluded_or_warnings():
+    osrm = MagicMock()
+    osrm.route.side_effect = RuntimeError("timeout")
+    c_ok = RouteCandidate(route_id="R_OK", eta_ml=100.0)
+    c_fail1 = RouteCandidate(route_id="R_F1", origin=(10.0, 106.0), destination=(10.1, 106.1))
+    c_fail2 = RouteCandidate(route_id="R_F2", origin=(10.2, 106.2), destination=(10.3, 106.3))
+    res = select_route_with_fallback([c_ok, c_fail1, c_fail2], osrm)
+    excluded_ids = [rid for rid, _ in res.excluded]
+    assert len(excluded_ids) == len(set(excluded_ids))
+    assert len(res.warnings) == len(set(res.warnings))
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-06: duplicate route_id checked before filtering non-drivable")
+def test_bug_06_duplicate_id_after_filtering_non_drivable():
+    c_bad = RouteCandidate(route_id="R1", drivable=False, eta_ml=50.0)
+    c_good = RouteCandidate(route_id="R1", drivable=True, eta_ml=100.0)
+    res = select_route([c_bad, c_good])
+    assert res.best.route_id == "R1"
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-07: from_dict should reject None or empty route_id")
+def test_bug_07_from_dict_rejects_empty_or_none_route_id():
+    for bad in (None, "", "   "):
+        with pytest.raises(ValueError):
+            RouteCandidate.from_dict({"route_id": bad, "eta_ml": 100.0})
+
+
+# =====================================================================
+# NHÓM 3: Input Validation (BUG-08 .. BUG-13, BUG-19, BUG-20)
+# =====================================================================
+
+@pytest.mark.xfail(strict=True, reason="BUG-08: /routes/multistop should reject > MAX_STOPS with 422")
+def test_bug_08_multistop_max_stops():
+    payload = {
+        "depot": {"lat": 10.7691, "lng": 106.7064},
+        "delivery_points": [
+            {"order_id": f"ORD_{i}", "lat": 10.77 + i * 0.005, "lng": 106.70}
+            for i in range(6)
+        ],
+    }
+    res = client.post("/api/v1/routes/multistop", json=payload)
+    assert res.status_code == 422
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-09: /routes/multistop should reject duplicate/empty order_id and negative times")
+def test_bug_09_multistop_invalid_order_id_and_negative_times():
+    base_depot = {"lat": 10.7691, "lng": 106.7064}
+    dup_payload = {
+        "depot": base_depot,
+        "delivery_points": [
+            {"order_id": "ORD_1", "lat": 10.776, "lng": 106.706},
+            {"order_id": "ORD_1", "lat": 10.784, "lng": 106.706},
+        ],
+    }
+    assert client.post("/api/v1/routes/multistop", json=dup_payload).status_code == 422
+
+    empty_id = {
+        "depot": base_depot,
+        "delivery_points": [{"order_id": "  ", "lat": 10.776, "lng": 106.706}],
+    }
+    assert client.post("/api/v1/routes/multistop", json=empty_id).status_code == 422
+
+    neg_svc = {
+        "depot": base_depot,
+        "delivery_points": [{"order_id": "ORD_1", "lat": 10.776, "lng": 106.706, "service_s": -10}],
+    }
+    assert client.post("/api/v1/routes/multistop", json=neg_svc).status_code == 422
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-10: /routes/multistop should reject NaN/Inf in JSON with 422")
+def test_bug_10_multistop_rejects_nan_service_s():
+    raw = '{"depot": {"lat": 10.7691, "lng": 106.7064}, "delivery_points": [{"order_id": "O1", "lat": 10.776, "lng": 106.706, "service_s": NaN}]}'
+    res = client.post("/api/v1/routes/multistop", content=raw, headers={"Content-Type": "application/json"})
+    assert res.status_code == 422
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-11: /routes/predict should reject out-of-range lat/lng with 422")
+def test_bug_11_routes_predict_invalid_coords():
+    payload = {
+        "origin": {"lat": 999.0, "lng": 106.7009},
+        "destination": {"lat": 10.8021, "lng": 106.6438},
+    }
+    assert client.post("/api/v1/routes/predict", json=payload).status_code == 422
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-12: /routes/compare-ml should reject out-of-range lat/lng with 422")
+def test_bug_12_routes_compare_ml_invalid_coords():
+    payload = {
+        "origin": {"lat": 10.7769, "lng": 200.0},
+        "destination": {"lat": 10.8021, "lng": 106.6438},
+    }
+    assert client.post("/api/v1/routes/compare-ml", json=payload).status_code == 422
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-13: /routes/predict should return 422 for non-ISO departure_time")
+def test_bug_13_routes_predict_invalid_departure_time():
+    payload = {
+        "origin": {"lat": 10.7769, "lng": 106.7009},
+        "destination": {"lat": 10.8021, "lng": 106.6438},
+        "departure_time": "not-a-valid-iso-time",
+    }
+    assert client.post("/api/v1/routes/predict", json=payload).status_code == 422
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-19: POST /trips should validate trip_id format and non-empty vehicle_id")
+def test_bug_19_trips_invalid_trip_id_and_empty_vehicle_id():
+    base = {
+        "depot": {"lat": 10.7691, "lng": 106.7064},
+        "stops": [{"order_id": "A1", "lat": 10.776, "lng": 106.706}],
+    }
+    assert client.post("/api/v1/trips", json={**base, "trip_id": "../bad id!"}).status_code == 422
+    assert client.post("/api/v1/trips", json={**base, "trip_id": "A" * 65}).status_code == 422
+    assert client.post("/api/v1/trips", json={**base, "trip_id": "TRIP_OK_1", "vehicle_id": "   "}).status_code == 422
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-20: /gps/ingest should reject NaN/Inf in JSON with 422")
+def test_bug_20_gps_ingest_rejects_nan():
+    raw = '{"trip_id": "TRIP_101", "lat": NaN, "lng": 106.70, "timestamp": "2026-11-10T14:35:00Z"}'
+    res = client.post("/api/v1/gps/ingest", content=raw, headers={"Content-Type": "application/json"})
+    assert res.status_code == 422
+
+
+# =====================================================================
+# NHÓM 1: Trip State & Timestamps (BUG-14 .. BUG-16)
+# =====================================================================
+
+@pytest.mark.xfail(strict=True, reason="BUG-14: naive timestamp normalized to UTC+7 and bad timestamp raises ValueError")
+def test_bug_14_naive_and_invalid_timestamp():
+    store = TripStateStore(":memory:")
+    store.create_trip("T_TZ", "V1", {"lat": 10.0, "lng": 106.0}, [{"order_id": "S1", "lat": 10.1, "lng": 106.1}])
+    store.process_gps_ping("T_TZ", 10.01, 106.01, "2026-11-10T10:00:00Z")
+    # 17:05 UTC+7 == 10:05 UTC > 10:00 UTC -> must succeed without TypeError
+    res = store.process_gps_ping("T_TZ", 10.02, 106.02, "2026-11-10T17:05:00")
+    assert res["trip"]["last_timestamp"] == "2026-11-10T17:05:00"
+    with pytest.raises(ValueError):
+        store.process_gps_ping("T_TZ", 10.03, 106.03, "not-a-timestamp")
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-15: reject future timestamp beyond threshold with 422")
+def test_bug_15_reject_far_future_timestamp():
+    from app.services.trip_state_service import trip_state_service
+    trip_state_service.create_trip(
+        "TRIP_BUG15",
+        "TRUCK_15",
+        {"lat": 10.7691, "lng": 106.7064},
+        [{"order_id": "S1", "lat": 10.8021, "lng": 106.6438}],
+    )
+    try:
+        res = client.post("/api/v1/gps/ingest", json={
+            "trip_id": "TRIP_BUG15",
+            "lat": 10.7769,
+            "lng": 106.7009,
+            "speed_kmh": 30.0,
+            "timestamp": "2099-01-01T00:00:00Z",
+        })
+        assert res.status_code == 422
+    finally:
+        trip_state_service.delete_trip("TRIP_BUG15")
+
+
+@pytest.mark.xfail(strict=True, reason="BUG-16: ping to unknown trip_id must return 404, not create ghost trip")
+def test_bug_16_unknown_trip_id_returns_404():
+    res = client.post("/api/v1/gps/ingest", json={
+        "trip_id": "GHOST_TRIP_999",
+        "lat": 10.7769,
+        "lng": 106.7009,
+        "speed_kmh": 30.0,
+        "timestamp": "2026-11-10T14:35:00Z",
+    })
+    assert res.status_code == 404
+
+
+# =====================================================================
+# NHÓM 5: Traffic Delay Warning (BUG-17)
+# =====================================================================
+
+@pytest.mark.xfail(strict=True, reason="BUG-17: explicit speed_kmh=0 warns; omitted speed_kmh (None) does not warn")
+def test_bug_17_omitted_speed_does_not_warn():
+    from app.services.trip_state_service import trip_state_service
+    trip_state_service.create_trip(
+        "TRIP_BUG17",
+        "TRUCK_17",
+        {"lat": 10.7691, "lng": 106.7064},
+        [{"order_id": "S1", "lat": 10.8021, "lng": 106.6438}],
+    )
+    try:
+        res_none = client.post("/api/v1/gps/ingest", json={
+            "trip_id": "TRIP_BUG17",
+            "lat": 10.7769,
+            "lng": 106.7009,
+            "timestamp": "2026-11-10T14:40:00Z",
+        })
+        assert res_none.status_code == 200
+        assert res_none.json()["traffic_delay_warning"] is False
+
+        res_zero = client.post("/api/v1/gps/ingest", json={
+            "trip_id": "TRIP_BUG17",
+            "lat": 10.7769,
+            "lng": 106.7009,
+            "speed_kmh": 0.0,
+            "timestamp": "2026-11-10T14:41:00Z",
+        })
+        assert res_zero.status_code == 200
+        assert res_zero.json()["traffic_delay_warning"] is True
+    finally:
+        trip_state_service.delete_trip("TRIP_BUG17")
+
+
+# =====================================================================
+# NHÓM 2: Stop Detection (BUG-18)
+# =====================================================================
+
+@pytest.mark.xfail(strict=True, reason="BUG-18: segment-based stop detection and ordered completion")
+def test_bug_18_sparse_ping_segment_and_order():
+    store = TripStateStore(":memory:")
+    # Stops along lat=10.7700, lng=106.7050 and 106.7100; stop 1 is ~500m from start, stop 2 is ~1km
+    store.create_trip(
+        "T_SEG",
+        "V1",
+        {"lat": 10.7700, "lng": 106.7000},
+        [
+            {"order_id": "S1", "lat": 10.77036, "lng": 106.7050},  # ~40m north of road
+            {"order_id": "S2", "lat": 10.77036, "lng": 106.7100},
+        ],
+    )
+    # Ping 1 at start
+    store.process_gps_ping("T_SEG", 10.7700, 106.7000, "2026-11-10T10:00:00Z")
+    # Ping 2 60s later at ~833m (50 km/h) -> passed S1 at 40m offset, even though both pings >150m from S1
+    res = store.process_gps_ping("T_SEG", 10.7700, 106.7076, "2026-11-10T10:01:00Z")
+    assert "S1" in res["completed_stops"]
