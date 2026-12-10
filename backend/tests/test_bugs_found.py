@@ -307,7 +307,6 @@ def test_bug_17_omitted_speed_does_not_warn():
 # NHÓM 2: Stop Detection (BUG-18)
 # =====================================================================
 
-@pytest.mark.xfail(strict=True, reason="BUG-18: segment-based stop detection and ordered completion")
 def test_bug_18_sparse_ping_segment_and_order():
     store = TripStateStore(":memory:")
     # Stops along lat=10.7700, lng=106.7050 and 106.7100; stop 1 is ~500m from start, stop 2 is ~1km
@@ -325,3 +324,18 @@ def test_bug_18_sparse_ping_segment_and_order():
     # Ping 2 60s later at ~833m (50 km/h) -> passed S1 at 40m offset, even though both pings >150m from S1
     res = store.process_gps_ping("T_SEG", 10.7700, 106.7076, "2026-11-10T10:01:00Z")
     assert "S1" in res["completed_stops"]
+    assert "S2" not in res["completed_stops"]
+
+    # Out-of-order test: S1 still PENDING, ping right at S2 must NOT complete S2
+    store.create_trip(
+        "T_ORDER",
+        "V1",
+        {"lat": 10.7700, "lng": 106.7000},
+        [
+            {"order_id": "S1", "lat": 10.7800, "lng": 106.7000},
+            {"order_id": "S2", "lat": 10.7700, "lng": 106.7100},
+        ],
+    )
+    res_order = store.process_gps_ping("T_ORDER", 10.7700, 106.7100, "2026-11-10T10:00:00Z")
+    assert res_order["completed_stops"] == []
+    assert res_order["next_stop"]["order_id"] == "S1"

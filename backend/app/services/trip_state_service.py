@@ -19,7 +19,7 @@ import os
 import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
-from math import asin, cos, radians, sin, sqrt
+from math import asin, cos, hypot, radians, sin, sqrt
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -48,6 +48,24 @@ def haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     dlon = radians(lon2 - lon1)
     a = sin(dlat / 2)**2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlon / 2)**2
     return R * 2 * asin(sqrt(a))
+
+
+def _point_to_segment_m(
+    plat: float, plng: float, alat: float, alng: float, blat: float, blng: float
+) -> float:
+    """Khoảng cách nhỏ nhất (mét) từ điểm (plat, plng) tới đoạn thẳng A->B."""
+    if alat == blat and alng == blng:
+        return haversine(plat, plng, alat, alng) * 1000.0
+    m_per_deg_lat = 6371000.0 * 3.141592653589793 / 180.0
+    m_per_deg_lng = m_per_deg_lat * cos(radians(plat))
+    ax, ay = (alng - plng) * m_per_deg_lng, (alat - plat) * m_per_deg_lat
+    bx, by = (blng - plng) * m_per_deg_lng, (blat - plat) * m_per_deg_lat
+    dx, dy = bx - ax, by - ay
+    len_sq = dx * dx + dy * dy
+    if len_sq == 0.0:
+        return hypot(ax, ay)
+    t = max(0.0, min(1.0, -(ax * dx + ay * dy) / len_sq))
+    return hypot(ax + t * dx, ay + t * dy)
 
 
 # Chuyến mẫu để demo trang "Theo dõi chuyến"; được tạo lại nếu không có trong DB
@@ -219,18 +237,32 @@ class TripStateStore:
                 if new_dt <= last_dt:
                     raise ValueError("Tín hiệu GPS có timestamp cũ hoặc trùng lặp với thời gian trước đó")
 
+            prev_loc = trip.get("last_location")
+            has_prev_ping = prev_loc is not None and trip.get("last_timestamp") is not None
+
             completed = []
             next_stop = None
+            blocked_by_pending = False
 
             for stop in trip["stops"]:
                 if stop["status"] == "COMPLETED":
                     completed.append(stop["order_id"])
                 elif stop["status"] == "PENDING":
-                    dist = haversine(lat, lng, stop["lat"], stop["lng"])
-                    if dist <= 0.15: # < 150m
-                        stop["status"] = "COMPLETED"
-                        completed.append(stop["order_id"])
-                    elif not next_stop:
+                    if not blocked_by_pending:
+                        if has_prev_ping:
+                            dist_m = _point_to_segment_m(
+                                stop["lat"], stop["lng"],
+                                prev_loc["lat"], prev_loc["lng"],
+                                lat, lng,
+                            )
+                        else:
+                            dist_m = haversine(lat, lng, stop["lat"], stop["lng"]) * 1000.0
+                        if dist_m <= 150.0:
+                            stop["status"] = "COMPLETED"
+                            completed.append(stop["order_id"])
+                            continue
+                    blocked_by_pending = True
+                    if not next_stop:
                         next_stop = stop
 
             trip["last_location"] = {"lat": lat, "lng": lng}
