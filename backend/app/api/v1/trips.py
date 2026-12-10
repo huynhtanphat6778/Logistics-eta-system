@@ -10,6 +10,7 @@ Quản lý chuyến đi (bổ sung cho /gps/ingest và /trips/{id}/status trong 
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -24,9 +25,13 @@ router = APIRouter(tags=["Trips"])
 VN_TZ = timezone(timedelta(hours=7))
 
 
+MAX_TRIP_STOPS = 50
+_TRIP_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
 class LatLng(BaseModel):
-    lat: float = Field(..., ge=-90, le=90)
-    lng: float = Field(..., ge=-180, le=180)
+    lat: float = Field(..., ge=-90, le=90, allow_inf_nan=False)
+    lng: float = Field(..., ge=-180, le=180, allow_inf_nan=False)
 
 
 class TripStopIn(LatLng):
@@ -46,9 +51,26 @@ class TripStopIn(LatLng):
 
 class TripCreateRequest(BaseModel):
     trip_id: Optional[str] = Field(None, description="Bỏ trống để backend tự đặt mã")
-    vehicle_id: str = "TRUCK_01"
+    vehicle_id: str = Field("TRUCK_01", min_length=1, max_length=64)
     depot: LatLng
-    stops: List[TripStopIn] = Field(..., min_length=1, description="Theo thứ tự giao")
+    stops: List[TripStopIn] = Field(..., min_length=1, max_length=MAX_TRIP_STOPS, description="Theo thứ tự giao")
+
+    @field_validator("trip_id")
+    @classmethod
+    def _check_trip_id(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        if not _TRIP_ID_RE.fullmatch(value):
+            raise ValueError("trip_id chỉ chấp nhận [A-Za-z0-9_.-], độ dài 1-64")
+        return value
+
+    @field_validator("vehicle_id")
+    @classmethod
+    def _check_vehicle_id(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("vehicle_id không được để trống")
+        return stripped
 
 
 class TripSummary(BaseModel):

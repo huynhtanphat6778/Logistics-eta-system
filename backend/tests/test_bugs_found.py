@@ -99,7 +99,6 @@ def test_bug_07_from_dict_rejects_empty_or_none_route_id():
 # NHÓM 3: Input Validation (BUG-08 .. BUG-13, BUG-19, BUG-20)
 # =====================================================================
 
-@pytest.mark.xfail(strict=True, reason="BUG-08: /routes/multistop should reject > MAX_STOPS with 422")
 def test_bug_08_multistop_max_stops():
     payload = {
         "depot": {"lat": 10.7691, "lng": 106.7064},
@@ -112,7 +111,6 @@ def test_bug_08_multistop_max_stops():
     assert res.status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-09: /routes/multistop should reject duplicate/empty order_id and negative times")
 def test_bug_09_multistop_invalid_order_id_and_negative_times():
     base_depot = {"lat": 10.7691, "lng": 106.7064}
     dup_payload = {
@@ -136,15 +134,26 @@ def test_bug_09_multistop_invalid_order_id_and_negative_times():
     }
     assert client.post("/api/v1/routes/multistop", json=neg_svc).status_code == 422
 
+    neg_dl = {
+        "depot": base_depot,
+        "delivery_points": [{"order_id": "ORD_1", "lat": 10.776, "lng": 106.706, "deadline_s": -1}],
+    }
+    assert client.post("/api/v1/routes/multistop", json=neg_dl).status_code == 422
 
-@pytest.mark.xfail(strict=True, reason="BUG-10: /routes/multistop should reject NaN/Inf in JSON with 422")
+    neg_start = {
+        "depot": base_depot,
+        "delivery_points": [{"order_id": "ORD_1", "lat": 10.776, "lng": 106.706}],
+        "start_time_s": -5,
+    }
+    assert client.post("/api/v1/routes/multistop", json=neg_start).status_code == 422
+
+
 def test_bug_10_multistop_rejects_nan_service_s():
     raw = '{"depot": {"lat": 10.7691, "lng": 106.7064}, "delivery_points": [{"order_id": "O1", "lat": 10.776, "lng": 106.706, "service_s": NaN}]}'
     res = client.post("/api/v1/routes/multistop", content=raw, headers={"Content-Type": "application/json"})
     assert res.status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-11: /routes/predict should reject out-of-range lat/lng with 422")
 def test_bug_11_routes_predict_invalid_coords():
     payload = {
         "origin": {"lat": 999.0, "lng": 106.7009},
@@ -153,7 +162,6 @@ def test_bug_11_routes_predict_invalid_coords():
     assert client.post("/api/v1/routes/predict", json=payload).status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-12: /routes/compare-ml should reject out-of-range lat/lng with 422")
 def test_bug_12_routes_compare_ml_invalid_coords():
     payload = {
         "origin": {"lat": 10.7769, "lng": 200.0},
@@ -162,7 +170,6 @@ def test_bug_12_routes_compare_ml_invalid_coords():
     assert client.post("/api/v1/routes/compare-ml", json=payload).status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-13: /routes/predict should return 422 for non-ISO departure_time")
 def test_bug_13_routes_predict_invalid_departure_time():
     payload = {
         "origin": {"lat": 10.7769, "lng": 106.7009},
@@ -172,7 +179,6 @@ def test_bug_13_routes_predict_invalid_departure_time():
     assert client.post("/api/v1/routes/predict", json=payload).status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-19: POST /trips should validate trip_id format and non-empty vehicle_id")
 def test_bug_19_trips_invalid_trip_id_and_empty_vehicle_id():
     base = {
         "depot": {"lat": 10.7691, "lng": 106.7064},
@@ -183,7 +189,6 @@ def test_bug_19_trips_invalid_trip_id_and_empty_vehicle_id():
     assert client.post("/api/v1/trips", json={**base, "trip_id": "TRIP_OK_1", "vehicle_id": "   "}).status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-20: /gps/ingest should reject NaN/Inf in JSON with 422")
 def test_bug_20_gps_ingest_rejects_nan():
     raw = '{"trip_id": "TRIP_101", "lat": NaN, "lng": 106.70, "timestamp": "2026-11-10T14:35:00Z"}'
     res = client.post("/api/v1/gps/ingest", content=raw, headers={"Content-Type": "application/json"})

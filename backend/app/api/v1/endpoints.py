@@ -1,9 +1,10 @@
+import logging
 import os
 import pandas as pd
 from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, status, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # Import Schemas cũ (Tuần 2 & Tuần 3)
 from app.schemas.route import (
@@ -28,6 +29,7 @@ from eta_model.inference.predict_eta import predict_eta
 from app.services.osrm_client import OsrmClient, OsrmConfig, OsrmError
 from app.services.multistop_optimizer import (
     GeoStop,
+    OptimizerInputError,
     Stop,
     optimize,
     optimize_with_osrm
@@ -40,6 +42,7 @@ from app.services.realtime_eta_service import parse_timestamp as parse_gps_times
 
 # Thư mục data/ ở gốc repo (không phụ thuộc thư mục đang chạy uvicorn/pytest)
 DATA_DIR = Path(__file__).resolve().parents[4] / "data"
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -48,6 +51,18 @@ class PredictRouteRequest(BaseModel):
     origin: Location
     destination: Location
     departure_time: Optional[str] = None
+
+    @field_validator("departure_time")
+    @classmethod
+    def _check_departure_time(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None:
+            if not value.strip():
+                raise ValueError("departure_time không được để trống")
+            try:
+                parse_gps_timestamp(value)
+            except ValueError:
+                raise ValueError("departure_time phải theo định dạng ISO 8601")
+        return value
 
 class UpdateEtaRequest(BaseModel):
     trip_id: str
@@ -209,7 +224,9 @@ def plan_multistop_route(payload: MultistopRequest):
             selection_reason=f"Thứ tự đã tối ưu qua OSRM Table API ({result.evaluated} hoán vị đã xét)."
         )
 
-    except (OsrmError, Exception) as e:
+    except OptimizerInputError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except OsrmError as e:
         nodes_coords = [Location(lat=payload.depot.lat, lng=payload.depot.lng)] + [
             Location(lat=pt.lat, lng=pt.lng) for pt in payload.delivery_points
         ]
@@ -231,13 +248,19 @@ def plan_multistop_route(payload: MultistopRequest):
             for idx, pt in enumerate(payload.delivery_points)
         ]
 
-        fb_result = optimize(
-            time_matrix=time_matrix,
-            stops=stops_internal,
-            distance_matrix=dist_matrix,
-            return_to_depot=payload.return_to_depot or False,
-            start_time_s=payload.start_time_s or 0.0
-        )
+        try:
+            fb_result = optimize(
+                time_matrix=time_matrix,
+                stops=stops_internal,
+                distance_matrix=dist_matrix,
+                return_to_depot=payload.return_to_depot or False,
+                start_time_s=payload.start_time_s or 0.0
+            )
+        except OptimizerInputError as ie:
+            raise HTTPException(status_code=422, detail=str(ie))
+        except Exception as fb_exc:
+            logger.exception("Lỗi không lường trước trong nhánh fallback /routes/multistop")
+            raise HTTPException(status_code=500, detail=f"Lỗi tối ưu lộ trình: {str(fb_exc)}")
         
         plan = fb_result.optimal
         stop_items = [
@@ -261,6 +284,9 @@ def plan_multistop_route(payload: MultistopRequest):
             source="FALLBACK_HAVERSINE",
             selection_reason=f"Dùng Fallback Haversine do OSRM không phản hồi ({str(e)})."
         )
+    except Exception as e:
+        logger.exception("Lỗi không lường trước trong /routes/multistop")
+        raise HTTPException(status_code=500, detail=f"Lỗi tối ưu lộ trình: {str(e)}")
 
 
 # ==========================================

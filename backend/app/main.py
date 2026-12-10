@@ -1,6 +1,10 @@
 
-from fastapi import FastAPI
+import math
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 # API gốc của Người 5
 from app.api.v1.endpoints import router as api_v1_router
@@ -26,6 +30,22 @@ app = FastAPI(
     ),
     version="1.0.0"
 )
+
+
+def _sanitize_nonfinite_floats(obj):
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return str(obj)
+    if isinstance(obj, dict):
+        return {k: _sanitize_nonfinite_floats(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_nonfinite_floats(v) for v in obj]
+    return obj
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    sanitized = _sanitize_nonfinite_floats(exc.errors())
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(sanitized)})
 
 
 # ==========================================
