@@ -10,11 +10,13 @@ Quản lý chuyến đi (bổ sung cho /gps/ingest và /trips/{id}/status trong 
 
 from __future__ import annotations
 
+import hmac
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 
 from app.services.realtime_eta_service import parse_timestamp
@@ -163,7 +165,14 @@ def list_trips():
 
 
 @router.delete("/trips/{trip_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Xóa chuyến")
-def delete_trip(trip_id: str):
+def delete_trip(
+    trip_id: str,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+):
+    expected_key = os.environ.get("API_KEY", "").strip()
+    if expected_key:
+        if not x_api_key or not hmac.compare_digest(x_api_key, expected_key):
+            raise HTTPException(status_code=401, detail="Thiếu hoặc sai X-API-Key")
     if not trip_state_service.delete_trip(trip_id):
         raise HTTPException(status_code=404, detail=f"Không tìm thấy chuyến đi có ID: {trip_id}")
 

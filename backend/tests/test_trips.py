@@ -136,6 +136,7 @@ def test_state_survives_restart(tmp_path):
     store.create_trip("TRIP_X", "TRUCK_9", DEPOT, [dict(STOPS[0])])
     store.process_gps_ping("TRIP_X", STOPS[0]["lat"], STOPS[0]["lng"], "2026-12-01T10:00:00+07:00")
     store.save(store.get_trip("TRIP_X"))
+    store.close()
 
     reopened = TripStateStore(db)        # như khởi động lại backend
     trip = reopened.get_trip("TRIP_X")
@@ -143,11 +144,20 @@ def test_state_survives_restart(tmp_path):
     assert trip["stops"][0]["status"] == "COMPLETED"
     assert trip["last_timestamp"] == "2026-12-01T10:00:00+07:00"
     assert reopened.get_trip("TRIP_101") is not None   # chuyến mẫu luôn có
-    assert reopened.delete_trip("TRIP_X") and TripStateStore(db).get_trip("TRIP_X") is None
+    assert reopened.delete_trip("TRIP_X")
+    reopened.close()
+    verify = TripStateStore(db)
+    try:
+        assert verify.get_trip("TRIP_X") is None
+    finally:
+        verify.close()
 
 
 def test_relative_db_path_is_under_backend(tmp_path, monkeypatch):
     import app.services.trip_state_service as tss
     monkeypatch.setattr(tss, "DEFAULT_DB_PATH", tmp_path / "data" / "trips.db")
     store = TripStateStore("other/trips.db")
-    assert store.db_path == str(tmp_path / "other" / "trips.db")
+    try:
+        assert store.db_path == str(tmp_path / "other" / "trips.db")
+    finally:
+        store.close()

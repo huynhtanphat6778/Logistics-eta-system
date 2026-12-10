@@ -244,13 +244,16 @@ def test_bug_20_gps_ingest_rejects_nan():
 
 def test_bug_14_naive_and_invalid_timestamp():
     store = TripStateStore(":memory:")
-    store.create_trip("T_TZ", "V1", {"lat": 10.0, "lng": 106.0}, [{"order_id": "S1", "lat": 10.1, "lng": 106.1}])
-    store.process_gps_ping("T_TZ", 10.01, 106.01, "2026-11-10T10:00:00Z")
-    # 17:05 UTC+7 == 10:05 UTC > 10:00 UTC -> must succeed without TypeError
-    res = store.process_gps_ping("T_TZ", 10.02, 106.02, "2026-11-10T17:05:00")
-    assert res["trip"]["last_timestamp"] == "2026-11-10T17:05:00"
-    with pytest.raises(ValueError):
-        store.process_gps_ping("T_TZ", 10.03, 106.03, "not-a-timestamp")
+    try:
+        store.create_trip("T_TZ", "V1", {"lat": 10.0, "lng": 106.0}, [{"order_id": "S1", "lat": 10.1, "lng": 106.1}])
+        store.process_gps_ping("T_TZ", 10.01, 106.01, "2026-11-10T10:00:00Z")
+        # 17:05 UTC+7 == 10:05 UTC > 10:00 UTC -> must succeed without TypeError
+        res = store.process_gps_ping("T_TZ", 10.02, 106.02, "2026-11-10T17:05:00")
+        assert res["trip"]["last_timestamp"] == "2026-11-10T17:05:00"
+        with pytest.raises(ValueError):
+            store.process_gps_ping("T_TZ", 10.03, 106.03, "not-a-timestamp")
+    finally:
+        store.close()
 
 
 def test_bug_15_reject_far_future_timestamp():
@@ -289,30 +292,33 @@ def test_group1_concurrent_20_pings_no_lost_updates():
     from concurrent.futures import ThreadPoolExecutor
 
     store = TripStateStore(":memory:")
-    store.create_trip(
-        "T_RACE",
-        "V1",
-        {"lat": 10.0, "lng": 106.0},
-        [{"order_id": "S1", "lat": 10.5, "lng": 106.5}],
-    )
-    timestamps = [f"2026-11-10T10:{i:02d}:00Z" for i in range(20)]
+    try:
+        store.create_trip(
+            "T_RACE",
+            "V1",
+            {"lat": 10.0, "lng": 106.0},
+            [{"order_id": "S1", "lat": 10.5, "lng": 106.5}],
+        )
+        timestamps = [f"2026-11-10T10:{i:02d}:00Z" for i in range(20)]
 
-    def send_ping(idx: int):
-        try:
-            store.process_gps_ping("T_RACE", 10.0 + idx * 0.001, 106.0 + idx * 0.001, timestamps[idx])
-            return True
-        except ValueError:
-            return False
+        def send_ping(idx: int):
+            try:
+                store.process_gps_ping("T_RACE", 10.0 + idx * 0.001, 106.0 + idx * 0.001, timestamps[idx])
+                return True
+            except ValueError:
+                return False
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(send_ping, range(20)))
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(send_ping, range(20)))
 
-    assert any(results)
-    final_trip = store.get_trip("T_RACE")
-    # The final last_timestamp must correspond to the highest accepted timestamp index
-    max_accepted_idx = max(i for i, ok in enumerate(results) if ok)
-    assert final_trip["last_timestamp"] == timestamps[max_accepted_idx]
-    assert final_trip["last_location"]["lat"] == pytest.approx(10.0 + max_accepted_idx * 0.001)
+        assert any(results)
+        final_trip = store.get_trip("T_RACE")
+        # The final last_timestamp must correspond to the highest accepted timestamp index
+        max_accepted_idx = max(i for i, ok in enumerate(results) if ok)
+        assert final_trip["last_timestamp"] == timestamps[max_accepted_idx]
+        assert final_trip["last_location"]["lat"] == pytest.approx(10.0 + max_accepted_idx * 0.001)
+    finally:
+        store.close()
 
 
 # =====================================================================
@@ -356,33 +362,57 @@ def test_bug_17_omitted_speed_does_not_warn():
 
 def test_bug_18_sparse_ping_segment_and_order():
     store = TripStateStore(":memory:")
-    # Stops along lat=10.7700, lng=106.7050 and 106.7100; stop 1 is ~500m from start, stop 2 is ~1km
-    store.create_trip(
-        "T_SEG",
-        "V1",
-        {"lat": 10.7700, "lng": 106.7000},
-        [
-            {"order_id": "S1", "lat": 10.77036, "lng": 106.7050},  # ~40m north of road
-            {"order_id": "S2", "lat": 10.77036, "lng": 106.7100},
-        ],
-    )
-    # Ping 1 at start
-    store.process_gps_ping("T_SEG", 10.7700, 106.7000, "2026-11-10T10:00:00Z")
-    # Ping 2 60s later at ~833m (50 km/h) -> passed S1 at 40m offset, even though both pings >150m from S1
-    res = store.process_gps_ping("T_SEG", 10.7700, 106.7076, "2026-11-10T10:01:00Z")
-    assert "S1" in res["completed_stops"]
-    assert "S2" not in res["completed_stops"]
+    try:
+        # Stops along lat=10.7700, lng=106.7050 and 106.7100; stop 1 is ~500m from start, stop 2 is ~1km
+        store.create_trip(
+            "T_SEG",
+            "V1",
+            {"lat": 10.7700, "lng": 106.7000},
+            [
+                {"order_id": "S1", "lat": 10.77036, "lng": 106.7050},  # ~40m north of road
+                {"order_id": "S2", "lat": 10.77036, "lng": 106.7100},
+            ],
+        )
+        # Ping 1 at start
+        store.process_gps_ping("T_SEG", 10.7700, 106.7000, "2026-11-10T10:00:00Z")
+        # Ping 2 60s later at ~833m (50 km/h) -> passed S1 at 40m offset, even though both pings >150m from S1
+        res = store.process_gps_ping("T_SEG", 10.7700, 106.7076, "2026-11-10T10:01:00Z")
+        assert "S1" in res["completed_stops"]
+        assert "S2" not in res["completed_stops"]
 
-    # Out-of-order test: S1 still PENDING, ping right at S2 must NOT complete S2
-    store.create_trip(
-        "T_ORDER",
-        "V1",
-        {"lat": 10.7700, "lng": 106.7000},
-        [
-            {"order_id": "S1", "lat": 10.7800, "lng": 106.7000},
-            {"order_id": "S2", "lat": 10.7700, "lng": 106.7100},
-        ],
+        # Out-of-order test: S1 still PENDING, ping right at S2 must NOT complete S2
+        store.create_trip(
+            "T_ORDER",
+            "V1",
+            {"lat": 10.7700, "lng": 106.7000},
+            [
+                {"order_id": "S1", "lat": 10.7800, "lng": 106.7000},
+                {"order_id": "S2", "lat": 10.7700, "lng": 106.7100},
+            ],
+        )
+        res_order = store.process_gps_ping("T_ORDER", 10.7700, 106.7100, "2026-11-10T10:00:00Z")
+        assert res_order["completed_stops"] == []
+        assert res_order["next_stop"]["order_id"] == "S1"
+    finally:
+        store.close()
+
+
+# =====================================================================
+# NHÓM 6: Auth & Cleanup
+# =====================================================================
+
+def test_group6_delete_trip_api_key_auth(monkeypatch):
+    from app.services.trip_state_service import trip_state_service
+    trip_state_service.create_trip(
+        "TRIP_AUTH_TEST",
+        "TRUCK_A",
+        {"lat": 10.7691, "lng": 106.7064},
+        [{"order_id": "S1", "lat": 10.776, "lng": 106.706}],
     )
-    res_order = store.process_gps_ping("T_ORDER", 10.7700, 106.7100, "2026-11-10T10:00:00Z")
-    assert res_order["completed_stops"] == []
-    assert res_order["next_stop"]["order_id"] == "S1"
+    try:
+        monkeypatch.setenv("API_KEY", "secret-key-123")
+        assert client.delete("/api/v1/trips/TRIP_AUTH_TEST").status_code == 401
+        assert client.delete("/api/v1/trips/TRIP_AUTH_TEST", headers={"X-API-Key": "wrong"}).status_code == 401
+        assert client.delete("/api/v1/trips/TRIP_AUTH_TEST", headers={"X-API-Key": "secret-key-123"}).status_code == 204
+    finally:
+        trip_state_service.delete_trip("TRIP_AUTH_TEST")

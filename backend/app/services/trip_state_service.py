@@ -144,6 +144,12 @@ class TripStateStore:
         with self._lock:
             self._persist_locked(trip)
 
+    def close(self) -> None:
+        with self._lock:
+            if getattr(self, "_db", None) is not None:
+                self._db.close()
+                self._db = None
+
     def list_trips(self) -> List[Dict[str, Any]]:
         with self._lock:
             trips = [copy.deepcopy(t) for t in self._trips.values()]
