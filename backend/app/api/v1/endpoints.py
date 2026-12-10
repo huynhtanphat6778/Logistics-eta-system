@@ -450,7 +450,7 @@ def ingest_gps_telemetry(payload: GpsIngestRequest):
         current_lat=payload.lat,
         current_lng=payload.lng,
         remaining_stops=remaining_stops,
-        speed_kmh=payload.speed_kmh or 0.0,
+        speed_kmh=payload.speed_kmh,
         timestamp=payload.timestamp,
     )
 

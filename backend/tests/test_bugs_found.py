@@ -319,7 +319,6 @@ def test_group1_concurrent_20_pings_no_lost_updates():
 # NHÓM 5: Traffic Delay Warning (BUG-17)
 # =====================================================================
 
-@pytest.mark.xfail(strict=True, reason="BUG-17: explicit speed_kmh=0 warns; omitted speed_kmh (None) does not warn")
 def test_bug_17_omitted_speed_does_not_warn():
     from app.services.trip_state_service import trip_state_service
     trip_state_service.create_trip(

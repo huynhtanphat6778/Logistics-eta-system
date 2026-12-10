@@ -116,7 +116,7 @@ def calculate_realtime_eta_and_risk(
     current_lat: float,
     current_lng: float,
     remaining_stops: List[Dict[str, Any]],
-    speed_kmh: float = 0.0,
+    speed_kmh: Optional[float] = None,
     timestamp: str = "2026-11-10T14:30:00Z",
 ) -> Dict[str, Any]:
     """
@@ -160,7 +160,7 @@ def calculate_realtime_eta_and_risk(
             eta_next, eta_all = etas
 
     remaining_km = route["next"]["distance_km"]
-    traffic_warning = 0 < speed_kmh < SLOW_SPEED_KMH and remaining_km > 0.3
+    traffic_warning = speed_kmh is not None and 0 <= speed_kmh < SLOW_SPEED_KMH and remaining_km > 0.3
     warning_msg = None
     if traffic_warning:
         eta_next += SLOW_PENALTY_MIN

@@ -24,7 +24,7 @@ class GpsIngestRequest(BaseModel):
     device_id: Optional[str] = Field("TRUCK_DEFAULT", description="Mã thiết bị", json_schema_extra={"example": "TRUCK_01"})
     lat: float = Field(..., ge=-90.0, le=90.0, allow_inf_nan=False, description="Vĩ độ", json_schema_extra={"example": 10.7769})
     lng: float = Field(..., ge=-180.0, le=180.0, allow_inf_nan=False, description="Kinh độ", json_schema_extra={"example": 106.7009})
-    speed_kmh: Optional[float] = Field(0.0, ge=0.0, le=200.0, allow_inf_nan=False, description="Tốc độ (km/h)", json_schema_extra={"example": 35.5})
+    speed_kmh: Optional[float] = Field(None, ge=0.0, le=200.0, allow_inf_nan=False, description="Tốc độ (km/h)", json_schema_extra={"example": 35.5})
     timestamp: str = Field(..., description="Thời gian ghi nhận GPS (ISO format)", json_schema_extra={"example": "2026-11-10T14:30:00Z"})
 
 class GpsIngestResponse(BaseModel):
