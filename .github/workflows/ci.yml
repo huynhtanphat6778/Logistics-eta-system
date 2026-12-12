@@ -13,8 +13,18 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (pytest)
-    runs-on: ubuntu-latest
+    name: Backend (pytest ${{ matrix.os }} Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.12"
     steps:
       - name: Checkout repository (SHA-256)
         run: |
@@ -24,16 +34,23 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
 
       - name: Cài thư viện
-        run: pip install -r backend/requirements.txt
+        run: |
+          pip install -r backend/requirements.txt
+          pip install -r backend/requirements-dev.txt
 
       - name: Chạy test
         working-directory: backend
-        run: pytest -q
+        env:
+          OSRM_BASE_URL: http://127.0.0.1:9
+          TRIP_DB_PATH: :memory:
+        run: python -m pytest -q --cov=app --cov=src --cov-fail-under=90
 
   frontend:
     name: Frontend (build)

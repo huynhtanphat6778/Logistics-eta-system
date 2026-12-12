@@ -1,9 +1,11 @@
 import logging
 import os
 import pandas as pd
+import requests
 from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, status, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 # Import Schemas cũ (Tuần 2 & Tuần 3)
@@ -40,6 +42,8 @@ from app.services.trip_state_service import TripCompletedError, TripNotFoundErro
 from app.services.realtime_eta_service import calculate_realtime_eta_and_risk
 from app.services.realtime_eta_service import parse_timestamp as parse_gps_timestamp
 from app.services.trip_replay_service import planned_route
+from eta_model.inference.route_eta_model import load_model as load_route_eta_model
+from osm.routing import osrm_cache
 
 # Thư mục data/ ở gốc repo (không phụ thuộc thư mục đang chạy uvicorn/pytest)
 DATA_DIR = Path(__file__).resolve().parents[4] / "data"
@@ -572,3 +576,34 @@ def get_trip_status(trip_id: str):
         ],
         eta_explanation=trip.get("eta_explanation"),
     )
+
+
+@router.get("/health/ready", summary="Kiểm tra mức sẵn sàng của hệ thống (model, OSRM, chuyến, cache)")
+def health_ready():
+    model_loaded = load_route_eta_model() is not None
+    osrm_url = osrm_base_url().rstrip("/")
+    osrm_reachable = False
+    try:
+        resp = requests.get(
+            f"{osrm_url}/route/v1/driving/106.7009,10.7769;106.7064,10.7843",
+            params={"overview": "false"},
+            timeout=1.5,
+        )
+        osrm_reachable = resp.status_code == 200
+    except requests.RequestException:
+        osrm_reachable = False
+
+    active_trips = sum(
+        1 for t in trip_state_service.list_trips() if t.get("status") in ("PLANNED", "IN_TRANSIT")
+    )
+    osrm_cache_size = osrm_cache.stats().get("size", 0)
+
+    ready = model_loaded and osrm_reachable
+    payload = {
+        "status": "ready" if ready else "degraded",
+        "model_loaded": model_loaded,
+        "osrm_reachable": osrm_reachable,
+        "active_trips": active_trips,
+        "osrm_cache_size": osrm_cache_size,
+    }
+    return JSONResponse(status_code=200 if ready else 503, content=payload)

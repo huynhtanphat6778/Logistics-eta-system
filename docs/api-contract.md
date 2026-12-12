@@ -21,6 +21,10 @@
 }
 ```
 
+### `GET /api/v1/health/ready`
+- **Mục đích:** Kiểm tra mức sẵn sàng chi tiết (model ML, OSRM với timeout ngắn 1.5s, số chuyến đang hoạt động, kích thước cache OSRM).
+- **Response:** `200 OK` (`status: "ready"`) khi cả `model_loaded` và `osrm_reachable` là `true`; ngược lại trả `503 Service Unavailable` (`status: "degraded"`).
+
 ## 3. Các API Định tuyến & Dự báo ETA (Routes & ETA)
 - 3.1. *POST /api/v1/routes/predict* (Legacy - Tuần 2)
 - **Mục đích:** Dự báo thời gian di chuyển (ETA) cho một tuyến đơn lẻ.
