@@ -19,6 +19,7 @@ Fallback OSRM thật (select_route_with_fallback)
 """
 from __future__ import annotations
 
+from functools import cmp_to_key
 import math
 import numbers
 from dataclasses import dataclass, field, replace
@@ -41,7 +42,20 @@ def _as_coord(value: Any) -> Optional[Coord]:
     if value is None:
         return None
     if isinstance(value, (list, tuple)) and len(value) == 2:
-        return (float(value[0]), float(value[1]))
+        raw_lat, raw_lon = value[0], value[1]
+        if (
+            isinstance(raw_lat, bool)
+            or isinstance(raw_lon, bool)
+            or not isinstance(raw_lat, numbers.Real)
+            or not isinstance(raw_lon, numbers.Real)
+        ):
+            raise ValueError(f"Toạ độ phải là cặp số (lat, lon): {value!r}")
+        lat, lon = float(raw_lat), float(raw_lon)
+        if not (math.isfinite(lat) and math.isfinite(lon)):
+            raise ValueError(f"Toạ độ phải là số hữu hạn: {value!r}")
+        if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lon <= 180.0):
+            raise ValueError(f"Toạ độ ngoài phạm vi hợp lệ lat[-90,90], lng[-180,180]: {value!r}")
+        return (lat, lon)
     raise ValueError(f"Toạ độ phải là (lat, lon): {value!r}")
 
 
@@ -110,11 +124,18 @@ def _valid_number(x: Any) -> bool:
     return math.isfinite(v) and v >= 0
 
 
+def _valid_eta(x: Any) -> bool:
+    if x is None or isinstance(x, bool) or not isinstance(x, numbers.Real):
+        return False
+    v = float(x)
+    return math.isfinite(v) and v > 0
+
+
 def resolve_eta(c: RouteCandidate) -> Tuple[Optional[float], Optional[str]]:
     """Trả về (eta, nguồn). Ưu tiên ML, fallback OSRM, không có thì (None, None)."""
-    if _valid_number(c.eta_ml):
+    if _valid_eta(c.eta_ml):
         return float(c.eta_ml), SOURCE_ML
-    if _valid_number(c.eta_osrm):
+    if _valid_eta(c.eta_osrm):
         return float(c.eta_osrm), SOURCE_OSRM
     return None, None
 
@@ -162,11 +183,20 @@ def select_route(candidates: Iterable[RouteCandidate],
         reasons = "; ".join(f"{rid}: {why}" for rid, why in excluded)
         raise NoValidRouteError(f"Không có tuyến hợp lệ ({reasons})")
 
-    ranked.sort(key=lambda r: (r.eta_s,
-                               r.distance_m if r.distance_m is not None else math.inf,
-                               r.route_id))
+    def _cmp_ranked(a: RankedRoute, b: RankedRoute) -> int:
+        if not math.isclose(a.eta_s, b.eta_s, rel_tol=0.0, abs_tol=_TIE_TOL):
+            return -1 if a.eta_s < b.eta_s else 1
+        da = a.distance_m if a.distance_m is not None else math.inf
+        db = b.distance_m if b.distance_m is not None else math.inf
+        if da != db:
+            return -1 if da < db else 1
+        if a.route_id != b.route_id:
+            return -1 if a.route_id < b.route_id else 1
+        return 0
+
+    ranked.sort(key=cmp_to_key(_cmp_ranked))
     best = ranked[0]
-    tie = any(abs(r.eta_s - best.eta_s) <= _TIE_TOL for r in ranked[1:])
+    tie = any(math.isclose(r.eta_s, best.eta_s, rel_tol=0.0, abs_tol=_TIE_TOL) for r in ranked[1:])
 
     warnings: List[str] = []
     if len({r.source for r in ranked}) > 1:

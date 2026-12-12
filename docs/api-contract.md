@@ -207,9 +207,9 @@
 - 5.1. *POST /api/v1/gps/ingest*
 - **Mục đích:** Tiếp nhận tín hiệu GPS telemetry theo thời gian thực từ thiết bị/script giả lập (Người 2), lưu vết vị trí/điểm hoàn thành (Người 4), tính toán lại ETA còn lại qua ML/OSRM (Người 3) và phát cảnh báo rủi ro trễ deadline.
 - **Cách tính ETA & nhận diện điểm giao:** OSRM tính đường còn lại từ vị trí xe qua các điểm chưa giao theo thứ tự; model `ml/models/route_eta_model.joblib` dự báo ETA tới điểm tiếp theo (`updated_eta_min`) và tới điểm cuối (`eta_to_last_stop_min`) theo giờ của `timestamp`. `source`: `ML_ROUTE_ETA` (dự báo ML), `OSRM_NO_ML` (model chưa sẵn sàng) hoặc `FALLBACK_HAVERSINE` (không gọi được OSRM). `speed_kmh` mặc định là `null` (giới hạn `0..200` km/h): chỉ khi `0 <= speed_kmh < 10` được gửi tường minh và còn > 0,3 km mới cảnh báo kẹt xe và cộng 4 phút; khi `null` thì không cảnh báo. Điểm giao được đánh dấu `COMPLETED` theo đúng thứ tự danh sách khi khoảng cách tới đoạn thẳng nối ping trước và ping hiện tại (hoặc tới ping đầu tiên) ≤ 150 m.
-- **Mã lỗi:** `trip_id` không tồn tại → **404**; `timestamp` không đúng ISO 8601, lệch quá +5 phút so với giờ máy chủ, hoặc cũ/trùng với ping trước (naive coi là `UTC+7`) → **422**; giá trị `NaN`/`Infinity` trong JSON → **422**. Response có thêm `remaining_total_distance_km`, `eta_to_last_stop_min`.
-- *POST /api/v1/trips*: `trip_id` (tùy chọn) chỉ chấp nhận `[A-Za-z0-9_.-]{1,64}`, `vehicle_id` không rỗng (`1..64`), `stops` từ `1..50` điểm.
-- *DELETE /api/v1/trips/{trip_id}*: nếu biến môi trường `API_KEY` được đặt, yêu cầu header `X-API-Key` khớp (thiếu hoặc sai → **401**); nếu `API_KEY` không đặt thì tắt xác thực.
+- **Mã lỗi & hành vi đặc biệt:** `trip_id` không tồn tại → **404**; chuyến đã ở trạng thái `COMPLETED` → trả **200** không đổi trạng thái chuyến kèm `"ignored": true`, `"reason": "trip_completed"` (sau `POST /trips/{id}/reset` thì nhận GPS lại bình thường); `timestamp` không đúng ISO 8601 (chuỗi không có múi giờ được hiểu là giờ Việt Nam `UTC+7`), lệch quá +5 phút so với giờ máy chủ, hoặc cũ/trùng với ping trước → **422**; giá trị `NaN`/`Infinity` trong JSON → **422**. Response có thêm `remaining_total_distance_km`, `eta_to_last_stop_min`, `ignored`, `reason`.
+- *POST /api/v1/trips*: `trip_id` (tùy chọn) chỉ chấp nhận `[A-Za-z0-9_.-]{1,64}`, `vehicle_id` không rỗng (`1..64`), `stops` từ `1..MAX_STOPS_PER_TRIP` (mặc định `20`, cấu hình qua biến môi trường; lưu ý giới hạn này khác với `MAX_STOPS=5` của `/routes/multistop`).
+- *DELETE /api/v1/trips/{trip_id}*: yêu cầu header `X-API-Key` khớp biến môi trường `API_KEY` (so sánh hằng thời gian). Nếu `API_KEY` không được đặt, mặc định từ chối **401**; chỉ cho phép xóa không cần khóa khi đặt `ALLOW_INSECURE_DELETE=1` (dùng cho dev/test).
 - *GET /api/v1/trips/{trip_id}/status* trả thêm: `eta_source`, `remaining_total_distance_km`, `eta_to_last_stop_min`, `remaining_geometry` (GeoJSON LineString đường còn lại) và `stops` (`order_id`, `lat`, `lng`, `status`) để vẽ bản đồ.
 
 **Request Body mẫu:**
@@ -276,7 +276,8 @@
 
 ## 6. Quy chuẩn Xử lý Lỗi (Error Handling & HTTP Status Codes)
 - **400 Bad Request:** Dữ liệu gửi lên không đúng logic (ví dụ: `trip_id` bị rỗng ở các endpoint legacy).
-- **401 Unauthorized:** Thiếu hoặc sai header `X-API-Key` khi `API_KEY` được cấu hình (áp dụng cho `DELETE /api/v1/trips/{trip_id}`).
+- **401 Unauthorized:** Thiếu hoặc sai header `X-API-Key`, hoặc chưa cấu hình `API_KEY` (khi `ALLOW_INSECURE_DELETE != 1`) ở `DELETE /api/v1/trips/{trip_id}`.
 - **404 Not Found:** Không tìm thấy chuyến đi (`trip_id`, bao gồm cả `POST /api/v1/gps/ingest`) hoặc tập tin dữ liệu cấu hình.
+- **409 Conflict:** Trùng `trip_id` khi tạo chuyến (`POST /api/v1/trips`).
 - **422 Unprocessable Entity:** Sai kiểu dữ liệu, giá trị `NaN`/`Infinity` trong JSON, sai định dạng tọa độ (`lat` ngoài `[-90, 90]`, `lng` ngoài `[-180, 180]`), `departure_time`/`timestamp` không phải ISO 8601, timestamp vượt giờ máy chủ quá 5 phút hoặc cũ/trùng với ping trước, vượt quá `MAX_STOPS = 5` ở `/routes/multistop`, `order_id` rỗng/trùng, `service_s`/`deadline_s`/`start_time_s` âm, `trip_id` sai định dạng ở `POST /trips`, hoặc `OptimizerInputError`.
 - **500 Internal Server Error:** Lỗi hệ thống phát sinh chưa lường trước (không còn che lỗi nhập liệu thành 500).

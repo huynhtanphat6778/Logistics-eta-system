@@ -28,18 +28,28 @@ VN_TZ = timezone(timedelta(hours=7))
 MAX_FUTURE_TIMESTAMP_DRIFT = timedelta(minutes=5)
 
 
-class TripNotFoundError(KeyError):
+class TripNotFoundError(Exception):
     """Không tìm thấy chuyến đi."""
 
 
-def _parse_utc_timestamp(value: str) -> datetime:
-    """Chuẩn hóa timestamp ISO 8601 về UTC có múi giờ (naive -> UTC+7)."""
+class TripCompletedError(Exception):
+    """Chuyến đi đã hoàn thành, không nhận thêm GPS ping."""
+
+
+def _use_depot_on_first_ping() -> bool:
+    """Giả định xe xuất phát từ depot nên dùng đoạn depot -> ping đầu (tắt bằng USE_DEPOT_ON_FIRST_PING=0)."""
+    return os.environ.get("USE_DEPOT_ON_FIRST_PING", "1").strip() != "0"
+
+
+def _parse_utc_timestamp(value: str) -> tuple[datetime, bool]:
+    """Chuẩn hóa timestamp ISO 8601 về (UTC datetime, có_múi_giờ_gốc). Naive coi là giờ Việt Nam (UTC+7)."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError("Timestamp GPS không hợp lệ")
     dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if dt.tzinfo is None:
+    has_tz = dt.tzinfo is not None
+    if not has_tz:
         dt = dt.replace(tzinfo=VN_TZ)
-    return dt.astimezone(timezone.utc)
+    return dt.astimezone(timezone.utc), has_tz
 
 
 def haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -234,7 +244,7 @@ class TripStateStore:
         device_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """Cập nhật vị trí và điểm đã giao trong một khóa nguyên tử."""
-        new_dt = _parse_utc_timestamp(timestamp_str)
+        new_dt, new_has_tz = _parse_utc_timestamp(timestamp_str)
         now_utc = datetime.now(timezone.utc)
         if new_dt > now_utc + MAX_FUTURE_TIMESTAMP_DRIFT:
             raise ValueError(
@@ -246,14 +256,29 @@ class TripStateStore:
             if not trip:
                 raise TripNotFoundError(f"Không tìm thấy chuyến đi có ID: {trip_id}")
 
+            if trip.get("status") == "COMPLETED":
+                completed = [s["order_id"] for s in trip["stops"] if s["status"] == "COMPLETED"]
+                return {
+                    "trip": copy.deepcopy(trip),
+                    "completed_stops": completed,
+                    "next_stop": None,
+                    "ignored": True,
+                    "reason": "trip_completed",
+                }
+
             # Chặn GPS trùng hoặc cũ timestamp (4.5.6)
             if trip["last_timestamp"]:
-                last_dt = _parse_utc_timestamp(trip["last_timestamp"])
+                last_dt, _ = _parse_utc_timestamp(trip["last_timestamp"])
                 if new_dt <= last_dt:
+                    if not new_has_tz:
+                        raise ValueError(
+                            "Tín hiệu GPS không có múi giờ (quy ước UTC+7) có thời gian quy đổi UTC cũ hơn hoặc trùng với tín hiệu trước đó"
+                        )
                     raise ValueError("Tín hiệu GPS có timestamp cũ hoặc trùng lặp với thời gian trước đó")
 
             prev_loc = trip.get("last_location")
             has_prev_ping = prev_loc is not None and trip.get("last_timestamp") is not None
+            use_segment = has_prev_ping or (prev_loc is not None and _use_depot_on_first_ping())
 
             completed = []
             next_stop = None
@@ -264,7 +289,7 @@ class TripStateStore:
                     completed.append(stop["order_id"])
                 elif stop["status"] == "PENDING":
                     if not blocked_by_pending:
-                        if has_prev_ping:
+                        if use_segment:
                             dist_m = _point_to_segment_m(
                                 stop["lat"], stop["lng"],
                                 prev_loc["lat"], prev_loc["lng"],

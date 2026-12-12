@@ -56,9 +56,13 @@ npm run dev                          # http://localhost:5173
 
 **Cấu hình** (tùy chọn): sao chép `backend/.env.example` thành `backend/.env`.
 - `OSRM_BASE_URL`: máy chủ OSRM. Mặc định là máy chủ demo công cộng; khi demo nên chạy OSRM riêng (`osrm/README.md`).
+- `OSRM_CACHE_TTL_S`: thời gian giữ cache tuyến OSRM (giây, mặc định `60`). Lưu ý: trong khoảng TTL này, cache có thể trả tuyến cũ khi đường thay đổi đột xuất; đặt `0` để tắt cache.
 - `NOMINATIM_EMAIL`: email liên hệ khi tìm địa chỉ.
+- `API_KEY` và `ALLOW_INSECURE_DELETE`: `DELETE /api/v1/trips/{id}` yêu cầu header `X-API-Key` khớp `API_KEY`; nếu `API_KEY` không đặt thì mặc định trả `401` (trừ khi đặt `ALLOW_INSECURE_DELETE=1` cho môi trường dev/test).
+- `MAX_STOPS_PER_TRIP`: số điểm dừng tối đa khi tạo chuyến `POST /api/v1/trips` (mặc định `20`; khác với giới hạn `MAX_STOPS=5` của bộ tối ưu `/routes/multistop`).
+- `USE_DEPOT_ON_FIRST_PING`: mặc định `1` (dùng đoạn `depot -> ping đầu` để nhận diện điểm giao ở ping đầu tiên; đặt `0` nếu xe không xuất phát từ depot).
 
-Ảnh nền bản đồ dùng CARTO Voyager với dữ liệu OpenStreetMap và cần kết nối đến `basemaps.cartocdn.com`.
+Ảnh nền bản đồ dùng OpenGIS Việt Nam (MapLibre GL JS) qua `VITE_OPENGIS_BASE_URL`.
 
 ## Model ETA
 

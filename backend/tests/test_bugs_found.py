@@ -410,9 +410,143 @@ def test_group6_delete_trip_api_key_auth(monkeypatch):
         [{"order_id": "S1", "lat": 10.776, "lng": 106.706}],
     )
     try:
+        # A1: Khi không có API_KEY và không có ALLOW_INSECURE_DELETE=1 thì phải từ chối 401
+        monkeypatch.delenv("API_KEY", raising=False)
+        monkeypatch.delenv("ALLOW_INSECURE_DELETE", raising=False)
+        assert client.delete("/api/v1/trips/TRIP_AUTH_TEST").status_code == 401
+
         monkeypatch.setenv("API_KEY", "secret-key-123")
         assert client.delete("/api/v1/trips/TRIP_AUTH_TEST").status_code == 401
         assert client.delete("/api/v1/trips/TRIP_AUTH_TEST", headers={"X-API-Key": "wrong"}).status_code == 401
         assert client.delete("/api/v1/trips/TRIP_AUTH_TEST", headers={"X-API-Key": "secret-key-123"}).status_code == 204
     finally:
         trip_state_service.delete_trip("TRIP_AUTH_TEST")
+
+
+def test_a2_post_trips_max_stops_per_trip(monkeypatch):
+    from app.services.trip_state_service import trip_state_service
+
+    monkeypatch.setenv("MAX_STOPS_PER_TRIP", "20")
+    depot = {"lat": 10.7691, "lng": 106.7064}
+    stops_20 = [{"order_id": f"ORD_{i}", "lat": 10.77 + i * 0.001, "lng": 106.70} for i in range(20)]
+    stops_21 = [{"order_id": f"ORD_{i}", "lat": 10.77 + i * 0.001, "lng": 106.70} for i in range(21)]
+
+    try:
+        res_ok = client.post("/api/v1/trips", json={"trip_id": "TRIP_20_STOPS", "depot": depot, "stops": stops_20})
+        assert res_ok.status_code == 201
+        res_over = client.post("/api/v1/trips", json={"trip_id": "TRIP_21_STOPS", "depot": depot, "stops": stops_21})
+        assert res_over.status_code == 422
+    finally:
+        trip_state_service.delete_trip("TRIP_20_STOPS")
+        trip_state_service.delete_trip("TRIP_21_STOPS")
+
+
+def test_a3_gps_ping_after_completed_returns_ignored_200():
+    from app.services.trip_state_service import trip_state_service
+
+    trip_state_service.create_trip(
+        "TRIP_A3_DONE",
+        "TRUCK_A3",
+        {"lat": 10.7691, "lng": 106.7064},
+        [{"order_id": "S1", "lat": 10.7700, "lng": 106.7064}],
+    )
+    try:
+        res1 = client.post("/api/v1/gps/ingest", json={
+            "trip_id": "TRIP_A3_DONE",
+            "lat": 10.7700,
+            "lng": 106.7064,
+            "speed_kmh": 25.0,
+            "timestamp": "2026-11-10T10:00:00Z",
+        })
+        assert res1.status_code == 200
+        assert res1.json()["ignored"] is False
+
+        res2 = client.post("/api/v1/gps/ingest", json={
+            "trip_id": "TRIP_A3_DONE",
+            "lat": 10.7710,
+            "lng": 106.7064,
+            "speed_kmh": 25.0,
+            "timestamp": "2026-11-10T10:05:00Z",
+        })
+        assert res2.status_code == 200
+        body2 = res2.json()
+        assert body2["ignored"] is True
+        assert body2["reason"] == "trip_completed"
+        status = client.get("/api/v1/trips/TRIP_A3_DONE/status").json()
+        assert status["status"] == "COMPLETED"
+    finally:
+        trip_state_service.delete_trip("TRIP_A3_DONE")
+
+
+def test_a4_clean_404_message_and_naive_vs_aware_timestamp_errors():
+    res_404 = client.post("/api/v1/gps/ingest", json={
+        "trip_id": "MISSING_TRIP_A4",
+        "lat": 10.77,
+        "lng": 106.70,
+        "timestamp": "2026-11-10T10:00:00Z",
+    })
+    assert res_404.status_code == 404
+    detail = res_404.json()["detail"]
+    assert not detail.startswith("'") and not detail.endswith("'")
+
+    store = TripStateStore(":memory:")
+    try:
+        store.create_trip("T_A4", "V1", {"lat": 10.0, "lng": 106.0}, [{"order_id": "S1", "lat": 10.1, "lng": 106.1}])
+        store.process_gps_ping("T_A4", 10.01, 106.01, "2026-11-10T10:00:00Z")
+
+        # Naive 10:00 (= 03:00Z) sau aware 10:00Z -> phân biệt rõ thông báo naive UTC+7
+        with pytest.raises(ValueError, match="không có múi giờ"):
+            store.process_gps_ping("T_A4", 10.02, 106.02, "2026-11-10T10:00:00")
+
+        # Aware 09:00Z sau aware 10:00Z -> thông báo cũ/trùng
+        with pytest.raises(ValueError, match="cũ hoặc trùng lặp"):
+            store.process_gps_ping("T_A4", 10.02, 106.02, "2026-11-10T09:00:00Z")
+    finally:
+        store.close()
+
+
+def test_a5_route_selector_coord_validation_positive_eta_and_isclose_tie_break():
+    import route_selector as src_rs
+
+    # Invalid coordinates rejected in both src and app route_selector
+    for mod in (src_rs, __import__("app.services.route_selector", fromlist=["RouteCandidate"])):
+        for bad_coord in (["abc", 106.0], [999.0, 106.0], [10.0, 181.0], [float("nan"), 106.0], [True, 106.0]):
+            with pytest.raises(ValueError):
+                mod.RouteCandidate.from_dict({"route_id": "R1", "origin": bad_coord})
+
+        # eta_ml = 0 must be excluded
+        res_zero = mod.select_route([
+            mod.RouteCandidate(route_id="R_ZERO", eta_ml=0.0, distance_m=100.0),
+            mod.RouteCandidate(route_id="R_OK", eta_ml=50.0, distance_m=200.0),
+        ])
+        assert res_zero.best.route_id == "R_OK"
+        assert any(rid == "R_ZERO" for rid, _ in res_zero.excluded)
+
+        # isclose tie-break: 100 vs 100.0000000001 -> tie_broken True, shorter distance wins
+        res_tie = mod.select_route([
+            mod.RouteCandidate(route_id="R_A", eta_ml=100.0, distance_m=5000.0),
+            mod.RouteCandidate(route_id="R_B", eta_ml=100.0000000001, distance_m=3000.0),
+        ])
+        assert res_tie.tie_broken is True
+        assert res_tie.best.route_id == "R_B"
+
+
+def test_a6_first_ping_uses_depot_segment_for_120s_interval():
+    store = TripStateStore(":memory:")
+    try:
+        # Depot at (10.7700, 106.7000). Stop S1 at ~800m east, 40m north offset.
+        # First ping after 120s is ~1600m east (outside 150m of S1, but segment depot->ping1 passes 40m from S1).
+        store.create_trip(
+            "T_FIRST_120S",
+            "V1",
+            {"lat": 10.7700, "lng": 106.7000},
+            [
+                {"order_id": "S1", "lat": 10.77036, "lng": 106.7073},
+                {"order_id": "S2", "lat": 10.77036, "lng": 106.7200},
+            ],
+        )
+        res = store.process_gps_ping("T_FIRST_120S", 10.7700, 106.7146, "2026-11-10T10:02:00Z")
+        assert "S1" in res["completed_stops"]
+        assert "S2" not in res["completed_stops"]
+    finally:
+        store.close()

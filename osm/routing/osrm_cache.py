@@ -30,9 +30,9 @@ _stats = {"hits": 0, "misses": 0}
 
 def _ttl_s() -> float:
     try:
-        return float(os.environ.get("OSRM_CACHE_TTL_S", "600"))
+        return float(os.environ.get("OSRM_CACHE_TTL_S", "60"))
     except ValueError:
-        return 600.0
+        return 60.0
 
 
 def _max_size() -> int:

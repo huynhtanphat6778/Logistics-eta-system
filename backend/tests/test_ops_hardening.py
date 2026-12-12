@@ -161,5 +161,18 @@ def test_cache_size_limit(osrm, monkeypatch):
 
 def test_network_error_still_raises(monkeypatch):
     monkeypatch.setenv("OSRM_CACHE_TTL_S", "600")
+    osrm_cache.clear()
     with pytest.raises(requests.RequestException):
         osrm_cache.osrm_get("http://127.0.0.1:9/route/v1/driving/106.7,10.7;106.8,10.8", timeout=1)
+    assert osrm_cache.stats()["size"] == 0
+
+
+def test_cache_ttl_expiry_refetches_osrm(osrm, monkeypatch):
+    monkeypatch.setenv("OSRM_CACHE_TTL_S", "0.05")
+    url = f"{osrm}/106.70,10.77;106.71,10.78"
+    assert osrm_cache.osrm_get(url)[0] == 200
+    assert osrm_cache.osrm_get(url)[0] == 200
+    assert FakeOsrm.calls == 1
+    time.sleep(0.08)
+    assert osrm_cache.osrm_get(url)[0] == 200
+    assert FakeOsrm.calls == 2

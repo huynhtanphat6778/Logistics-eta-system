@@ -27,8 +27,15 @@ router = APIRouter(tags=["Trips"])
 VN_TZ = timezone(timedelta(hours=7))
 
 
-MAX_TRIP_STOPS = 50
+MAX_STOPS_PER_TRIP = max(1, int(os.environ.get("MAX_STOPS_PER_TRIP", "20")))
 _TRIP_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+def _max_stops_per_trip() -> int:
+    try:
+        return max(1, int(os.environ.get("MAX_STOPS_PER_TRIP", str(MAX_STOPS_PER_TRIP))))
+    except ValueError:
+        return MAX_STOPS_PER_TRIP
 
 
 class LatLng(BaseModel):
@@ -55,7 +62,17 @@ class TripCreateRequest(BaseModel):
     trip_id: Optional[str] = Field(None, description="Bỏ trống để backend tự đặt mã")
     vehicle_id: str = Field("TRUCK_01", min_length=1, max_length=64)
     depot: LatLng
-    stops: List[TripStopIn] = Field(..., min_length=1, max_length=MAX_TRIP_STOPS, description="Theo thứ tự giao")
+    # Lưu ý: MAX_STOPS_PER_TRIP (mặc định 20) là giới hạn điểm dừng của một chuyến lưu trữ,
+    # khác với MAX_STOPS=5 của bộ tối ưu hóa /routes/multistop.
+    stops: List[TripStopIn] = Field(..., min_length=1, description="Theo thứ tự giao")
+
+    @field_validator("stops")
+    @classmethod
+    def _check_max_stops(cls, value: List[TripStopIn]) -> List[TripStopIn]:
+        limit = _max_stops_per_trip()
+        if len(value) > limit:
+            raise ValueError(f"Số điểm dừng tối đa cho một chuyến là {limit} (nhận {len(value)})")
+        return value
 
     @field_validator("trip_id")
     @classmethod
@@ -170,9 +187,15 @@ def delete_trip(
     x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
 ):
     expected_key = os.environ.get("API_KEY", "").strip()
+    allow_insecure = os.environ.get("ALLOW_INSECURE_DELETE", "").strip() == "1"
     if expected_key:
         if not x_api_key or not hmac.compare_digest(x_api_key, expected_key):
             raise HTTPException(status_code=401, detail="Thiếu hoặc sai X-API-Key")
+    elif not allow_insecure:
+        raise HTTPException(
+            status_code=401,
+            detail="DELETE /trips yêu cầu cấu hình API_KEY (hoặc ALLOW_INSECURE_DELETE=1 cho dev/test)",
+        )
     with trip_state_service.trip_lock(trip_id):
         deleted = trip_state_service.delete_trip(trip_id)
     if not deleted:

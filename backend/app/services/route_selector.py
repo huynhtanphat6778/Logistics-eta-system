@@ -1,3 +1,4 @@
+from functools import cmp_to_key
 import math
 import numbers
 from dataclasses import dataclass, field, replace
@@ -49,8 +50,21 @@ class RouteCandidate:
             if isinstance(val, (list, tuple)):
                 if len(val) != 2:
                     raise ValueError(f"Tọa độ phải có đúng 2 phần tử, nhận được {len(val)}")
-                return (float(val[0]), float(val[1]))
-            return val
+                raw_lat, raw_lon = val[0], val[1]
+                if (
+                    isinstance(raw_lat, bool)
+                    or isinstance(raw_lon, bool)
+                    or not isinstance(raw_lat, numbers.Real)
+                    or not isinstance(raw_lon, numbers.Real)
+                ):
+                    raise ValueError(f"Toạ độ phải là cặp số (lat, lon): {val!r}")
+                lat, lon = float(raw_lat), float(raw_lon)
+                if not (math.isfinite(lat) and math.isfinite(lon)):
+                    raise ValueError(f"Toạ độ phải là số hữu hạn: {val!r}")
+                if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lon <= 180.0):
+                    raise ValueError(f"Toạ độ ngoài phạm vi hợp lệ lat[-90,90], lng[-180,180]: {val!r}")
+                return (lat, lon)
+            raise ValueError(f"Toạ độ phải là (lat, lon): {val!r}")
 
         origin = _parse_coord(data.get("origin"))
         destination = _parse_coord(data.get("destination"))
@@ -113,7 +127,7 @@ def _is_valid_eta(val: Any) -> bool:
     if val is None or isinstance(val, bool) or not isinstance(val, numbers.Real):
         return False
     f = float(val)
-    return math.isfinite(f) and f >= 0
+    return math.isfinite(f) and f > 0
 
 
 def resolve_eta(candidate: RouteCandidate) -> Tuple[Optional[float], Optional[str]]:
@@ -255,12 +269,20 @@ def select_route(
     # 1. ETA thấp nhất
     # 2. Khoảng cách ngắn nhất (m) -> nếu thiếu xem như vô cùng lớn
     # 3. Alphabetical theo route_id
-    def sort_key(c: RouteCandidate):
-        eta, _ = resolve_eta(c)
-        dist = c.distance_m if c.distance_m is not None else float('inf')
-        return (eta, dist, c.route_id)
+    def _cmp_cand(a: RouteCandidate, b: RouteCandidate) -> int:
+        ea, _ = resolve_eta(a)
+        eb, _ = resolve_eta(b)
+        if not math.isclose(ea, eb, rel_tol=0.0, abs_tol=1e-6):
+            return -1 if ea < eb else 1
+        da = a.distance_m if a.distance_m is not None else float("inf")
+        db = b.distance_m if b.distance_m is not None else float("inf")
+        if da != db:
+            return -1 if da < db else 1
+        if a.route_id != b.route_id:
+            return -1 if a.route_id < b.route_id else 1
+        return 0
 
-    sorted_candidates = sorted(valid_candidates, key=sort_key)
+    sorted_candidates = sorted(valid_candidates, key=cmp_to_key(_cmp_cand))
     best = sorted_candidates[0]
 
     # Kiểm tra xem có hòa ETA giữa các tuyến top không
@@ -268,7 +290,7 @@ def select_route(
     tie_broken = False
     if len(sorted_candidates) > 1:
         second_eta, _ = resolve_eta(sorted_candidates[1])
-        if best_eta == second_eta:
+        if math.isclose(best_eta, second_eta, rel_tol=0.0, abs_tol=1e-6):
             tie_broken = True
 
     ranking = sorted_candidates

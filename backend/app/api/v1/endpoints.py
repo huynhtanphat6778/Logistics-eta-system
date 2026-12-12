@@ -36,7 +36,7 @@ from app.services.multistop_optimizer import (
 )
 
 # Import Services Tuần 4
-from app.services.trip_state_service import TripNotFoundError, trip_state_service
+from app.services.trip_state_service import TripCompletedError, TripNotFoundError, trip_state_service
 from app.services.realtime_eta_service import calculate_realtime_eta_and_risk
 from app.services.realtime_eta_service import parse_timestamp as parse_gps_timestamp
 from app.services.trip_replay_service import planned_route
@@ -456,6 +456,8 @@ def _ingest_locked(payload: GpsIngestRequest) -> GpsIngestResponse:
         )
     except TripNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except TripCompletedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     except ValueError as ve:
         raise HTTPException(status_code=422, detail=str(ve))
     except Exception as e:
@@ -464,6 +466,25 @@ def _ingest_locked(payload: GpsIngestRequest) -> GpsIngestResponse:
     trip = processed["trip"]
     next_stop = processed["next_stop"]
     next_stop_id = next_stop["order_id"] if next_stop else "FINISHED"
+
+    if processed.get("ignored"):
+        return GpsIngestResponse(
+            status="SUCCESS",
+            trip_id=payload.trip_id,
+            current_location=trip.get("last_location") or {"lat": payload.lat, "lng": payload.lng},
+            next_stop_id=next_stop_id,
+            completed_stops=processed["completed_stops"],
+            remaining_distance_km=trip.get("remaining_distance_km", 0.0),
+            updated_eta_min=trip.get("current_eta_min", 0.0),
+            delay_risk=trip.get("delay_risk", "on_time"),
+            source=trip.get("eta_source") or "IGNORED",
+            traffic_delay_warning=False,
+            message="Chuyến đã hoàn thành",
+            remaining_total_distance_km=trip.get("remaining_total_distance_km", 0.0),
+            eta_to_last_stop_min=trip.get("eta_to_last_stop_min", 0.0),
+            ignored=True,
+            reason=processed.get("reason"),
+        )
 
     # Các điểm chưa giao theo thứ tự: OSRM tính đường còn lại qua tất cả,
     # model ML dự báo ETA tới điểm tiếp theo và tới điểm cuối

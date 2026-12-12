@@ -12,6 +12,8 @@ os.environ["TRIP_DB_PATH"] = ":memory:"
 os.environ.setdefault("OSRM_BASE_URL", "http://127.0.0.1:9")
 # Tắt cache OSRM để mỗi test thấy đúng phản hồi của máy chủ giả (test cache bật lại riêng)
 os.environ["OSRM_CACHE_TTL_S"] = "0"
+# Cho phép DELETE /trips/{id} không cần API_KEY trong môi trường test (test xác thực sẽ tắt riêng)
+os.environ.setdefault("ALLOW_INSECURE_DELETE", "1")
 
 
 @pytest.fixture(scope="session", autouse=True)
