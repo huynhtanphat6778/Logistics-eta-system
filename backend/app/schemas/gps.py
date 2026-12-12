@@ -1,5 +1,13 @@
 from pydantic import BaseModel, Field
-from typing import Optional, Dict, List
+from typing import Literal, Optional, Dict, List
+
+
+class EtaExplanation(BaseModel):
+    source: Literal["ml", "osrm_fallback"]
+    confidence: Literal["high", "medium", "low"]
+    ratio_clamped: bool = False
+    factors: List[str] = Field(default_factory=list)
+    uncertainty_min: Optional[float] = None
 
 # ==========================================
 # Schemas Tuần 3 (API /gps/track)
@@ -51,3 +59,4 @@ class GpsIngestResponse(BaseModel):
     eta_to_last_stop_min: Optional[float] = None
     ignored: bool = False
     reason: Optional[str] = None
+    eta_explanation: Optional[EtaExplanation] = None

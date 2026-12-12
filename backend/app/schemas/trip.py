@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 from typing import Any, Optional, List, Dict
+from app.schemas.gps import EtaExplanation
 
 class TripStatusResponse(BaseModel):
     trip_id: str
@@ -20,3 +21,4 @@ class TripStatusResponse(BaseModel):
     remaining_geometry: Optional[Dict[str, Any]] = None   # GeoJSON LineString đường còn lại
     planned_geometry: Optional[Dict[str, Any]] = None     # đường dự kiến kho -> các điểm (chuyến tạo bằng POST /trips)
     stops: List[Dict[str, Any]] = []      # [{order_id, lat, lng, status}]
+    eta_explanation: Optional[EtaExplanation] = None

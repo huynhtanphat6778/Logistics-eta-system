@@ -80,17 +80,30 @@ def predict_route(payload: PredictRouteRequest):
         dist = calculate_haversine_distance(payload.origin, payload.destination)
         if dist == 0:
             dist = 5.0
-        res = predict_eta("ROUTE_DEFAULT", dist, payload.departure_time or "2026-10-25T08:30:00Z")
-        
+        dep_str = payload.departure_time or "2026-10-25T08:30:00Z"
+        res = predict_eta("ROUTE_DEFAULT", dist, dep_str)
+        res_source = str(res.get("source", "ML_RANDOM_FOREST"))
+        is_fallback = "FALLBACK" in res_source.upper() or "OSRM" in res_source.upper()
+        dep_dt = parse_gps_timestamp(dep_str)
+        factors = [f"Khoảng cách {round(dist, 2)} km"]
+        if dep_dt.hour in {7, 8, 9, 15, 16, 17, 18, 19}:
+            factors.insert(0, "Giờ cao điểm")
+
         return {
             "recommended_route_id": res.get("route_id", "ROUTE_DEFAULT"),
             "candidate_routes": [res],
             "routes": [res],
             "distance_km": res.get("distance_km", dist),
             "predicted_eta_min": res.get("predicted_eta_min", 15.0),
-            "source": res.get("source", "ML_RANDOM_FOREST"),
+            "source": res_source,
             "status": res.get("status", "SUCCESS"),
-            "selection_reason": "Dự đoán ETA thành công cho tuyến mặc định."
+            "selection_reason": "Dự đoán ETA thành công cho tuyến mặc định.",
+            "eta_explanation": {
+                "source": "osrm_fallback" if is_fallback else "ml",
+                "confidence": "low" if is_fallback else "high",
+                "ratio_clamped": False,
+                "factors": factors,
+            },
         }
     except Exception:
         logger.exception("Lỗi /routes/predict")
@@ -514,6 +527,7 @@ def _ingest_locked(payload: GpsIngestRequest) -> GpsIngestResponse:
         message=eta_res["warning_message"] or "Cập nhật vị trí và tính lại ETA thành công.",
         remaining_total_distance_km=eta_res["remaining_total_distance_km"],
         eta_to_last_stop_min=eta_res["eta_to_last_stop_min"],
+        eta_explanation=eta_res.get("eta_explanation"),
     )
 
 
@@ -556,4 +570,5 @@ def get_trip_status(trip_id: str):
             {"order_id": s["order_id"], "lat": s["lat"], "lng": s["lng"], "status": s["status"]}
             for s in trip["stops"]
         ],
+        eta_explanation=trip.get("eta_explanation"),
     )

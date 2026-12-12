@@ -550,3 +550,85 @@ def test_a6_first_ping_uses_depot_segment_for_120s_interval():
         assert "S2" not in res["completed_stops"]
     finally:
         store.close()
+
+
+def test_part_b_eta_explanation_all_confidence_levels_and_uncertainty():
+    from unittest.mock import patch
+    import app.services.realtime_eta_service as rt
+
+    stops = [{"order_id": "A", "lat": 10.7843, "lng": 106.7064, "status": "PENDING"}]
+    fake_osrm = {
+        "success": True,
+        "routes": [{
+            "distance": 4500.0,
+            "duration": 540.0,
+            "legs": [{"distance": 4500.0, "duration": 540.0}],
+            "geometry": {"type": "LineString", "coordinates": [[106.70, 10.77], [106.71, 10.78]]},
+        }],
+    }
+
+    with patch.object(rt, "get_route_with_error_handling", return_value=fake_osrm):
+        res_high = rt.calculate_realtime_eta_and_risk(
+            10.7769, 106.7009, stops, speed_kmh=30.0, timestamp="2026-12-01T17:30:00+07:00"
+        )
+    exp_high = res_high["eta_explanation"]
+    assert exp_high["source"] == "ml"
+    assert exp_high["confidence"] == "high"
+    assert isinstance(exp_high["ratio_clamped"], bool)
+    assert len(exp_high["factors"]) >= 1
+
+    with patch.object(rt, "get_route_with_error_handling", return_value=fake_osrm), patch.object(
+        rt, "inspect_eta_prediction", return_value={"ratio_clamped": True, "out_of_domain": False, "is_peak": True}
+    ):
+        res_med = rt.calculate_realtime_eta_and_risk(
+            10.7769, 106.7009, stops, speed_kmh=30.0, timestamp="2026-12-01T17:30:00+07:00", route_id="R1"
+        )
+    exp_med = res_med["eta_explanation"]
+    assert exp_med["confidence"] == "medium"
+    assert exp_med["ratio_clamped"] is True
+    assert exp_med["uncertainty_min"] is not None and exp_med["uncertainty_min"] > 5.0
+
+    with patch.object(rt, "get_route_with_error_handling", return_value={"success": False, "error": "down"}):
+        res_low = rt.calculate_realtime_eta_and_risk(
+            10.7769, 106.7009, stops, speed_kmh=5.0, timestamp="2026-12-01T17:30:00+07:00", route_id="R3"
+        )
+    exp_low = res_low["eta_explanation"]
+    assert exp_low["source"] == "osrm_fallback"
+    assert exp_low["confidence"] == "low"
+    assert exp_low["uncertainty_min"] is not None and exp_low["uncertainty_min"] > 5.0
+
+
+def test_part_b_endpoints_include_eta_explanation_backward_compatible():
+    from app.services.trip_state_service import trip_state_service
+
+    r_pred = client.post("/api/v1/routes/predict", json={
+        "origin": {"lat": 10.7769, "lng": 106.7009},
+        "destination": {"lat": 10.8021, "lng": 106.6438},
+        "departure_time": "2026-10-20T08:30:00Z",
+    })
+    assert r_pred.status_code == 200
+    pred_body = r_pred.json()
+    assert "predicted_eta_min" in pred_body and "recommended_route_id" in pred_body
+    assert pred_body["eta_explanation"]["source"] in ("ml", "osrm_fallback")
+
+    trip_state_service.create_trip(
+        "TRIP_PART_B", "V_B", {"lat": 10.7691, "lng": 106.7064}, [{"order_id": "S1", "lat": 10.8021, "lng": 106.6438}]
+    )
+    try:
+        r_ing = client.post("/api/v1/gps/ingest", json={
+            "trip_id": "TRIP_PART_B",
+            "lat": 10.7769,
+            "lng": 106.7009,
+            "speed_kmh": 25.0,
+            "timestamp": "2026-11-10T10:00:00Z",
+        })
+        assert r_ing.status_code == 200
+        ing_body = r_ing.json()
+        assert "updated_eta_min" in ing_body and "remaining_distance_km" in ing_body
+        assert ing_body["eta_explanation"]["confidence"] in ("high", "medium", "low")
+
+        r_st = client.get("/api/v1/trips/TRIP_PART_B/status")
+        assert r_st.status_code == 200
+        assert r_st.json()["eta_explanation"] == ing_body["eta_explanation"]
+    finally:
+        trip_state_service.delete_trip("TRIP_PART_B")

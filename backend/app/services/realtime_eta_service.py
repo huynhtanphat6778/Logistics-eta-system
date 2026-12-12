@@ -23,7 +23,11 @@ from datetime import datetime, timedelta, timezone
 from math import asin, cos, radians, sin, sqrt
 from typing import Any, Dict, List, Optional
 
-from eta_model.inference.route_eta_model import predict_route_etas
+from eta_model.inference.route_eta_model import (
+    get_route_uncertainty_min,
+    inspect_eta_prediction,
+    predict_route_etas,
+)
 from osm.routing.route_service import get_route_with_error_handling
 
 logger = logging.getLogger(__name__)
@@ -118,6 +122,7 @@ def calculate_realtime_eta_and_risk(
     remaining_stops: List[Dict[str, Any]],
     speed_kmh: Optional[float] = None,
     timestamp: str = "2026-11-10T14:30:00Z",
+    route_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     remaining_stops: các điểm chưa giao theo thứ tự, mỗi điểm có lat, lng
@@ -134,12 +139,22 @@ def calculate_realtime_eta_and_risk(
             "traffic_delay_warning": False,
             "warning_message": None,
             "remaining_geometry": None,
+            "eta_explanation": {
+                "source": "ml",
+                "confidence": "high",
+                "ratio_clamped": False,
+                "factors": ["Đã hoàn thành toàn bộ điểm giao"],
+            },
         }
 
     current = {"lat": current_lat, "lng": current_lng}
     now = parse_timestamp(timestamp)
 
     route = _osrm_remaining(current, remaining_stops)
+    ratio_clamped = False
+    out_of_domain = False
+    is_peak = now.astimezone(VN_TZ).hour in {7, 8, 9, 15, 16, 17, 18, 19}
+
     if route is None:
         route = _fallback_remaining(current, remaining_stops)
         source = SOURCE_FALLBACK
@@ -158,6 +173,10 @@ def calculate_realtime_eta_and_risk(
         else:
             source = SOURCE_ML
             eta_next, eta_all = etas
+            meta = inspect_eta_prediction([route["next"], route["all"]], now)
+            ratio_clamped = meta.get("ratio_clamped", False)
+            out_of_domain = meta.get("out_of_domain", False)
+            is_peak = meta.get("is_peak", is_peak)
 
     remaining_km = route["next"]["distance_km"]
     traffic_warning = speed_kmh is not None and 0 <= speed_kmh < SLOW_SPEED_KMH and remaining_km > 0.3
@@ -170,6 +189,42 @@ def calculate_realtime_eta_and_risk(
             f"ETA đã được cộng thêm {SLOW_PENALTY_MIN:.0f} phút."
         )
 
+    factors = []
+    if is_peak:
+        factors.append("Giờ cao điểm")
+    if traffic_warning:
+        factors.append(f"Tốc độ xe thấp (<{SLOW_SPEED_KMH:.0f} km/h)")
+    factors.append(f"Khoảng cách còn lại {round(remaining_km, 2)} km")
+    if ratio_clamped:
+        factors.append("Hệ số kẹt xe chạm biên giới hạn")
+    if out_of_domain:
+        factors.append("Tuyến ngoài vùng dữ liệu huấn luyện")
+
+    if source == SOURCE_FALLBACK:
+        confidence = "low"
+        exp_source = "osrm_fallback"
+        factors.insert(0, "OSRM không phản hồi, dùng ước lượng đường chim bay")
+    elif source == SOURCE_OSRM:
+        confidence = "medium"
+        exp_source = "osrm_fallback"
+        factors.insert(0, "Model ML chưa sẵn sàng, dùng thời gian OSRM")
+    elif ratio_clamped or out_of_domain:
+        confidence = "medium"
+        exp_source = "ml"
+    else:
+        confidence = "high"
+        exp_source = "ml"
+
+    eta_explanation: Dict[str, Any] = {
+        "source": exp_source,
+        "confidence": confidence,
+        "ratio_clamped": ratio_clamped,
+        "factors": factors,
+    }
+    uncertainty_min = get_route_uncertainty_min(route_id)
+    if uncertainty_min is not None:
+        eta_explanation["uncertainty_min"] = uncertainty_min
+
     return {
         "remaining_distance_km": round(remaining_km, 2),
         "updated_eta_min": round(eta_next, 1),
@@ -180,4 +235,5 @@ def calculate_realtime_eta_and_risk(
         "traffic_delay_warning": traffic_warning,
         "warning_message": warning_msg,
         "remaining_geometry": route.get("geometry"),
+        "eta_explanation": eta_explanation,
     }

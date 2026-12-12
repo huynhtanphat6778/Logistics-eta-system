@@ -255,6 +255,23 @@ export default function LiveTrackingPage({ openTripId }) {
                       ETA: {ETA_SOURCE[status.eta_source].label}
                     </Badge>
                   )}
+                  {status.eta_explanation && (
+                    <Badge
+                      variant={
+                        status.eta_explanation.confidence === "high"
+                          ? "success"
+                          : status.eta_explanation.confidence === "medium"
+                            ? "warning"
+                            : "destructive"
+                      }
+                      title={(status.eta_explanation.factors || []).join(" · ")}
+                    >
+                      Độ tin cậy: {status.eta_explanation.confidence}
+                      {status.eta_explanation.uncertainty_min != null
+                        ? ` (±${status.eta_explanation.uncertainty_min} phút)`
+                        : ""}
+                    </Badge>
+                  )}
                 </CardDescription>
               </CardHeader>
               <CardContent>
