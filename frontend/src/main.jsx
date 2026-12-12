@@ -29,7 +29,7 @@ function App() {
 
   return (
     <Tabs value={page} onValueChange={setPage} className="min-h-screen gap-0">
-      <header className="bg-background/80 sticky top-0 z-20 border-b backdrop-blur">
+      <header className="bg-background/80 sticky top-0 z-30 border-b backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex items-center gap-3">
             <div className="bg-primary text-primary-foreground flex size-9 items-center justify-center rounded-lg">

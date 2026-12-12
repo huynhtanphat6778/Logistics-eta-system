@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "leaflet/dist/leaflet.css";
+@import "maplibre-gl/dist/maplibre-gl.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -67,14 +67,7 @@
   }
 }
 
-/* Leaflet: không để bản đồ đè lên menu Select (Radix portal) */
-.leaflet-container {
-  font-family: inherit;
-  z-index: 0;
-}
-
-/* Chế độ chọn điểm trên bản đồ */
-.cursor-crosshair .leaflet-container,
-.cursor-crosshair .leaflet-interactive {
+/* Chế độ chọn điểm trên bản đồ MapLibre */
+.cursor-crosshair .maplibregl-canvas {
   cursor: crosshair;
 }

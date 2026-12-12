@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from app.services.multistop_optimizer import MAX_STOPS
 
@@ -79,3 +79,4 @@ class MultistopResponse(BaseModel):
     stops: List[OptimizedStopItem]
     source: str
     selection_reason: str
+    geometry: Optional[Dict[str, Any]] = None

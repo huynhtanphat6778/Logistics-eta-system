@@ -256,7 +256,7 @@ export default function MultiStopPage({ onOpenTrip }) {
                       </li>
                     ))}
                   </ol>
-                  <MultiStopMap depot={depot} stops={result.stops || []} />
+                  <MultiStopMap depot={depot} stops={result.stops || []} routeGeometry={result.geometry || null} />
                   <ErrorAlert title="Không tạo được chuyến">{tripError}</ErrorAlert>
                 </CardContent>
                 <CardFooter className="flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">

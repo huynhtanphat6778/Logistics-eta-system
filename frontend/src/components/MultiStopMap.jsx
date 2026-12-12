@@ -1,15 +1,53 @@
-import { MapContainer, Marker, Polyline, Popup } from "react-leaflet";
+import React, { useMemo } from "react";
 import { MapFrame } from "@/components/common";
-import MapTiles from "@/components/MapTiles";
-import "@/lib/leaflet-icons";
+import OpenGisMap from "@/components/map/OpenGisMap";
+import { isValidLatLng } from "@/config/mapConfig";
 
-export default function MultiStopMap({ depot, stops = [] }) {
-  const points = [depot, ...stops].filter(Boolean).map(p => [Number(p.lat), Number(p.lng)]);
-  const center = points[0] || [10.7769, 106.7009];
-  return <MapFrame><MapContainer center={center} zoom={12} scrollWheelZoom style={{height:"100%",width:"100%"}}>
-    <MapTiles />
-    {depot && <Marker position={[depot.lat,depot.lng]}><Popup>Kho xuất phát</Popup></Marker>}
-    {stops.map((s,i)=><Marker key={s.order_id} position={[s.lat,s.lng]}><Popup>{i+1}. {s.order_id}</Popup></Marker>)}
-    {points.length > 1 && <Polyline positions={points} pathOptions={{color:"#2563eb",weight:4,dashArray:"7 6"}} />}
-  </MapContainer></MapFrame>;
+export default function MultiStopMap({ depot, stops = [], routeGeometry = null }) {
+  const routeFeatures = useMemo(() => {
+    if (routeGeometry?.coordinates?.length > 1) {
+      return [
+        {
+          type: "Feature",
+          properties: {
+            route_id: "multistop_osrm",
+            color: "#2563eb",
+            width: 5,
+            opacity: 0.95,
+            dashed: false,
+          },
+          geometry: routeGeometry,
+        },
+      ];
+    }
+    return [];
+  }, [routeGeometry]);
+
+  const fitPoints = useMemo(() => {
+    const pts = [];
+    if (routeGeometry?.coordinates?.length) {
+      pts.push(...routeGeometry.coordinates);
+    }
+    if (depot && isValidLatLng(Number(depot.lat), Number(depot.lng))) {
+      pts.push([Number(depot.lng), Number(depot.lat)]);
+    }
+    stops.forEach((s) => {
+      if (isValidLatLng(Number(s.lat), Number(s.lng))) {
+        pts.push([Number(s.lng), Number(s.lat)]);
+      }
+    });
+    return pts;
+  }, [depot, stops, routeGeometry]);
+
+  return (
+    <MapFrame>
+      <OpenGisMap
+        routeFeatures={routeFeatures}
+        depot={depot}
+        stops={stops}
+        fitPoints={fitPoints}
+        controlsPosition="top-right"
+      />
+    </MapFrame>
+  );
 }

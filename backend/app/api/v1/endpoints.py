@@ -39,6 +39,7 @@ from app.services.multistop_optimizer import (
 from app.services.trip_state_service import TripNotFoundError, trip_state_service
 from app.services.realtime_eta_service import calculate_realtime_eta_and_risk
 from app.services.realtime_eta_service import parse_timestamp as parse_gps_timestamp
+from app.services.trip_replay_service import planned_route
 
 # Thư mục data/ ở gốc repo (không phụ thuộc thư mục đang chạy uvicorn/pytest)
 DATA_DIR = Path(__file__).resolve().parents[4] / "data"
@@ -217,13 +218,25 @@ def plan_multistop_route(payload: MultistopRequest):
             for s in plan.stops
         ]
 
+        route_geo = None
+        try:
+            ordered_pts = [{"lat": s.lat, "lng": s.lng} for s in stop_items]
+            if payload.return_to_depot:
+                ordered_pts.append({"lat": payload.depot.lat, "lng": payload.depot.lng})
+            plan_geo = planned_route({"lat": payload.depot.lat, "lng": payload.depot.lng}, ordered_pts)
+            if plan_geo.get("source") == "OSRM":
+                route_geo = plan_geo.get("geometry")
+        except Exception:
+            route_geo = None
+
         return MultistopResponse(
             total_distance_km=round((plan.total_distance_m or 0.0) / 1000.0, 2),
             total_duration_min=round(plan.total_time_s / 60.0, 2),
             optimized_sequence=plan.sequence,
             stops=stop_items,
             source="OSRM_OPTIMIZED",
-            selection_reason=f"Thứ tự đã tối ưu qua OSRM Table API ({result.evaluated} hoán vị đã xét)."
+            selection_reason=f"Thứ tự đã tối ưu qua OSRM Table API ({result.evaluated} hoán vị đã xét).",
+            geometry=route_geo,
         )
 
     except OptimizerInputError as e:

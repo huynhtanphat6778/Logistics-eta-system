@@ -116,7 +116,7 @@ function MapPreview({
         <Badge variant="outline" className="bg-background/90 text-muted-foreground shadow-sm backdrop-blur">
           {visibleRoutes.length > 0
             ? "Tuyến đường từ OSRM · chưa có GPS realtime"
-            : "Bản đồ OpenStreetMap · chưa tìm tuyến"}
+            : "Bản đồ OpenGIS Việt Nam · chưa tìm tuyến"}
         </Badge>
       </div>
       {visibleRoutes.length > 1 && (

@@ -262,6 +262,8 @@ export default function LiveTrackingPage({ openTripId }) {
                   location={status.last_known_location}
                   stops={status.stops || []}
                   nextStopId={status.current_next_stop}
+                  delayRisk={status.delay_risk}
+                  lastTimestamp={status.last_timestamp}
                   remainingGeometry={status.remaining_geometry}
                   plannedGeometry={status.planned_geometry}
                 />
@@ -270,13 +272,19 @@ export default function LiveTrackingPage({ openTripId }) {
                     <span className="size-2.5 rounded-full bg-[#0f172a]" /> Xe
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full bg-[#ea580c]" /> Điểm tiếp theo
+                    <span className="size-2.5 rounded-full bg-[#2563eb]" /> Đang thực hiện
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full bg-[#71717a]" /> Chưa giao
+                    <span className="size-2.5 rounded-full bg-[#eab308]" /> Nguy cơ trễ
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full bg-[#15803d]" /> Đã giao
+                    <span className="size-2.5 rounded-full bg-[#dc2626]" /> Trễ hạn
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full bg-[#6b7280]" /> Chưa giao
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full bg-[#16a34a]" /> Đã giao
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="h-1 w-4 rounded-full bg-[#1d4ed8]" /> Đường còn lại
