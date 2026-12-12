@@ -1,4 +1,5 @@
 
+import logging
 import math
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
@@ -40,6 +41,17 @@ def _sanitize_nonfinite_floats(obj):
     if isinstance(obj, (list, tuple)):
         return [_sanitize_nonfinite_floats(v) for v in obj]
     return obj
+
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("app")
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    """Lỗi chưa xử lý: ghi đầy đủ vào log, chỉ trả cho client câu báo chung (không lộ chi tiết nội bộ)."""
+    logger.exception("Lỗi chưa xử lý ở %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Lỗi hệ thống. Xem log backend để biết chi tiết."})
 
 
 @app.exception_handler(RequestValidationError)

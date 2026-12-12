@@ -10,6 +10,8 @@ sys.path.insert(0, os.path.normpath(SRC))
 os.environ["TRIP_DB_PATH"] = ":memory:"
 # Cô lập test khỏi mạng OSRM công cộng mặc định
 os.environ.setdefault("OSRM_BASE_URL", "http://127.0.0.1:9")
+# Tắt cache OSRM để mỗi test thấy đúng phản hồi của máy chủ giả (test cache bật lại riêng)
+os.environ["OSRM_CACHE_TTL_S"] = "0"
 
 
 @pytest.fixture(scope="session", autouse=True)

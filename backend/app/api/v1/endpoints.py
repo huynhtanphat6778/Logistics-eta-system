@@ -73,7 +73,7 @@ class UpdateEtaRequest(BaseModel):
 # ==========================================
 # [Legacy] API Dự đoán ETA tuyến đường đơn
 # ==========================================
-@router.post("/routes/predict", status_code=status.HTTP_200_OK)
+@router.post("/routes/predict", status_code=status.HTTP_200_OK, deprecated=True)
 def predict_route(payload: PredictRouteRequest):
     try:
         dist = calculate_haversine_distance(payload.origin, payload.destination)
@@ -91,14 +91,15 @@ def predict_route(payload: PredictRouteRequest):
             "status": res.get("status", "SUCCESS"),
             "selection_reason": "Dự đoán ETA thành công cho tuyến mặc định."
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Lỗi dự đoán ML: {str(e)}")
+    except Exception:
+        logger.exception("Lỗi /routes/predict")
+        raise HTTPException(status_code=500, detail="Lỗi dự đoán ML. Xem log backend để biết chi tiết.")
 
 
 # ==========================================
 # [Legacy] API Cập nhật ETA theo thời gian thực
 # ==========================================
-@router.post("/routes/update-eta", status_code=status.HTTP_200_OK)
+@router.post("/routes/update-eta", status_code=status.HTTP_200_OK, deprecated=True)
 def update_eta(payload: UpdateEtaRequest):
     if not payload.trip_id.strip():
         raise HTTPException(status_code=400, detail="trip_id không được để trống")
@@ -153,8 +154,9 @@ def compare_routes_ml(payload: RouteCompareRequest):
             routes=sorted_routes,
             selection_reason=f"Chọn {best_route.route_id} vì thời gian di chuyển ngắn nhất ({best_route.predicted_eta_min} phút) từ nguồn {best_route.source}."
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Lỗi so sánh tuyến đường: {str(e)}")
+    except Exception:
+        logger.exception("Lỗi /routes/compare-ml")
+        raise HTTPException(status_code=500, detail="Lỗi so sánh tuyến đường. Xem log backend để biết chi tiết.")
 
 
 # ==========================================
@@ -383,8 +385,9 @@ def get_traffic_summary(
             data=items,
             selection_reason=f"Tổng hợp thành công dữ liệu giao thông cho {len(items)} đoạn đường."
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Lỗi truy vấn dữ liệu giao thông: {str(e)}")
+    except (OSError, ValueError, KeyError) as e:
+        logger.exception("Lỗi đọc dữ liệu giao thông")
+        raise HTTPException(status_code=500, detail=f"Lỗi đọc dữ liệu giao thông ({e.__class__.__name__}). Xem log backend.")
 
 
 # ==========================================
@@ -394,6 +397,7 @@ def get_traffic_summary(
     "/gps/track",
     response_model=GpsPingResponse,
     status_code=status.HTTP_200_OK,
+    deprecated=True,
     summary="[3.5.7] Tiếp nhận dữ liệu GPS định vị theo thời gian thực (Stub Tuần 3)"
 )
 def track_gps_location(payload: GpsPingRequest):
@@ -424,6 +428,11 @@ def ingest_gps_telemetry(payload: GpsIngestRequest):
     except ValueError:
         raise HTTPException(status_code=422, detail="Timestamp GPS phải theo định dạng ISO 8601, vd. 2026-12-01T17:30:00+07:00")
 
+    with trip_state_service.trip_lock(payload.trip_id):
+        return _ingest_locked(payload)
+
+
+def _ingest_locked(payload: GpsIngestRequest) -> GpsIngestResponse:
     try:
         processed = trip_state_service.process_gps_ping(
             trip_id=payload.trip_id,

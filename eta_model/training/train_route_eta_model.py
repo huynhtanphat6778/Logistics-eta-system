@@ -68,6 +68,7 @@ from eta_model.inference.eta_features import FEATURES, build_feature_frame  # no
 DEFAULT_DATA = [
     REPO_ROOT / "data" / "trips_history.csv",
     REPO_ROOT / "data" / "tomtom_trips.csv",      # có thì dùng (collect_tomtom.py)
+    REPO_ROOT / "data" / "tomtom_live.csv",       # có thì dùng (collect_tomtom.py --live)
     REPO_ROOT / "data" / "measured_trips.csv",    # có thì dùng (dữ liệu đo thật)
 ]
 DEFAULT_OUT = REPO_ROOT / "eta_model" / "models" / "route_eta_model.joblib"
@@ -88,6 +89,7 @@ def load_trips(path: Path) -> pd.DataFrame:
         departure = pd.to_datetime(df["date"].astype(str) + " " + df["departure_time"].astype(str),
                                    errors="coerce")
     out = pd.DataFrame({
+        "trip_id": df["trip_id"].astype(str) if "trip_id" in df.columns else "",
         "route_id": df["route_id"].astype(str),
         "departure": departure,
         "distance_km": pd.to_numeric(df["distance_km"], errors="coerce"),
@@ -309,6 +311,10 @@ def main() -> None:
             sys.exit(f"[LỖI] Không tìm thấy {path}")
         frames.append(load_trips(path))
     df = pd.concat(frames, ignore_index=True)
+    if (df["trip_id"] != "").all():
+        df = df.drop_duplicates(subset=["trip_id"], keep="last").reset_index(drop=True)
+    else:
+        df = df.drop_duplicates(subset=["route_id", "departure", "source"], keep="last").reset_index(drop=True)
 
     print("=" * 74)
     print(f" DỮ LIỆU: {len(df)} chuyến từ {len(files)} file")
