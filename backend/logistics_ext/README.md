@@ -14,7 +14,7 @@ export EXT_SECRET='chuỗi-bí-mật-dài'        # khóa ký token; bỏ trốn
 uvicorn logistics_ext.main:app --port 8000
 ```
 - Giao diện: http://127.0.0.1:8000/ext/ — API: http://127.0.0.1:8000/docs (nhóm "Mở rộng").
-- Hệ thống cũ vẫn chạy bình thường ở `/api/v1/...`; chạy `uvicorn app.main:app` như trước nếu không cần phần mở rộng.
+- Hệ thống cũ vẫn chạy bình thường ở `/api/version/...`; chạy `uvicorn app.main:app` như trước nếu không cần phần mở rộng.
 
 ## Cấu trúc mã (phân tầng)
 ```

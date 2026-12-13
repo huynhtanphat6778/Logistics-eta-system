@@ -51,7 +51,7 @@ def test_prop_route_selector_always_picks_minimum_eta(etas):
 )
 @settings(max_examples=30)
 def test_prop_gps_ingest_rejects_out_of_range_lat(bad_lat):
-    res = client.post("/api/v1/gps/ingest", json={
+    res = client.post("/api/version/gps/ingest", json={
         "trip_id": "TRIP_101",
         "lat": bad_lat,
         "lng": 106.70,
@@ -64,7 +64,7 @@ def test_prop_gps_ingest_rejects_out_of_range_lat(bad_lat):
 @settings(max_examples=30)
 def test_prop_gps_ingest_rejects_future_timestamp_over_5min(extra_minutes):
     future_ts = (datetime.now(timezone.utc) + timedelta(minutes=extra_minutes)).isoformat()
-    res = client.post("/api/v1/gps/ingest", json={
+    res = client.post("/api/version/gps/ingest", json={
         "trip_id": "TRIP_101",
         "lat": 10.77,
         "lng": 106.70,
@@ -74,14 +74,14 @@ def test_prop_gps_ingest_rejects_future_timestamp_over_5min(extra_minutes):
 
 
 # =====================================================================
-# C2: GET /api/v1/health/ready
+# C2: GET /api/version/health/ready
 # =====================================================================
 
 def test_health_ready_200_when_osrm_and_model_ok():
     ok_resp = MagicMock(status_code=200)
     with patch.object(endpoints, "load_route_eta_model", return_value={"model": "ok"}), \
          patch.object(endpoints.requests, "get", return_value=ok_resp):
-        res = client.get("/api/v1/health/ready")
+        res = client.get("/api/version/health/ready")
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "ready"
@@ -94,7 +94,7 @@ def test_health_ready_200_when_osrm_and_model_ok():
 def test_health_ready_503_when_osrm_down():
     with patch.object(endpoints, "load_route_eta_model", return_value={"model": "ok"}), \
          patch.object(endpoints.requests, "get", side_effect=requests.ConnectionError("down")):
-        res = client.get("/api/v1/health/ready")
+        res = client.get("/api/version/health/ready")
     assert res.status_code == 503
     body = res.json()
     assert body["status"] == "degraded"
@@ -116,19 +116,19 @@ def test_osrm_adapter_get_candidate_routes():
 def test_endpoints_edge_and_error_branches(tmp_path):
     # predict & compare-ml with identical origin/destination (dist == 0 -> 5.0)
     same = {"origin": {"lat": 10.77, "lng": 106.70}, "destination": {"lat": 10.77, "lng": 106.70}}
-    assert client.post("/api/v1/routes/predict", json=same).status_code == 200
-    assert client.post("/api/v1/routes/compare-ml", json=same).status_code == 200
+    assert client.post("/api/version/routes/predict", json=same).status_code == 200
+    assert client.post("/api/version/routes/compare-ml", json=same).status_code == 200
 
     # predict & compare-ml 500 error branches
     with patch.object(endpoints, "predict_eta", side_effect=RuntimeError("ml boom")):
-        assert client.post("/api/v1/routes/predict", json=same).status_code == 500
-        assert client.post("/api/v1/routes/compare-ml", json=same).status_code == 500
+        assert client.post("/api/version/routes/predict", json=same).status_code == 500
+        assert client.post("/api/version/routes/compare-ml", json=same).status_code == 500
 
     # update-eta empty trip_id -> 400; gps/ingest empty trip_id -> 400
-    assert client.post("/api/v1/routes/update-eta", json={
+    assert client.post("/api/version/routes/update-eta", json={
         "trip_id": "   ", "current_location": {"lat": 10.77, "lng": 106.70}, "timestamp": "2026-11-10T10:00:00Z"
     }).status_code == 400
-    assert client.post("/api/v1/gps/ingest", json={
+    assert client.post("/api/version/gps/ingest", json={
         "trip_id": "   ", "lat": 10.77, "lng": 106.70, "timestamp": "2026-11-10T10:00:00Z"
     }).status_code == 400
 
@@ -147,23 +147,23 @@ def test_endpoints_edge_and_error_branches(tmp_path):
     }
     with patch.object(endpoints, "optimize_with_osrm", return_value=fake_opt), \
          patch.object(endpoints, "planned_route", return_value={"source": "OSRM", "geometry": {"type": "LineString", "coordinates": [[106.7, 10.7], [106.71, 10.78]]}}):
-        res_ms = client.post("/api/v1/routes/multistop", json=ms_payload)
+        res_ms = client.post("/api/version/routes/multistop", json=ms_payload)
         assert res_ms.status_code == 200
         assert res_ms.json()["source"] == "OSRM_OPTIMIZED"
         assert res_ms.json()["geometry"]["type"] == "LineString"
 
     # multistop OptimizerInputError -> 422 and unexpected Exception -> 500
     with patch.object(endpoints, "optimize_with_osrm", side_effect=endpoints.OptimizerInputError("bad input")):
-        assert client.post("/api/v1/routes/multistop", json=ms_payload).status_code == 422
+        assert client.post("/api/version/routes/multistop", json=ms_payload).status_code == 422
     with patch.object(endpoints, "optimize_with_osrm", side_effect=RuntimeError("unexpected")):
-        assert client.post("/api/v1/routes/multistop", json=ms_payload).status_code == 500
+        assert client.post("/api/version/routes/multistop", json=ms_payload).status_code == 500
 
     # traffic/summary filters, empty result, missing file (404), and read error (500)
-    assert client.get("/api/v1/traffic/summary?segment_id=SEG01").status_code == 200
-    res_empty = client.get("/api/v1/traffic/summary?segment_id=NO_SUCH_SEG")
+    assert client.get("/api/version/traffic/summary?segment_id=SEG01").status_code == 200
+    res_empty = client.get("/api/version/traffic/summary?segment_id=NO_SUCH_SEG")
     assert res_empty.status_code == 200 and res_empty.json()["total_records"] == 0
 
     with patch.object(endpoints, "DATA_DIR", tmp_path):
-        assert client.get("/api/v1/traffic/summary").status_code == 404
+        assert client.get("/api/version/traffic/summary").status_code == 404
         (tmp_path / "traffic_observations.csv").write_text("bad_col\n1\n", encoding="utf-8")
-        assert client.get("/api/v1/traffic/summary").status_code == 500
+        assert client.get("/api/version/traffic/summary").status_code == 500

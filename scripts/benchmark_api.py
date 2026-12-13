@@ -40,7 +40,7 @@ DEPARTURES = ["2026-12-01T08:00:00", "2026-12-01T12:00:00", "2026-12-01T17:30:00
 
 
 def build_cases(base: str) -> dict:
-    api = f"{base}/api/v1"
+    api = f"{base}/api/version"
 
     def compare(i):
         (olat, olng), (dlat, dlng) = OD_PAIRS[i % len(OD_PAIRS)]

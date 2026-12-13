@@ -14,7 +14,7 @@ flowchart LR
         P5[Đánh giá mô hình]
     end
 
-    subgraph BE["backend/app (FastAPI, /api/v1)"]
+    subgraph BE["backend/app (FastAPI, /api/version)"]
         RR["real_routes.py<br/>/routes/compare"]
         EP["endpoints.py<br/>/routes/multistop, /traffic/summary,<br/>/gps/ingest, /trips/{id}/status"]
         TR["trips.py<br/>/trips, /replay, /reset"]

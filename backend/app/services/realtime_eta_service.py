@@ -1,5 +1,5 @@
 """
-Tính lại ETA khi nhận GPS mới (POST /api/v1/gps/ingest).
+Tính lại ETA khi nhận GPS mới (POST /api/version/gps/ingest).
 
 Các bước:
   1. OSRM tính đường còn lại từ vị trí xe, đi lần lượt qua các điểm chưa giao.

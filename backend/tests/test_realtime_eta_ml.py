@@ -123,7 +123,7 @@ def test_ingest_and_status_return_remaining_route():
     )
     try:
         with patch.object(rt, "get_route_with_error_handling", return_value=fake_osrm(first_km=2.1, first_min=4.0)):
-            r = client.post("/api/v1/gps/ingest", json={
+            r = client.post("/api/version/gps/ingest", json={
                 "trip_id": trip_id, "device_id": "TRUCK_09", "lat": 10.7769, "lng": 106.7009,
                 "speed_kmh": 30, "timestamp": "2026-12-01T17:30:00+07:00",
             })
@@ -133,7 +133,7 @@ def test_ingest_and_status_return_remaining_route():
         assert body["remaining_distance_km"] == 2.1
         assert body["eta_to_last_stop_min"] is not None
 
-        status = client.get(f"/api/v1/trips/{trip_id}/status").json()
+        status = client.get(f"/api/version/trips/{trip_id}/status").json()
         assert status["eta_source"] == rt.SOURCE_ML
         assert status["updated_eta_min"] == body["updated_eta_min"]
         assert status["remaining_geometry"]["type"] == "LineString"
@@ -143,7 +143,7 @@ def test_ingest_and_status_return_remaining_route():
 
 
 def test_ingest_rejects_bad_timestamp():
-    r = client.post("/api/v1/gps/ingest", json={
+    r = client.post("/api/version/gps/ingest", json={
         "trip_id": "TRIP_BAD_TS", "lat": 10.77, "lng": 106.70, "timestamp": "hôm qua",
     })
     assert r.status_code == 422

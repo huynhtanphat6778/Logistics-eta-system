@@ -47,7 +47,7 @@ def test_concurrent_gps_for_one_trip_keeps_state_consistent():
     results = []
 
     def send(i):
-        res = client.post("/api/v1/gps/ingest", json={
+        res = client.post("/api/version/gps/ingest", json={
             "trip_id": trip_id, "lat": 10.70 + i / 1000, "lng": 106.70, "speed_kmh": 20,
             "timestamp": f"2026-12-08T10:00:{i:02d}+07:00"})
         results.append(res.status_code)
@@ -78,7 +78,7 @@ def test_trip_lock_is_per_trip():
 def test_unhandled_error_returns_generic_message():
     safe_client = TestClient(app, raise_server_exceptions=False)
     with patch.object(trips_api, "planned_route", side_effect=RuntimeError("mat khau bi lo")):
-        res = safe_client.post("/api/v1/trips", json={
+        res = safe_client.post("/api/version/trips", json={
             "trip_id": "TRIP_ERR", "depot": {"lat": 10.77, "lng": 106.70},
             "stops": [{"order_id": "A", "lat": 10.78, "lng": 106.70}]})
     assert res.status_code == 500

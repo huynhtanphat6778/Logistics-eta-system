@@ -20,7 +20,7 @@ def test_predict_route_endpoint():
         "destination": {"lat": 10.8021, "lng": 106.6438},
         "departure_time": "2026-10-20T08:30:00Z"
     }
-    response = client.post("/api/v1/routes/predict", json=payload)
+    response = client.post("/api/version/routes/predict", json=payload)
     assert response.status_code == 200
     data = response.json()
     assert "recommended_route_id" in data
@@ -32,7 +32,7 @@ def test_update_eta_endpoint():
         "current_location": {"lat": 10.7850, "lng": 106.6910},
         "timestamp": "2026-10-20T08:42:00Z"
     }
-    response = client.post("/api/v1/routes/update-eta", json=payload)
+    response = client.post("/api/version/routes/update-eta", json=payload)
     assert response.status_code == 200
     data = response.json()
     assert data["trip_id"] == "TRIP_101"
@@ -43,7 +43,7 @@ def test_compare_routes_endpoint():
         "destination": {"lat": 10.8021, "lng": 106.6438},
         "departure_time": "2026-11-03T08:30:00Z"
     }
-    response = client.post("/api/v1/routes/compare-ml", json=payload)
+    response = client.post("/api/version/routes/compare-ml", json=payload)
     assert response.status_code == 200
     data = response.json()
     assert "recommended_route_id" in data
@@ -58,20 +58,20 @@ def test_multistop_endpoint():
         ],
         "return_to_depot": True
     }
-    response = client.post("/api/v1/routes/multistop", json=payload)
+    response = client.post("/api/version/routes/multistop", json=payload)
     assert response.status_code == 200
     data = response.json()
     assert data["source"] in ["OSRM_OPTIMIZED", "FALLBACK_HAVERSINE"]
 
 def test_traffic_summary_endpoint():
-    response = client.get("/api/v1/traffic/summary")
+    response = client.get("/api/version/traffic/summary")
     assert response.status_code == 200
     data = response.json()
     assert "total_records" in data
     assert isinstance(data["data"], list)
 
 def test_traffic_summary_filter():
-    response = client.get("/api/v1/traffic/summary?route_id=R1&time_slot=cao_diem_chieu")
+    response = client.get("/api/version/traffic/summary?route_id=R1&time_slot=cao_diem_chieu")
     assert response.status_code == 200
     data = response.json()
     for item in data["data"]:
@@ -87,7 +87,7 @@ def test_gps_track_endpoint():
         "speed_kmh": 42.0,
         "timestamp": "2026-11-03T14:30:00Z"
     }
-    response = client.post("/api/v1/gps/track", json=payload)
+    response = client.post("/api/version/gps/track", json=payload)
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "SUCCESS"
@@ -100,5 +100,5 @@ def test_invalid_lat_validation():
         "lng": 106.7009,
         "timestamp": "2026-11-03T14:30:00Z"
     }
-    response = client.post("/api/v1/gps/track", json=payload)
+    response = client.post("/api/version/gps/track", json=payload)
     assert response.status_code == 422  # Validation Error

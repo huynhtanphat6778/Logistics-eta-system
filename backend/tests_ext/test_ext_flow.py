@@ -176,7 +176,7 @@ def test_route_creation_rules(client, world, monkeypatch):
     assert client.post(f"{API}/routes", headers=world["nv1"], json={**body, "order_ids": [c["order_id"]]}).status_code == 409
     assert client.post(f"{API}/routes", headers=world["nv1"], json={**body, "shipper_id": shipper_id(client, world, 1), "order_ids": [a["order_id"]]}).status_code == 409
     # chuyến đã được tạo bên hệ thống ETA cũ bằng hàm công khai
-    trip = client.get(f"/api/v1/trips/{route['trip_id']}/status").json()
+    trip = client.get(f"/api/version/trips/{route['trip_id']}/status").json()
     assert trip["status"] == "PLANNED" and len(trip["stops"]) == 2
 
 
@@ -322,7 +322,7 @@ def test_all_stops_failed_completes_route(client, world):
     assert client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["status"] == "COMPLETED"
     assert client.get(f"{API}/shippers", headers=world["nv1"]).json()[0]["status"] == "AVAILABLE"
     trip_id = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["trip_id"]
-    assert client.get(f"/api/v1/trips/{trip_id}/status").json()["status"] == "COMPLETED"
+    assert client.get(f"/api/version/trips/{trip_id}/status").json()["status"] == "COMPLETED"
 
 
 def test_cancel_assigned_order_before_and_after_start(client, world):
@@ -349,9 +349,9 @@ def test_cancel_last_assigned_order_frees_shipper(client, world):
 # ------------------------------------------------------------------ không phá hệ thống cũ
 def test_existing_api_still_works_beside_extension(client, world):
     assert client.get("/health").status_code == 200
-    assert client.get("/api/v1/trips").status_code == 200
+    assert client.get("/api/version/trips").status_code == 200
     assert client.get("/ext/").status_code == 200        # giao diện mở rộng
-    r = client.post("/api/v1/trips", json={"trip_id": "LEGACY_1", "depot": DEPOT, "stops": [{"order_id": "X1", "lat": 10.78, "lng": 106.70}]})
+    r = client.post("/api/version/trips", json={"trip_id": "LEGACY_1", "depot": DEPOT, "stops": [{"order_id": "X1", "lat": 10.78, "lng": 106.70}]})
     assert r.status_code == 201                          # hệ thống cũ vẫn tạo chuyến độc lập, không cần đăng nhập
 
 

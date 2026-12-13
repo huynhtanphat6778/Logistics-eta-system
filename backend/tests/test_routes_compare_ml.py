@@ -1,5 +1,5 @@
 """
-POST /api/v1/routes/compare: tuyến thật từ OSRM + ETA dự báo bằng model ML.
+POST /api/version/routes/compare: tuyến thật từ OSRM + ETA dự báo bằng model ML.
 
 OSRM được thay bằng dữ liệu giả để test chạy không cần mạng; model ML là file
 thật eta_model/models/route_eta_model.joblib.
@@ -16,7 +16,7 @@ from app.main import app
 from eta_model.inference import route_eta_model
 
 client = TestClient(app)
-URL = "/api/v1/routes/compare"
+URL = "/api/version/routes/compare"
 
 FAKE_ROUTES = [
     # Tuyến dài hơn nhưng chạy đường lớn (OSRM nhanh)

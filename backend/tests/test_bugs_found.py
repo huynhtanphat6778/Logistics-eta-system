@@ -150,7 +150,7 @@ def test_bug_08_multistop_max_stops():
             for i in range(6)
         ],
     }
-    res = client.post("/api/v1/routes/multistop", json=payload)
+    res = client.post("/api/version/routes/multistop", json=payload)
     assert res.status_code == 422
 
 
@@ -163,37 +163,37 @@ def test_bug_09_multistop_invalid_order_id_and_negative_times():
             {"order_id": "ORD_1", "lat": 10.784, "lng": 106.706},
         ],
     }
-    assert client.post("/api/v1/routes/multistop", json=dup_payload).status_code == 422
+    assert client.post("/api/version/routes/multistop", json=dup_payload).status_code == 422
 
     empty_id = {
         "depot": base_depot,
         "delivery_points": [{"order_id": "  ", "lat": 10.776, "lng": 106.706}],
     }
-    assert client.post("/api/v1/routes/multistop", json=empty_id).status_code == 422
+    assert client.post("/api/version/routes/multistop", json=empty_id).status_code == 422
 
     neg_svc = {
         "depot": base_depot,
         "delivery_points": [{"order_id": "ORD_1", "lat": 10.776, "lng": 106.706, "service_s": -10}],
     }
-    assert client.post("/api/v1/routes/multistop", json=neg_svc).status_code == 422
+    assert client.post("/api/version/routes/multistop", json=neg_svc).status_code == 422
 
     neg_dl = {
         "depot": base_depot,
         "delivery_points": [{"order_id": "ORD_1", "lat": 10.776, "lng": 106.706, "deadline_s": -1}],
     }
-    assert client.post("/api/v1/routes/multistop", json=neg_dl).status_code == 422
+    assert client.post("/api/version/routes/multistop", json=neg_dl).status_code == 422
 
     neg_start = {
         "depot": base_depot,
         "delivery_points": [{"order_id": "ORD_1", "lat": 10.776, "lng": 106.706}],
         "start_time_s": -5,
     }
-    assert client.post("/api/v1/routes/multistop", json=neg_start).status_code == 422
+    assert client.post("/api/version/routes/multistop", json=neg_start).status_code == 422
 
 
 def test_bug_10_multistop_rejects_nan_service_s():
     raw = '{"depot": {"lat": 10.7691, "lng": 106.7064}, "delivery_points": [{"order_id": "O1", "lat": 10.776, "lng": 106.706, "service_s": NaN}]}'
-    res = client.post("/api/v1/routes/multistop", content=raw, headers={"Content-Type": "application/json"})
+    res = client.post("/api/version/routes/multistop", content=raw, headers={"Content-Type": "application/json"})
     assert res.status_code == 422
 
 
@@ -202,7 +202,7 @@ def test_bug_11_routes_predict_invalid_coords():
         "origin": {"lat": 999.0, "lng": 106.7009},
         "destination": {"lat": 10.8021, "lng": 106.6438},
     }
-    assert client.post("/api/v1/routes/predict", json=payload).status_code == 422
+    assert client.post("/api/version/routes/predict", json=payload).status_code == 422
 
 
 def test_bug_12_routes_compare_ml_invalid_coords():
@@ -210,7 +210,7 @@ def test_bug_12_routes_compare_ml_invalid_coords():
         "origin": {"lat": 10.7769, "lng": 200.0},
         "destination": {"lat": 10.8021, "lng": 106.6438},
     }
-    assert client.post("/api/v1/routes/compare-ml", json=payload).status_code == 422
+    assert client.post("/api/version/routes/compare-ml", json=payload).status_code == 422
 
 
 def test_bug_13_routes_predict_invalid_departure_time():
@@ -219,7 +219,7 @@ def test_bug_13_routes_predict_invalid_departure_time():
         "destination": {"lat": 10.8021, "lng": 106.6438},
         "departure_time": "not-a-valid-iso-time",
     }
-    assert client.post("/api/v1/routes/predict", json=payload).status_code == 422
+    assert client.post("/api/version/routes/predict", json=payload).status_code == 422
 
 
 def test_bug_19_trips_invalid_trip_id_and_empty_vehicle_id():
@@ -227,14 +227,14 @@ def test_bug_19_trips_invalid_trip_id_and_empty_vehicle_id():
         "depot": {"lat": 10.7691, "lng": 106.7064},
         "stops": [{"order_id": "A1", "lat": 10.776, "lng": 106.706}],
     }
-    assert client.post("/api/v1/trips", json={**base, "trip_id": "../bad id!"}).status_code == 422
-    assert client.post("/api/v1/trips", json={**base, "trip_id": "A" * 65}).status_code == 422
-    assert client.post("/api/v1/trips", json={**base, "trip_id": "TRIP_OK_1", "vehicle_id": "   "}).status_code == 422
+    assert client.post("/api/version/trips", json={**base, "trip_id": "../bad id!"}).status_code == 422
+    assert client.post("/api/version/trips", json={**base, "trip_id": "A" * 65}).status_code == 422
+    assert client.post("/api/version/trips", json={**base, "trip_id": "TRIP_OK_1", "vehicle_id": "   "}).status_code == 422
 
 
 def test_bug_20_gps_ingest_rejects_nan():
     raw = '{"trip_id": "TRIP_101", "lat": NaN, "lng": 106.70, "timestamp": "2026-11-10T14:35:00Z"}'
-    res = client.post("/api/v1/gps/ingest", content=raw, headers={"Content-Type": "application/json"})
+    res = client.post("/api/version/gps/ingest", content=raw, headers={"Content-Type": "application/json"})
     assert res.status_code == 422
 
 
@@ -265,7 +265,7 @@ def test_bug_15_reject_far_future_timestamp():
         [{"order_id": "S1", "lat": 10.8021, "lng": 106.6438}],
     )
     try:
-        res = client.post("/api/v1/gps/ingest", json={
+        res = client.post("/api/version/gps/ingest", json={
             "trip_id": "TRIP_BUG15",
             "lat": 10.7769,
             "lng": 106.7009,
@@ -278,7 +278,7 @@ def test_bug_15_reject_far_future_timestamp():
 
 
 def test_bug_16_unknown_trip_id_returns_404():
-    res = client.post("/api/v1/gps/ingest", json={
+    res = client.post("/api/version/gps/ingest", json={
         "trip_id": "GHOST_TRIP_999",
         "lat": 10.7769,
         "lng": 106.7009,
@@ -334,7 +334,7 @@ def test_bug_17_omitted_speed_does_not_warn():
         [{"order_id": "S1", "lat": 10.8021, "lng": 106.6438}],
     )
     try:
-        res_none = client.post("/api/v1/gps/ingest", json={
+        res_none = client.post("/api/version/gps/ingest", json={
             "trip_id": "TRIP_BUG17",
             "lat": 10.7769,
             "lng": 106.7009,
@@ -343,7 +343,7 @@ def test_bug_17_omitted_speed_does_not_warn():
         assert res_none.status_code == 200
         assert res_none.json()["traffic_delay_warning"] is False
 
-        res_zero = client.post("/api/v1/gps/ingest", json={
+        res_zero = client.post("/api/version/gps/ingest", json={
             "trip_id": "TRIP_BUG17",
             "lat": 10.7769,
             "lng": 106.7009,
@@ -413,12 +413,12 @@ def test_group6_delete_trip_api_key_auth(monkeypatch):
         # A1: Khi không có API_KEY và không có ALLOW_INSECURE_DELETE=1 thì phải từ chối 401
         monkeypatch.delenv("API_KEY", raising=False)
         monkeypatch.delenv("ALLOW_INSECURE_DELETE", raising=False)
-        assert client.delete("/api/v1/trips/TRIP_AUTH_TEST").status_code == 401
+        assert client.delete("/api/version/trips/TRIP_AUTH_TEST").status_code == 401
 
         monkeypatch.setenv("API_KEY", "secret-key-123")
-        assert client.delete("/api/v1/trips/TRIP_AUTH_TEST").status_code == 401
-        assert client.delete("/api/v1/trips/TRIP_AUTH_TEST", headers={"X-API-Key": "wrong"}).status_code == 401
-        assert client.delete("/api/v1/trips/TRIP_AUTH_TEST", headers={"X-API-Key": "secret-key-123"}).status_code == 204
+        assert client.delete("/api/version/trips/TRIP_AUTH_TEST").status_code == 401
+        assert client.delete("/api/version/trips/TRIP_AUTH_TEST", headers={"X-API-Key": "wrong"}).status_code == 401
+        assert client.delete("/api/version/trips/TRIP_AUTH_TEST", headers={"X-API-Key": "secret-key-123"}).status_code == 204
     finally:
         trip_state_service.delete_trip("TRIP_AUTH_TEST")
 
@@ -432,9 +432,9 @@ def test_a2_post_trips_max_stops_per_trip(monkeypatch):
     stops_21 = [{"order_id": f"ORD_{i}", "lat": 10.77 + i * 0.001, "lng": 106.70} for i in range(21)]
 
     try:
-        res_ok = client.post("/api/v1/trips", json={"trip_id": "TRIP_20_STOPS", "depot": depot, "stops": stops_20})
+        res_ok = client.post("/api/version/trips", json={"trip_id": "TRIP_20_STOPS", "depot": depot, "stops": stops_20})
         assert res_ok.status_code == 201
-        res_over = client.post("/api/v1/trips", json={"trip_id": "TRIP_21_STOPS", "depot": depot, "stops": stops_21})
+        res_over = client.post("/api/version/trips", json={"trip_id": "TRIP_21_STOPS", "depot": depot, "stops": stops_21})
         assert res_over.status_code == 422
     finally:
         trip_state_service.delete_trip("TRIP_20_STOPS")
@@ -451,7 +451,7 @@ def test_a3_gps_ping_after_completed_returns_ignored_200():
         [{"order_id": "S1", "lat": 10.7700, "lng": 106.7064}],
     )
     try:
-        res1 = client.post("/api/v1/gps/ingest", json={
+        res1 = client.post("/api/version/gps/ingest", json={
             "trip_id": "TRIP_A3_DONE",
             "lat": 10.7700,
             "lng": 106.7064,
@@ -461,7 +461,7 @@ def test_a3_gps_ping_after_completed_returns_ignored_200():
         assert res1.status_code == 200
         assert res1.json()["ignored"] is False
 
-        res2 = client.post("/api/v1/gps/ingest", json={
+        res2 = client.post("/api/version/gps/ingest", json={
             "trip_id": "TRIP_A3_DONE",
             "lat": 10.7710,
             "lng": 106.7064,
@@ -472,14 +472,14 @@ def test_a3_gps_ping_after_completed_returns_ignored_200():
         body2 = res2.json()
         assert body2["ignored"] is True
         assert body2["reason"] == "trip_completed"
-        status = client.get("/api/v1/trips/TRIP_A3_DONE/status").json()
+        status = client.get("/api/version/trips/TRIP_A3_DONE/status").json()
         assert status["status"] == "COMPLETED"
     finally:
         trip_state_service.delete_trip("TRIP_A3_DONE")
 
 
 def test_a4_clean_404_message_and_naive_vs_aware_timestamp_errors():
-    res_404 = client.post("/api/v1/gps/ingest", json={
+    res_404 = client.post("/api/version/gps/ingest", json={
         "trip_id": "MISSING_TRIP_A4",
         "lat": 10.77,
         "lng": 106.70,
@@ -601,7 +601,7 @@ def test_part_b_eta_explanation_all_confidence_levels_and_uncertainty():
 def test_part_b_endpoints_include_eta_explanation_backward_compatible():
     from app.services.trip_state_service import trip_state_service
 
-    r_pred = client.post("/api/v1/routes/predict", json={
+    r_pred = client.post("/api/version/routes/predict", json={
         "origin": {"lat": 10.7769, "lng": 106.7009},
         "destination": {"lat": 10.8021, "lng": 106.6438},
         "departure_time": "2026-10-20T08:30:00Z",
@@ -615,7 +615,7 @@ def test_part_b_endpoints_include_eta_explanation_backward_compatible():
         "TRIP_PART_B", "V_B", {"lat": 10.7691, "lng": 106.7064}, [{"order_id": "S1", "lat": 10.8021, "lng": 106.6438}]
     )
     try:
-        r_ing = client.post("/api/v1/gps/ingest", json={
+        r_ing = client.post("/api/version/gps/ingest", json={
             "trip_id": "TRIP_PART_B",
             "lat": 10.7769,
             "lng": 106.7009,
@@ -627,7 +627,7 @@ def test_part_b_endpoints_include_eta_explanation_backward_compatible():
         assert "updated_eta_min" in ing_body and "remaining_distance_km" in ing_body
         assert ing_body["eta_explanation"]["confidence"] in ("high", "medium", "low")
 
-        r_st = client.get("/api/v1/trips/TRIP_PART_B/status")
+        r_st = client.get("/api/version/trips/TRIP_PART_B/status")
         assert r_st.status_code == 200
         assert r_st.json()["eta_explanation"] == ing_body["eta_explanation"]
     finally:

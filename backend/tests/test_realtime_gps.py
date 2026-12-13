@@ -16,7 +16,7 @@ def test_gps_ingest_success():
         "speed_kmh": 35.0,
         "timestamp": "2026-11-10T14:30:00Z"
     }
-    response = client.post("/api/v1/gps/ingest", json=payload)
+    response = client.post("/api/version/gps/ingest", json=payload)
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "SUCCESS"
@@ -31,14 +31,14 @@ def test_gps_ingest_duplicate_timestamp_error():
         "speed_kmh": 35.0,
         "timestamp": "2026-11-10T14:00:00Z"
     }
-    response = client.post("/api/v1/gps/ingest", json=payload)
+    response = client.post("/api/version/gps/ingest", json=payload)
     assert response.status_code == 422
 
 def test_get_trip_status_success():
-    response = client.get("/api/v1/trips/TRIP_101/status")
+    response = client.get("/api/version/trips/TRIP_101/status")
     assert response.status_code == 200
     assert response.json()["trip_id"] == "TRIP_101"
 
 def test_get_trip_status_not_found():
-    response = client.get("/api/v1/trips/NON_EXISTENT_TRIP/status")
+    response = client.get("/api/version/trips/NON_EXISTENT_TRIP/status")
     assert response.status_code == 404

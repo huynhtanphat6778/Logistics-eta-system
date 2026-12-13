@@ -125,7 +125,7 @@ async function renderCustomer() {
       <div class="actions"><button id="b-find" class="ghost">Tìm tọa độ theo địa chỉ</button><button id="b-order">Gửi đơn</button></div></div>
     <div class="panel"><h2>Đơn của tôi</h2>${orders.map((o) => orderCard(o)).join("") || '<div class="empty">Chưa có đơn nào.</div>'}</div>`;
   $("b-find").onclick = run(async () => {
-    const r = await fetch(`/api/v1/geocode/search?q=${encodeURIComponent($("o-addr").value)}`); const d = await r.json();
+    const r = await fetch(`/api/version/geocode/search?q=${encodeURIComponent($("o-addr").value)}`); const d = await r.json();
     const first = (Array.isArray(d) ? d : d.results || [])[0]; if (!first) throw new Error("Không tìm thấy địa điểm (hoặc không có mạng)");
     $("o-lat").value = first.lat; $("o-lng").value = first.lng ?? first.lon; toast("Đã điền tọa độ");
   });
@@ -184,9 +184,9 @@ async function renderShipper() {
   })));
   document.querySelectorAll("[data-sim]").forEach((b) => (b.onclick = run(() => simulate(b.dataset.sim, b.dataset.trip))));
 }
-// Phát lại các điểm GPS mô phỏng của hệ thống ETA (GET /api/v1/trips/{id}/replay) qua API của shipper.
+// Phát lại các điểm GPS mô phỏng của hệ thống ETA (GET /api/version/trips/{id}/replay) qua API của shipper.
 async function simulate(routeId, tripId) {
-  const rep = await (await fetch(`/api/v1/trips/${encodeURIComponent(tripId)}/replay?step_m=150`)).json();
+  const rep = await (await fetch(`/api/version/trips/${encodeURIComponent(tripId)}/replay?step_m=150`)).json();
   const pts = rep.points || []; if (!pts.length) throw new Error("Không có điểm mô phỏng");
   const start = Date.now() - (pts.length + 5) * 1000; let i = 0; toast(`Bắt đầu mô phỏng ${pts.length} điểm GPS`); clearInterval(simTimer);
   simTimer = setInterval(async () => {

@@ -9,7 +9,7 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-Backend mặc định ở `http://127.0.0.1:8000/api/v1`. Đổi bằng file `.env` (xem `.env.example`).
+Backend mặc định ở `http://127.0.0.1:8000/api/version`. Đổi bằng file `.env` (xem `.env.example`).
 
 ## Cấu trúc
 

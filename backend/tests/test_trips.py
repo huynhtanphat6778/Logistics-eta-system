@@ -37,7 +37,7 @@ def fake_osrm():
 
 
 def _create(trip_id="TRIP_TEST", **extra):
-    return client.post("/api/v1/trips", json={"trip_id": trip_id, "depot": DEPOT, "stops": STOPS, **extra})
+    return client.post("/api/version/trips", json={"trip_id": trip_id, "depot": DEPOT, "stops": STOPS, **extra})
 
 
 def test_create_trip_then_status():
@@ -48,27 +48,27 @@ def test_create_trip_then_status():
     assert body["status"] == "PLANNED" and body["stops_total"] == 2
     assert body["planned_source"] == "OSRM" and body["planned_distance_km"] == 1.7
 
-    status = client.get("/api/v1/trips/TRIP_TEST/status").json()
+    status = client.get("/api/version/trips/TRIP_TEST/status").json()
     assert status["remaining_stops"] == ["A1", "A2"]
     assert status["planned_geometry"] == FAKE_GEOMETRY
     assert status["last_known_location"] == DEPOT
-    assert any(t["trip_id"] == "TRIP_TEST" for t in client.get("/api/v1/trips").json())
+    assert any(t["trip_id"] == "TRIP_TEST" for t in client.get("/api/version/trips").json())
 
 
 def test_create_trip_auto_id_and_errors():
-    res = client.post("/api/v1/trips", json={"depot": DEPOT, "stops": STOPS})
+    res = client.post("/api/version/trips", json={"depot": DEPOT, "stops": STOPS})
     assert res.status_code == 201
     trip_state_service.delete_trip(res.json()["trip_id"])
 
     assert _create().status_code == 201
     assert _create().status_code == 409                                   # trùng mã chuyến
-    dup = client.post("/api/v1/trips", json={"trip_id": "TRIP_TEST_2", "depot": DEPOT,
+    dup = client.post("/api/version/trips", json={"trip_id": "TRIP_TEST_2", "depot": DEPOT,
                                              "stops": [STOPS[0], STOPS[0]]})
     assert dup.status_code == 422                                         # trùng mã đơn
-    bad = client.post("/api/v1/trips", json={"trip_id": "TRIP_TEST_2", "depot": DEPOT,
+    bad = client.post("/api/version/trips", json={"trip_id": "TRIP_TEST_2", "depot": DEPOT,
                                              "stops": [{**STOPS[0], "deadline": "18h"}]})
     assert bad.status_code == 422
-    assert client.post("/api/v1/trips", json={"depot": DEPOT, "stops": []}).status_code == 422
+    assert client.post("/api/version/trips", json={"depot": DEPOT, "stops": []}).status_code == 422
 
 
 def test_osrm_down_uses_straight_line():
@@ -98,36 +98,36 @@ def test_replay_point_count_is_capped():
 
 def test_replay_then_gps_completes_trip():
     _create()
-    replay = client.get("/api/v1/trips/TRIP_TEST/replay?step_m=100").json()
+    replay = client.get("/api/version/trips/TRIP_TEST/replay?step_m=100").json()
     assert replay["simulated"] is True
 
     for i, p in enumerate(replay["points"]):
-        res = client.post("/api/v1/gps/ingest", json={
+        res = client.post("/api/version/gps/ingest", json={
             "trip_id": "TRIP_TEST", "lat": p["lat"], "lng": p["lng"], "speed_kmh": 25,
             "timestamp": f"2026-12-01T17:{i // 60:02d}:{i % 60:02d}+07:00",
         })
         assert res.status_code == 200, res.text
 
-    status = client.get("/api/v1/trips/TRIP_TEST/status").json()
+    status = client.get("/api/version/trips/TRIP_TEST/status").json()
     assert status["status"] == "COMPLETED"
     assert status["completed_stops"] == ["A1", "A2"]
 
     # Đặt lại: mọi điểm chưa giao, phát lại được từ đầu (không bị chặn timestamp cũ)
-    reset = client.post("/api/v1/trips/TRIP_TEST/reset").json()
+    reset = client.post("/api/version/trips/TRIP_TEST/reset").json()
     assert reset["status"] == "PLANNED" and reset["stops_completed"] == 0
-    again = client.post("/api/v1/gps/ingest", json={
+    again = client.post("/api/version/gps/ingest", json={
         "trip_id": "TRIP_TEST", "lat": DEPOT["lat"], "lng": DEPOT["lng"], "speed_kmh": 25,
         "timestamp": "2026-12-01T08:00:00+07:00"})
     assert again.status_code == 200
 
 
 def test_sample_trip_gets_planned_route_on_replay():
-    res = client.get("/api/v1/trips/TRIP_101/replay")
+    res = client.get("/api/version/trips/TRIP_101/replay")
     assert res.status_code == 200
     assert res.json()["points"]
-    assert client.get("/api/v1/trips/NOPE/replay").status_code == 404
-    assert client.post("/api/v1/trips/NOPE/reset").status_code == 404
-    assert client.delete("/api/v1/trips/NOPE").status_code == 404
+    assert client.get("/api/version/trips/NOPE/replay").status_code == 404
+    assert client.post("/api/version/trips/NOPE/reset").status_code == 404
+    assert client.delete("/api/version/trips/NOPE").status_code == 404
 
 
 def test_state_survives_restart(tmp_path):

@@ -4,7 +4,7 @@
 ```
 Logistics-eta-system/
 ├─ backend/
-│  ├─ app/                  Hệ thống ETA gốc (FastAPI): api/v1, schemas, services      [giữ nguyên]
+│  ├─ app/                  Hệ thống ETA gốc (FastAPI): api/version, schemas, services      [giữ nguyên]
 │  ├─ src/                  Mã dùng chung: mô hình, đặc trưng, OSRM, lưu chuyến       [giữ nguyên]
 │  ├─ tests/                Bộ test gốc                                                [giữ nguyên]
 │  ├─ logistics_ext/        PHẦN MỞ RỘNG (mới), chia tầng:

@@ -25,7 +25,7 @@ Mô hình Machine Learning dự báo thời gian di chuyển (Travel Time / ETA)
 
 ## 🛣️ Model ETA cho website (tuần 4): `route_eta_model.joblib`
 
-Model mới được backend dùng trong `POST /api/v1/routes/compare` để dự báo ETA cho **mọi tuyến OSRM trả về**.
+Model mới được backend dùng trong `POST /api/version/routes/compare` để dự báo ETA cho **mọi tuyến OSRM trả về**.
 
 **Vì sao cần model mới:** model `rf_model_pipeline.joblib` học theo `route_id` (R1/R2/R3). Tuyến OSRM trên website có id R01, R02… nên model cũ coi như không biết tuyến, và mọi tuyến dài hơn 7.5 km ra cùng một ETA.
 

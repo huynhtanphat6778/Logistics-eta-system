@@ -1,5 +1,5 @@
 """
-Dự báo ETA cho các tuyến ứng viên (dùng trong POST /api/v1/routes/compare).
+Dự báo ETA cho các tuyến ứng viên (dùng trong POST /api/version/routes/compare).
 
     from eta_model.inference.route_eta_model import predict_route_etas
     etas = predict_route_etas(routes, departure_time)

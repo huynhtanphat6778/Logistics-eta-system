@@ -1,5 +1,5 @@
 """
-Sinh nhiều tuyến ứng viên giữa 2 điểm cho POST /api/v1/routes/compare.
+Sinh nhiều tuyến ứng viên giữa 2 điểm cho POST /api/version/routes/compare.
 
 OSRM chỉ trả "tuyến thay thế" khi tìm được đường khác đủ hợp lý; với quãng
 ngắn trong nội thành thường chỉ có 1 tuyến. Để người điều phối có lựa chọn:

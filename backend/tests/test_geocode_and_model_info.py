@@ -41,7 +41,7 @@ def _fake_response(payload):
 
 def test_search_returns_places_in_hcmc():
     with patch.object(geocode.requests, "get", return_value=_fake_response(NOMINATIM_SEARCH)) as get:
-        r = client.get("/api/v1/geocode/search", params={"q": "Chợ Bến Thành"})
+        r = client.get("/api/version/geocode/search", params={"q": "Chợ Bến Thành"})
     assert r.status_code == 200
     place = r.json()["results"][0]
     assert place["name"] == "Chợ Bến Thành, Phường Bến Thành"
@@ -54,37 +54,37 @@ def test_search_returns_places_in_hcmc():
 
 def test_search_is_cached():
     with patch.object(geocode.requests, "get", return_value=_fake_response(NOMINATIM_SEARCH)) as get:
-        client.get("/api/v1/geocode/search", params={"q": "Chợ Bến Thành"})
-        client.get("/api/v1/geocode/search", params={"q": "Chợ Bến Thành"})
+        client.get("/api/version/geocode/search", params={"q": "Chợ Bến Thành"})
+        client.get("/api/version/geocode/search", params={"q": "Chợ Bến Thành"})
     assert get.call_count == 1
 
 
 def test_search_rejects_short_query():
-    assert client.get("/api/v1/geocode/search", params={"q": "ab"}).status_code == 422
+    assert client.get("/api/version/geocode/search", params={"q": "ab"}).status_code == 422
 
 
 def test_search_upstream_error_returns_502():
     with patch.object(geocode.requests, "get", side_effect=requests.ConnectionError("offline")):
-        r = client.get("/api/v1/geocode/search", params={"q": "Landmark 81"})
+        r = client.get("/api/version/geocode/search", params={"q": "Landmark 81"})
     assert r.status_code == 502
 
 
 def test_reverse_returns_name():
     payload = {"name": "Landmark 81", "display_name": "Landmark 81, Bình Thạnh", "address": {"suburb": "Phường 22"}}
     with patch.object(geocode.requests, "get", return_value=_fake_response(payload)):
-        r = client.get("/api/v1/geocode/reverse", params={"lat": 10.7948, "lng": 106.7219})
+        r = client.get("/api/version/geocode/reverse", params={"lat": 10.7948, "lng": 106.7219})
     assert r.status_code == 200
     assert r.json()["name"] == "Landmark 81, Phường 22"
 
 
 def test_reverse_falls_back_to_coordinates():
     with patch.object(geocode.requests, "get", return_value=_fake_response({"error": "Unable to geocode"})):
-        r = client.get("/api/v1/geocode/reverse", params={"lat": 10.5, "lng": 106.5})
+        r = client.get("/api/version/geocode/reverse", params={"lat": 10.5, "lng": 106.5})
     assert r.json()["name"] == "10.50000, 106.50000"
 
 
 def test_model_metrics_from_real_report():
-    r = client.get("/api/v1/model/metrics")
+    r = client.get("/api/version/model/metrics")
     assert r.status_code == 200
     data = r.json()
     assert data["model_loaded"] is True
@@ -95,10 +95,10 @@ def test_model_metrics_from_real_report():
 
 def test_model_metrics_missing_report(tmp_path, monkeypatch):
     monkeypatch.setattr(model_info, "METRICS_PATH", tmp_path / "missing.json")
-    assert client.get("/api/v1/model/metrics").status_code == 404
+    assert client.get("/api/version/model/metrics").status_code == 404
 
 
 def test_model_metrics_includes_latest_benchmark(tmp_path, monkeypatch):
     (tmp_path / "benchmark_20261201_080000.json").write_text(json.dumps({"results": {"x": {"p95_ms": 1}}}))
     monkeypatch.setattr(model_info, "BENCHMARK_DIR", tmp_path)
-    assert client.get("/api/v1/model/metrics").json()["latest_benchmark"]["results"]["x"]["p95_ms"] == 1
+    assert client.get("/api/version/model/metrics").json()["latest_benchmark"]["results"]["x"]["p95_ms"] == 1

@@ -1,5 +1,5 @@
 """
-GET /api/v1/model/metrics: kết quả đánh giá model ETA cho trang "Đánh giá mô hình".
+GET /api/version/model/metrics: kết quả đánh giá model ETA cho trang "Đánh giá mô hình".
 
 Đọc eta_model/models/route_eta_model.metrics.json (do eta_model/training/train_route_eta_model.py
 tạo ra) và kết quả đo thời gian phản hồi mới nhất trong docs/benchmark/ nếu có.

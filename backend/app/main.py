@@ -106,7 +106,7 @@ def health_check():
 
 app.include_router(
     api_v1_router,
-    prefix="/api/v1",
+    prefix="/api/version",
     tags=["Routes & ETA"]
 )
 
@@ -117,13 +117,13 @@ app.include_router(
 
 app.include_router(
     real_routes_router,
-    prefix="/api/v1",
+    prefix="/api/version",
     tags=["OSRM - Real Routes"]
 )
 
-app.include_router(geocode_router, prefix="/api/v1")
-app.include_router(model_info_router, prefix="/api/v1")
-app.include_router(trips_router, prefix="/api/v1")
+app.include_router(geocode_router, prefix="/api/version")
+app.include_router(model_info_router, prefix="/api/version")
+app.include_router(trips_router, prefix="/api/version")
 
 
 # ==========================================

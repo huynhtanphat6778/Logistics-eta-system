@@ -1,8 +1,8 @@
 """
 Tìm địa chỉ cho website (thay cho 2 địa điểm cố định).
 
-    GET /api/v1/geocode/search?q=Chợ Bến Thành      -> danh sách địa điểm trong TP.HCM
-    GET /api/v1/geocode/reverse?lat=10.77&lng=106.70 -> tên địa điểm tại tọa độ (khi bấm bản đồ)
+    GET /api/version/geocode/search?q=Chợ Bến Thành      -> danh sách địa điểm trong TP.HCM
+    GET /api/version/geocode/reverse?lat=10.77&lng=106.70 -> tên địa điểm tại tọa độ (khi bấm bản đồ)
 
 Dùng Nominatim của OpenStreetMap. Backend đứng giữa để tuân thủ chính sách sử dụng
 của Nominatim (https://operations.osmfoundation.org/policies/nominatim/):
