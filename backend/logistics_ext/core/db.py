@@ -134,7 +134,8 @@ CREATE TABLE IF NOT EXISTS notifications (
   message TEXT NOT NULL,
   order_id INTEGER REFERENCES orders(order_id),
   is_read INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  delivered_at TEXT
 );
 CREATE TABLE IF NOT EXISTS idempotency_keys (
   scope TEXT NOT NULL,
@@ -173,6 +174,10 @@ class ExtDB:
         self._conn.executescript(SCHEMA)
         for role in ROLES:
             self._conn.execute("INSERT OR IGNORE INTO roles(role_name) VALUES (?)", (role,))
+        try:  # di trú nhẹ cho DB đã tạo trước khi có cột delivered_at (hàng đợi thông báo)
+            self._conn.execute("ALTER TABLE notifications ADD COLUMN delivered_at TEXT")
+        except sqlite3.OperationalError:
+            pass  # cột đã tồn tại
 
     @contextmanager
     def tx(self):

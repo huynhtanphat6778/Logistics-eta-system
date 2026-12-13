@@ -27,6 +27,8 @@ def db():
     from logistics_ext.core.db import reset_db
     d = reset_db(":memory:")
     yield d
+    from logistics_ext.services.notifications import notification_queue
+    notification_queue.wait_until_empty(timeout=2)  # tránh job của test này chạy đè sang DB test sau
     d.close()
 
 
