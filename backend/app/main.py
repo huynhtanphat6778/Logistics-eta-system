@@ -1,11 +1,14 @@
 
 import logging
 import math
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 # API gốc của Người 5
 from app.api.v1.endpoints import router as api_v1_router
@@ -121,3 +124,17 @@ app.include_router(
 app.include_router(geocode_router, prefix="/api/v1")
 app.include_router(model_info_router, prefix="/api/v1")
 app.include_router(trips_router, prefix="/api/v1")
+
+
+# ==========================================
+# 6. PHỤC VỤ FRONTEND ĐÃ BUILD (chạy 1 local thay vì 2)
+# Sau khi `npm run build` ở frontend/, bật lại backend là đủ: mở
+# http://127.0.0.1:8000 vừa có giao diện vừa có API, không cần chạy
+# riêng `npm run dev`. Nếu chưa build (frontend/dist chưa tồn tại,
+# ví dụ khi đang code frontend với `npm run dev` để có hot-reload),
+# backend bỏ qua bước này và chỉ phục vụ API như trước.
+# ==========================================
+
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
