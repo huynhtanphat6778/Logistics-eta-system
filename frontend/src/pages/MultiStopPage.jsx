@@ -10,6 +10,43 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 
+const TIMELINE_PALETTE = ["#2878D0", "#1E8E5A", "#B7791F", "#A87955", "#142D4E", "#7C3AED", "#C62828"];
+
+// Thanh thời gian phân đoạn: mỗi khối tương ứng với chặng tới một điểm giao, độ rộng tỉ lệ với thời gian chặng đó.
+function RouteTimelineBar({ stops }) {
+  if (!stops.length) return null;
+  const totalEnd = stops[stops.length - 1].complete_s || 1;
+  let prev = 0;
+  const segments = stops.map((s, i) => {
+    const seconds = Math.max(s.complete_s - prev, 0);
+    const width = (seconds / totalEnd) * 100;
+    prev = s.complete_s;
+    return { id: s.order_id, width, minutes: seconds / 60, color: TIMELINE_PALETTE[i % TIMELINE_PALETTE.length] };
+  });
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm font-medium">Dòng thời gian theo chặng</p>
+      <div className="flex h-3.5 overflow-hidden rounded-full">
+        {segments.map((seg) => (
+          <div
+            key={seg.id}
+            title={`${seg.id} · ${seg.minutes.toFixed(1)} phút`}
+            style={{ width: `${seg.width}%`, background: seg.color }}
+          />
+        ))}
+      </div>
+      <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {segments.map((seg) => (
+          <span key={seg.id} className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full" style={{ background: seg.color }} />
+            {seg.id} · {seg.minutes.toFixed(1)} phút
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const blank = () => ({
   order_id: `ORD_${Date.now().toString().slice(-5)}`,
   lat: "10.78",
@@ -256,6 +293,7 @@ export default function MultiStopPage({ onOpenTrip }) {
                       </li>
                     ))}
                   </ol>
+                  <RouteTimelineBar stops={result.stops || []} />
                   <MultiStopMap depot={depot} stops={result.stops || []} routeGeometry={result.geometry || null} />
                   <ErrorAlert title="Không tạo được chuyến">{tripError}</ErrorAlert>
                 </CardContent>

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Database, Filter, Gauge, Loader2, RefreshCw, Rows3, SearchX } from "lucide-react";
 
 import { getTrafficSummary } from "../services/trafficApi";
-import { EmptyState, ErrorAlert, PageHeader, StatCard } from "@/components/common";
+import { DonutStat, EmptyState, ErrorAlert, PageHeader, StatCard } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,6 +61,11 @@ export default function TrafficDashboard() {
 
   const rows = result?.data || [];
   const max = Math.max(1, ...rows.map((x) => x.max_speed_kmh || 0));
+  const speedGroups = [
+    { label: "Chậm (<15 km/h)", value: rows.filter((r) => r.avg_speed_kmh < 15).length, color: "var(--color-destructive)" },
+    { label: "Trung bình (15–25)", value: rows.filter((r) => r.avg_speed_kmh >= 15 && r.avg_speed_kmh < 25).length, color: "var(--color-warning)" },
+    { label: "Thông thoáng (≥25)", value: rows.filter((r) => r.avg_speed_kmh >= 25).length, color: "var(--color-success)" },
+  ];
 
   return (
     <div className="space-y-6">
@@ -139,6 +144,18 @@ export default function TrafficDashboard() {
               />
               <StatCard label="Số đoạn đường" value={rows.length} icon={Gauge} />
             </div>
+
+            {rows.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Phân bố tốc độ theo đoạn đường</CardTitle>
+                  <CardDescription>Số đoạn đường theo nhóm tốc độ trung bình trong bộ lọc hiện tại.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <DonutStat segments={speedGroups} centerValue={rows.length} centerLabel="Tổng đoạn đường" />
+                </CardContent>
+              </Card>
+            )}
 
             <Card>
               <CardHeader>

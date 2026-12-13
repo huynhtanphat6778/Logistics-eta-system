@@ -85,3 +85,67 @@ export function MapFrame({ className, children }) {
     <div className={cn("bg-muted relative h-[360px] overflow-hidden rounded-lg border", className)}>{children}</div>
   );
 }
+
+// Biểu đồ donut + lưới chỉ số màu, dùng cho các số liệu được chia theo nhóm (ví dụ: rủi ro, tốc độ)
+export function DonutStat({ segments, centerValue, centerLabel }) {
+  const total = segments.reduce((sum, s) => sum + (s.value || 0), 0);
+  let acc = 0;
+  const stops = total
+    ? segments
+        .map((s) => {
+          const start = (acc / total) * 360;
+          acc += s.value || 0;
+          const end = (acc / total) * 360;
+          return `${s.color} ${start}deg ${end}deg`;
+        })
+        .join(", ")
+    : "var(--muted) 0deg 360deg";
+
+  return (
+    <div className="flex flex-col items-center gap-5 sm:flex-row">
+      <div
+        className="relative flex size-36 shrink-0 items-center justify-center rounded-full"
+        style={{ background: `conic-gradient(${stops})` }}
+      >
+        <div className="bg-card absolute inset-3 flex flex-col items-center justify-center rounded-full text-center">
+          <span className="text-2xl font-bold tabular-nums">{centerValue}</span>
+          <span className="text-muted-foreground px-2 text-[11px] leading-tight">{centerLabel}</span>
+        </div>
+      </div>
+      <div className="grid flex-1 grid-cols-2 gap-3">
+        {segments.map((s) => (
+          <div
+            key={s.label}
+            className="rounded-md border py-1.5 pr-2 pl-2.5"
+            style={{ borderLeftWidth: 3, borderLeftColor: s.color }}
+          >
+            <p className="text-muted-foreground text-[11px]">{s.label}</p>
+            <p className="text-sm font-semibold tabular-nums">{s.value}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Thanh thông tin nổi phía dưới bản đồ, gom các chỉ số quan trọng vào một dải
+export function MapInfoBar({ items, className }) {
+  return (
+    <div
+      className={cn(
+        "bg-foreground/85 text-background pointer-events-none absolute inset-x-3 bottom-3 z-[400] flex flex-wrap gap-x-5 gap-y-2 rounded-lg px-4 py-2.5 shadow-lg backdrop-blur",
+        className
+      )}
+    >
+      {items.map((it) => (
+        <div key={it.label} className="flex items-center gap-2">
+          {it.icon && <it.icon className="size-4 opacity-75" />}
+          <div className="leading-tight">
+            <p className="text-[10px] opacity-70">{it.label}</p>
+            <p className="text-sm font-semibold">{it.value}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

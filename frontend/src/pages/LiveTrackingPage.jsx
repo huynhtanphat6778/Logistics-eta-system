@@ -16,7 +16,7 @@ import {
 
 import { getTripReplay, getTripStatus, ingestGps, listTrips, resetTrip } from "../services/trackingApi";
 import LiveVehicleMap from "../components/LiveVehicleMap";
-import { ErrorAlert, Field, PageHeader, StatCard, SuccessAlert } from "@/components/common";
+import { ErrorAlert, Field, MapInfoBar, PageHeader, StatCard, SuccessAlert } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -279,15 +279,24 @@ export default function LiveTrackingPage({ openTripId }) {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <LiveVehicleMap
-                  location={status.last_known_location}
-                  stops={status.stops || []}
-                  nextStopId={status.current_next_stop}
-                  delayRisk={status.delay_risk}
-                  lastTimestamp={status.last_timestamp}
-                  remainingGeometry={status.remaining_geometry}
-                  plannedGeometry={status.planned_geometry}
-                />
+                <div className="relative">
+                  <LiveVehicleMap
+                    location={status.last_known_location}
+                    stops={status.stops || []}
+                    nextStopId={status.current_next_stop}
+                    delayRisk={status.delay_risk}
+                    lastTimestamp={status.last_timestamp}
+                    remainingGeometry={status.remaining_geometry}
+                    plannedGeometry={status.planned_geometry}
+                  />
+                  <MapInfoBar
+                    items={[
+                      { label: "Xe", value: status.vehicle_id || "—", icon: Navigation },
+                      { label: "ETA tiếp theo", value: `${status.updated_eta_min} phút`, icon: Clock3 },
+                      { label: "Rủi ro trễ", value: RISK[risk]?.label || status.delay_risk, icon: AlertTriangle },
+                    ]}
+                  />
+                </div>
                 <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                   <span className="flex items-center gap-1.5">
                     <span className="size-2.5 rounded-full bg-[#0f172a]" /> Xe
