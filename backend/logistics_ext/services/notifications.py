@@ -1,16 +1,35 @@
-"""Thông báo: gửi theo quy tắc người nhận và truy vấn của người dùng."""
+"""Thông báo: gửi theo quy tắc người nhận và truy vấn của người dùng.
 
+Việc ghi thông báo vào DB (để người dùng thấy ngay trong "Thông báo của tôi") làm đồng bộ, rất
+nhanh. Việc "giao" thông báo qua kênh ngoài (ở đây mô phỏng bằng cách đánh dấu delivered_at; thực
+tế sẽ là gửi email/push) tốn thời gian hơn nên được đẩy vào hàng đợi, xử lý ngầm bởi một luồng
+riêng (xem core/queue.py) — request tạo thông báo không phải đợi bước này.
+"""
+
+import os
 from typing import Any, Dict, List, Optional
 
 from ..core.db import ExtDB, now_iso
 from ..core.errors import ExtError
+from ..core.queue import BackgroundQueue
+
+_DELIVERY_DELAY_S = float(os.environ.get("EXT_NOTIFY_QUEUE_DELAY_S", "0.05"))
+notification_queue = BackgroundQueue(delay_s=_DELIVERY_DELAY_S)
 
 
-def notify(db: ExtDB, user_id: int, ntype: str, title: str, message: str, order_id: Optional[int] = None) -> None:
-    db.execute(
+def _deliver(db: ExtDB, notification_id: int) -> None:
+    """Chạy trên luồng nền: mô phỏng gửi qua kênh ngoài rồi đánh dấu đã giao."""
+    db.execute("UPDATE notifications SET delivered_at = ? WHERE notification_id = ?", (now_iso(), notification_id))
+
+
+def notify(db: ExtDB, user_id: int, ntype: str, title: str, message: str, order_id: Optional[int] = None) -> int:
+    cur = db.execute(
         "INSERT INTO notifications(recipient_user_id, type, title, message, order_id, created_at) VALUES (?,?,?,?,?,?)",
         (user_id, ntype, title, message, order_id, now_iso()),
     )
+    notification_id = cur.lastrowid
+    notification_queue.enqueue(_deliver, db, notification_id)
+    return notification_id
 
 
 def notify_staff(db: ExtDB, ntype: str, title: str, message: str, order_id: Optional[int] = None) -> None:

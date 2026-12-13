@@ -1,8 +1,9 @@
 """Đăng ký, đăng nhập, người dùng, khách hàng, shipper."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from ..core.db import ExtDB
+from ..core.ratelimit import login_limiter
 from ..schemas.auth import CustomerUpdateIn, LoginIn, RegisterIn, StaffUserIn
 from ..services import accounts
 from .deps import STAFF, current_user, db_dep, guard, require
@@ -16,7 +17,12 @@ def register(body: RegisterIn, db: ExtDB = Depends(db_dep)):
 
 
 @router.post("/auth/login", summary="Đăng nhập, nhận token")
-def login(body: LoginIn, db: ExtDB = Depends(db_dep)):
+def login(body: LoginIn, request: Request, db: ExtDB = Depends(db_dep)):
+    # Giới hạn theo (tài khoản, IP) chứ không phải theo IP nói chung: chặn dò mật khẩu nhắm vào
+    # một tài khoản cụ thể, nhưng không chặn nhiều người dùng khác nhau cùng đăng nhập từ một
+    # mạng chung (vd. văn phòng dùng chung NAT).
+    client_ip = request.client.host if request.client else "unknown"
+    login_limiter.check(f"login:{body.username.lower()}:{client_ip}")
     return guard(accounts.login, db, body.username, body.password)
 
 
