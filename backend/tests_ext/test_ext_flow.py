@@ -1,0 +1,368 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from conftest import PASSWORD
+
+API = "/ext/api"
+DEPOT = {"lat": 10.7769, "lng": 106.7009}
+
+
+def iso(delta_s=0):
+    return (datetime.now(timezone.utc) + timedelta(seconds=delta_s)).isoformat()
+
+
+def new_order(client, h, user="kh1", lat=10.7800, lng=106.7020, deadline=None, name="Hàng A"):
+    body = {"items": [{"item_name": name, "quantity": 2, "weight_kg": 1.5}], "delivery_address": "Quận 1", "lat": lat, "lng": lng}
+    if deadline:
+        body["deadline"] = deadline
+    r = client.post(f"{API}/orders", headers=h[user], json=body)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def confirmed(client, h, **kw):
+    o = new_order(client, h, **kw)
+    r = client.post(f"{API}/orders/{o['order_id']}/confirm", headers=h["nv1"])
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def shipper_id(client, h, name_index=0):
+    return client.get(f"{API}/shippers", headers=h["nv1"]).json()[name_index]["shipper_id"]
+
+
+def make_route(client, h, orders, optimize=False, shipper=0):
+    r = client.post(f"{API}/routes", headers=h["nv1"], json={
+        "shipper_id": shipper_id(client, h, shipper), "order_ids": [o["order_id"] for o in orders],
+        "depot": DEPOT, "optimize": optimize})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def notes(client, h, user):
+    return client.get(f"{API}/notifications", headers=h[user]).json()
+
+
+# ------------------------------------------------------------------ bảo mật
+def test_password_and_token_primitives():
+    from logistics_ext.core import security
+    stored = security.hash_password("abcdefgh")
+    assert security.verify_password("abcdefgh", stored) and not security.verify_password("abcdefgx", stored)
+    assert "abcdefgh" not in stored
+    tok = security.create_token(7, "staff")
+    assert security.decode_token(tok)["uid"] == 7
+    assert security.decode_token(tok[:-2] + "xx") is None            # sai chữ ký
+    assert security.decode_token(security.create_token(7, "staff", ttl_s=-5)) is None  # hết hạn
+    assert security.decode_token("rác") is None
+
+
+def test_register_login_and_validation(client, world):
+    assert client.post(f"{API}/auth/register", json={"username": "kh1", "password": PASSWORD, "full_name": "x"}).status_code == 409
+    assert client.post(f"{API}/auth/register", json={"username": "kh9", "password": "ngan", "full_name": "x"}).status_code == 422
+    assert client.post(f"{API}/auth/register", json={"username": "Kh 9!", "password": PASSWORD, "full_name": "x"}).status_code == 422
+    bad1 = client.post(f"{API}/auth/login", json={"username": "kh1", "password": "sai-mat-khau"})
+    bad2 = client.post(f"{API}/auth/login", json={"username": "khong-co", "password": "sai-mat-khau"})
+    assert bad1.status_code == bad2.status_code == 401 and bad1.json() == bad2.json()   # không lộ tài khoản
+    me = client.get(f"{API}/auth/me", headers=world["kh1"]).json()
+    assert me["role"] == "customer" and "password_hash" not in me
+
+
+def test_auth_required_and_role_guard(client, world):
+    assert client.get(f"{API}/orders").status_code == 401
+    assert client.get(f"{API}/orders", headers={"Authorization": "Bearer abc.def"}).status_code == 401
+    assert client.get(f"{API}/alerts", headers=world["kh1"]).status_code == 403
+    assert client.post(f"{API}/users", headers=world["nv1"], json={"username": "zzz", "password": PASSWORD, "role": "staff", "full_name": "z"}).status_code == 403
+    # khách không thể tự đăng ký làm admin
+    r = client.post(f"{API}/auth/register", json={"username": "hack", "password": PASSWORD, "full_name": "h", "role": "admin"})
+    assert r.status_code == 201 and r.json()["role"] == "customer"
+    # shipper phải có mã xe
+    r = client.post(f"{API}/users", headers=world["admin"], json={"username": "ship9", "password": PASSWORD, "role": "shipper", "full_name": "s"})
+    assert r.status_code == 422
+
+
+def test_locked_user_cannot_use_old_token(client, world, db):
+    db.execute("UPDATE users SET is_active = 0 WHERE username = 'kh1'")
+    assert client.get(f"{API}/auth/me", headers=world["kh1"]).status_code == 401
+
+
+# ------------------------------------------------------------------ đơn hàng
+def test_order_validation(client, world):
+    h = world["kh1"]
+    assert client.post(f"{API}/orders", headers=h, json={"items": [], "lat": 10, "lng": 106, "delivery_address": "a"}).status_code == 422
+    assert client.post(f"{API}/orders", headers=h, json={"items": [{"item_name": "a"}]}).status_code == 422   # thiếu địa chỉ/tọa độ
+    assert client.post(f"{API}/orders", headers=h, json={"items": [{"item_name": "a"}], "lat": 999, "lng": 106, "delivery_address": "a"}).status_code == 422
+    assert client.post(f"{API}/orders", headers=h, json={"items": [{"item_name": "a", "quantity": 0}], "lat": 10, "lng": 106, "delivery_address": "a"}).status_code == 422
+    assert client.post(f"{API}/orders", headers=h, json={"items": [{"item_name": "a"}], "lat": 10, "lng": 106, "delivery_address": "a", "deadline": iso(-3600)}).status_code == 422
+    assert client.post(f"{API}/orders", headers=h, json={"items": [{"item_name": "a"}], "lat": 10, "lng": 106, "delivery_address": "a", "deadline": "không phải ngày"}).status_code == 422
+    assert client.post(f"{API}/orders", headers=world["nv1"], json={"items": [{"item_name": "a"}], "lat": 10, "lng": 106, "delivery_address": "a"}).status_code == 403
+
+
+def test_default_address_from_profile(client, world):
+    r = client.put(f"{API}/customers/me", headers=world["kh1"], json={"address": "12 Lê Lợi", "lat": 10.77, "lng": 106.70})
+    assert r.status_code == 200 and r.json()["customer"]["address"] == "12 Lê Lợi"
+    r = client.post(f"{API}/orders", headers=world["kh1"], json={"items": [{"item_name": "Sách"}]})
+    assert r.status_code == 201 and r.json()["delivery_address"] == "12 Lê Lợi"
+
+
+def test_order_visibility_and_lifecycle(client, world):
+    o = new_order(client, world)
+    oid = o["order_id"]
+    assert o["status"] == "NEW" and o["order_code"] == f"ORD{oid:06d}" and o["items"][0]["quantity"] == 2
+    assert client.get(f"{API}/orders/{oid}", headers=world["kh2"]).status_code == 403
+    assert client.get(f"{API}/orders", headers=world["kh2"]).json() == []
+    assert len(client.get(f"{API}/orders", headers=world["nv1"]).json()) == 1
+    assert client.post(f"{API}/orders/{oid}/confirm", headers=world["kh1"]).status_code == 403
+    assert client.post(f"{API}/orders/{oid}/confirm", headers=world["nv1"]).status_code == 200
+    assert client.post(f"{API}/orders/{oid}/confirm", headers=world["nv1"]).status_code == 409   # xác nhận lại: sai vòng đời
+    assert client.put(f"{API}/orders/{oid}", headers=world["kh1"], json={"note": "x"}).status_code == 409  # khách không sửa sau xác nhận
+    assert client.put(f"{API}/orders/{oid}", headers=world["nv1"], json={"note": "gọi trước"}).json()["note"] == "gọi trước"
+    got = client.get(f"{API}/orders/{oid}", headers=world["kh1"]).json()
+    assert [p["status"] for p in got["progress"]] == ["NEW", "CONFIRMED"]
+    assert client.get(f"{API}/orders?status=NEW", headers=world["nv1"]).json() == []
+    assert client.get(f"{API}/orders?status=XXX", headers=world["nv1"]).status_code == 422
+
+
+def test_cancel_rules(client, world):
+    o = new_order(client, world)
+    assert client.post(f"{API}/orders/{o['order_id']}/cancel", headers=world["kh2"], json={}).status_code == 403
+    r = client.post(f"{API}/orders/{o['order_id']}/cancel", headers=world["kh1"], json={"reason": "đổi ý"})
+    assert r.status_code == 200 and r.json()["status"] == "CANCELLED"
+    assert client.post(f"{API}/orders/{o['order_id']}/cancel", headers=world["kh1"], json={}).status_code == 409
+    assert client.post(f"{API}/orders/{o['order_id']}/confirm", headers=world["nv1"]).status_code == 409
+
+
+def test_notification_recipients_for_confirm_and_staff_cancel(client, world):
+    o = new_order(client, world)
+    client.post(f"{API}/orders/{o['order_id']}/confirm", headers=world["nv1"])
+    assert [n["type"] for n in notes(client, world, "kh1")] == ["ORDER_CONFIRMED"]
+    assert notes(client, world, "nv1") == [] and notes(client, world, "kh2") == []
+    client.post(f"{API}/orders/{o['order_id']}/cancel", headers=world["nv1"], json={"reason": "hết hàng"})
+    assert "hết hàng" in notes(client, world, "kh1")[0]["message"]
+
+
+def test_notifications_read(client, world):
+    o = new_order(client, world)
+    client.post(f"{API}/orders/{o['order_id']}/confirm", headers=world["nv1"])
+    n = notes(client, world, "kh1")[0]
+    assert client.post(f"{API}/notifications/{n['notification_id']}/read", headers=world["kh2"]).status_code == 404  # của người khác
+    assert client.post(f"{API}/notifications/{n['notification_id']}/read", headers=world["kh1"]).json() == {"updated": 1}
+    assert client.get(f"{API}/notifications?unread_only=true", headers=world["kh1"]).json() == []
+    assert client.post(f"{API}/notifications/read-all", headers=world["kh1"]).json() == {"updated": 0}
+
+
+# ------------------------------------------------------------------ tuyến
+def test_route_creation_rules(client, world, monkeypatch):
+    o_new = new_order(client, world)
+    r = client.post(f"{API}/routes", headers=world["nv1"], json={"shipper_id": shipper_id(client, world), "order_ids": [o_new["order_id"]], "depot": DEPOT})
+    assert r.status_code == 409                                               # chưa xác nhận
+    a, b = confirmed(client, world), confirmed(client, world, user="kh2", lat=10.79, lng=106.71)
+    body = {"shipper_id": shipper_id(client, world), "depot": DEPOT}
+    assert client.post(f"{API}/routes", headers=world["nv1"], json={**body, "order_ids": [a["order_id"], a["order_id"]]}).status_code == 422
+    assert client.post(f"{API}/routes", headers=world["nv1"], json={**body, "order_ids": []}).status_code == 422
+    assert client.post(f"{API}/routes", headers=world["nv1"], json={**body, "order_ids": [99999]}).status_code == 404
+    assert client.post(f"{API}/routes", headers=world["nv1"], json={**body, "shipper_id": 999, "order_ids": [a["order_id"]]}).status_code == 404
+    assert client.post(f"{API}/routes", headers=world["kh1"], json={**body, "order_ids": [a["order_id"]]}).status_code == 403
+    monkeypatch.setenv("MAX_STOPS_PER_TRIP", "1")
+    assert client.post(f"{API}/routes", headers=world["nv1"], json={**body, "order_ids": [a["order_id"], b["order_id"]]}).status_code == 422
+    monkeypatch.delenv("MAX_STOPS_PER_TRIP")
+    route = make_route(client, world, [a, b], optimize=True)
+    assert sorted(s["order_code"] for s in route["stops"]) == sorted([a["order_code"], b["order_code"]])
+    assert [s["seq"] for s in route["stops"]] == [1, 2]
+    assert client.get(f"{API}/orders/{a['order_id']}", headers=world["kh1"]).json()["status"] == "ASSIGNED"
+    assert [n["type"] for n in notes(client, world, "ship1")] == ["ASSIGNMENT"]
+    # shipper đang bận, đơn đã phân công không phân công lại
+    c = confirmed(client, world)
+    assert client.post(f"{API}/routes", headers=world["nv1"], json={**body, "order_ids": [c["order_id"]]}).status_code == 409
+    assert client.post(f"{API}/routes", headers=world["nv1"], json={**body, "shipper_id": shipper_id(client, world, 1), "order_ids": [a["order_id"]]}).status_code == 409
+    # chuyến đã được tạo bên hệ thống ETA cũ bằng hàm công khai
+    trip = client.get(f"/api/v1/trips/{route['trip_id']}/status").json()
+    assert trip["status"] == "PLANNED" and len(trip["stops"]) == 2
+
+
+def test_route_creation_without_optimize_keeps_input_order(client, world):
+    a = confirmed(client, world, lat=10.80, lng=106.72)
+    b = confirmed(client, world, lat=10.78, lng=106.70)
+    route = make_route(client, world, [a, b], optimize=False)
+    assert [s["order_id"] for s in route["stops"]] == [a["order_id"], b["order_id"]] and route["optimized"] == 0
+
+
+# ------------------------------------------------------------------ luồng giao hàng đầy đủ
+def test_full_delivery_flow(client, world):
+    a = confirmed(client, world, lat=10.7790, lng=106.7020)
+    b = confirmed(client, world, user="kh2", lat=10.7830, lng=106.7050)
+    route = make_route(client, world, [a, b])
+    rid = route["route_id"]
+
+    assert client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009}).status_code == 409  # chưa bắt đầu
+    assert client.post(f"{API}/routes/{rid}/start", headers=world["ship2"]).status_code == 403                                         # tuyến của người khác
+    assert client.post(f"{API}/routes/{rid}/start", headers=world["ship1"]).status_code == 200
+    assert client.post(f"{API}/routes/{rid}/start", headers=world["ship1"]).status_code == 409
+    assert client.get(f"{API}/orders/{a['order_id']}", headers=world["kh1"]).json()["status"] == "IN_DELIVERY"
+    assert "đang được giao" in notes(client, world, "kh1")[0]["title"].lower()
+
+    # tới điểm 1
+    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7790, "lng": 106.7020, "speed_kmh": 30, "timestamp": iso(-60)})
+    assert r.status_code == 200, r.text
+    assert r.json()["completed_stops"] == [a["order_code"]] and r.json()["next_stop"] == b["order_code"]
+    assert client.get(f"{API}/orders/{a['order_id']}", headers=world["kh1"]).json()["status"] == "DELIVERED"
+    assert any(n["title"] == "Giao hàng thành công" for n in notes(client, world, "kh1"))
+    # ping cũ hơn bị từ chối, trạng thái không đổi
+    assert client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7790, "lng": 106.7020, "timestamp": iso(-120)}).status_code == 422
+    # tới điểm 2 -> hoàn thành tuyến
+    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7830, "lng": 106.7050, "timestamp": iso(-30)})
+    assert r.status_code == 200 and r.json()["next_stop"] == "FINISHED"
+    assert client.get(f"{API}/orders/{b['order_id']}", headers=world["kh2"]).json()["status"] == "DELIVERED"
+    done = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()
+    assert done["status"] == "COMPLETED" and done["completed_at"]
+    assert client.get(f"{API}/shippers", headers=world["nv1"]).json()[0]["status"] == "AVAILABLE"
+
+    from logistics_ext.core.db import get_db
+    db = get_db()
+    assert db.one("SELECT COUNT(*) AS n FROM gps_locations")["n"] == 2
+    assert db.one("SELECT COUNT(*) AS n FROM eta_logs")["n"] == 2
+    # ping sau khi tuyến kết thúc
+    assert client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.8, "lng": 106.7}).status_code == 409
+    # shipper rảnh: nhận tuyến mới được
+    c = confirmed(client, world)
+    make_route(client, world, [c])
+
+
+def test_gps_validation_and_ownership(client, world):
+    a = confirmed(client, world)
+    rid = make_route(client, world, [a])["route_id"]
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    g = lambda body, who="ship1": client.post(f"{API}/routes/{rid}/gps", headers=world[who], json=body)  # noqa: E731
+    assert g({"lat": 999, "lng": 106}).status_code == 422
+    assert g({"lat": 10, "lng": 106, "speed_kmh": 500}).status_code == 422
+    assert g({"lat": 10.7769, "lng": 106.7009, "timestamp": iso(7200)}).status_code == 422      # tương lai
+    assert g({"lat": 10.7769, "lng": 106.7009, "timestamp": "không phải ngày"}).status_code == 422
+    assert g({"lat": 10.7769, "lng": 106.7009}, who="ship2").status_code == 403
+    assert g({"lat": 10.7769, "lng": 106.7009}, who="kh1").status_code == 403
+    assert g({"lat": 10.7769, "lng": 106.7009}, who="nv1").status_code == 403
+    assert client.get(f"{API}/routes/{rid}", headers=world["ship2"]).status_code == 403
+    assert client.get(f"{API}/routes", headers=world["ship2"]).json() == []
+
+
+# ------------------------------------------------------------------ cảnh báo trễ
+def test_delay_alert_lifecycle_and_notification_dedupe(client, world):
+    # điểm giao xa (~5 km), hạn chỉ sau 1 phút -> chắc chắn trễ
+    a = confirmed(client, world, lat=10.8200, lng=106.7400, deadline=iso(60))
+    rid = make_route(client, world, [a])["route_id"]
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009, "speed_kmh": 30, "timestamp": iso(-20)})
+    assert r.status_code == 200 and r.json()["delay_risk"] == "late"
+    alerts = client.get(f"{API}/alerts", headers=world["nv1"]).json()
+    assert len(alerts) == 1 and alerts[0]["level"] == "late" and alerts[0]["status"] == "OPEN" and alerts[0]["slack_min"] < 0
+    staff_notes = [n for n in notes(client, world, "nv1") if n["type"] == "DELAY_ALERT"]
+    assert len(staff_notes) == 1 and a["order_code"] in staff_notes[0]["message"]
+    # ping thứ hai cùng mức: không thêm cảnh báo hay thông báo
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7775, "lng": 106.7015, "speed_kmh": 30, "timestamp": iso(-10)})
+    assert len(client.get(f"{API}/alerts", headers=world["nv1"]).json()) == 1
+    assert len([n for n in notes(client, world, "nv1") if n["type"] == "DELAY_ALERT"]) == 1
+    # cảnh báo trễ chỉ gửi nhân viên, không gửi khách hàng hay shipper
+    assert not [n for n in notes(client, world, "kh1") if n["type"] == "DELAY_ALERT"]
+    assert not [n for n in notes(client, world, "ship1") if n["type"] == "DELAY_ALERT"]
+    assert client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["open_alerts"][0]["level"] == "late"
+    # giao xong -> cảnh báo được đóng
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.8200, "lng": 106.7400, "timestamp": iso(-2)})
+    assert client.get(f"{API}/alerts", headers=world["nv1"]).json() == []
+    assert client.get(f"{API}/alerts?only_open=false", headers=world["nv1"]).json()[0]["status"] == "RESOLVED"
+
+
+def test_no_alert_when_on_time(client, world):
+    a = confirmed(client, world, lat=10.7790, lng=106.7020, deadline=iso(6 * 3600))
+    rid = make_route(client, world, [a])["route_id"]
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009, "speed_kmh": 30, "timestamp": iso(-10)})
+    assert r.json()["delay_risk"] == "on_time"
+    assert client.get(f"{API}/alerts", headers=world["nv1"]).json() == []
+
+
+def test_monitor_shows_live_eta(client, world):
+    a = confirmed(client, world, lat=10.8200, lng=106.7400)
+    rid = make_route(client, world, [a])["route_id"]
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009, "timestamp": iso(-5)})
+    m = client.get(f"{API}/monitor", headers=world["nv1"]).json()
+    assert len(m) == 1 and m[0]["live"]["current_eta_min"] > 0 and m[0]["live"]["status"] == "IN_TRANSIT"
+    assert client.get(f"{API}/monitor", headers=world["kh1"]).status_code == 403
+
+
+# ------------------------------------------------------------------ giao thất bại và hủy
+def test_failed_delivery_notifies_staff_and_customer(client, world):
+    a = confirmed(client, world, lat=10.7790, lng=106.7020)
+    b = confirmed(client, world, user="kh2", lat=10.7830, lng=106.7050)
+    rid = make_route(client, world, [a, b])["route_id"]
+    f = lambda oid, who="ship1", reason="khách không nghe máy": client.post(  # noqa: E731
+        f"{API}/routes/{rid}/orders/{oid}/fail", headers=world[who], json={"reason": reason})
+    assert f(a["order_id"]).status_code == 409                       # chưa bắt đầu
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    assert f(a["order_id"], who="ship2").status_code == 403
+    assert client.post(f"{API}/routes/{rid}/orders/{a['order_id']}/fail", headers=world["ship1"], json={}).status_code == 422
+    r = f(a["order_id"])
+    assert r.status_code == 200
+    assert client.get(f"{API}/orders/{a['order_id']}", headers=world["kh1"]).json()["status"] == "FAILED"
+    for who in ("nv1", "admin", "kh1"):
+        assert any(n["type"] == "DELIVERY_FAILED" for n in notes(client, world, who)), who
+    assert not any(n["type"] == "DELIVERY_FAILED" for n in notes(client, world, "kh2"))
+    assert f(a["order_id"]).status_code == 409                       # không báo lỗi hai lần
+    # điểm thất bại không còn nằm trong ETA; xe đi tiếp và giao điểm còn lại
+    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7830, "lng": 106.7050, "timestamp": iso(-10)})
+    assert r.status_code == 200 and r.json()["completed_stops"] == [b["order_code"]]
+    assert client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["status"] == "COMPLETED"
+    assert client.get(f"{API}/orders/{b['order_id']}", headers=world["kh2"]).json()["status"] == "DELIVERED"
+
+
+def test_all_stops_failed_completes_route(client, world):
+    a = confirmed(client, world)
+    rid = make_route(client, world, [a])["route_id"]
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    client.post(f"{API}/routes/{rid}/orders/{a['order_id']}/fail", headers=world["ship1"], json={"reason": "sai địa chỉ"})
+    assert client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["status"] == "COMPLETED"
+    assert client.get(f"{API}/shippers", headers=world["nv1"]).json()[0]["status"] == "AVAILABLE"
+    trip_id = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["trip_id"]
+    assert client.get(f"/api/v1/trips/{trip_id}/status").json()["status"] == "COMPLETED"
+
+
+def test_cancel_assigned_order_before_and_after_start(client, world):
+    a, b = confirmed(client, world), confirmed(client, world, user="kh2", lat=10.79, lng=106.71)
+    rid = make_route(client, world, [a, b])["route_id"]
+    assert client.post(f"{API}/orders/{a['order_id']}/cancel", headers=world["kh1"], json={}).status_code == 409  # khách không hủy được
+    r = client.post(f"{API}/orders/{a['order_id']}/cancel", headers=world["nv1"], json={"reason": "khách yêu cầu"})
+    assert r.status_code == 200 and r.json()["status"] == "CANCELLED"
+    route = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()
+    assert [s["status"] for s in route["stops"]] == ["CANCELLED", "PENDING"] and route["status"] == "PLANNED"
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    assert [o["status"] for o in client.get(f"{API}/orders", headers=world["nv1"]).json() if o["order_id"] == a["order_id"]] == ["CANCELLED"]
+    assert client.post(f"{API}/orders/{b['order_id']}/cancel", headers=world["nv1"], json={}).status_code == 409  # đã giao đi
+
+
+def test_cancel_last_assigned_order_frees_shipper(client, world):
+    a = confirmed(client, world)
+    rid = make_route(client, world, [a])["route_id"]
+    client.post(f"{API}/orders/{a['order_id']}/cancel", headers=world["nv1"], json={})
+    assert client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["status"] == "CANCELLED"
+    assert client.get(f"{API}/shippers", headers=world["nv1"]).json()[0]["status"] == "AVAILABLE"
+
+
+# ------------------------------------------------------------------ không phá hệ thống cũ
+def test_existing_api_still_works_beside_extension(client, world):
+    assert client.get("/health").status_code == 200
+    assert client.get("/api/v1/trips").status_code == 200
+    assert client.get("/ext/").status_code == 200        # giao diện mở rộng
+    r = client.post("/api/v1/trips", json={"trip_id": "LEGACY_1", "depot": DEPOT, "stops": [{"order_id": "X1", "lat": 10.78, "lng": 106.70}]})
+    assert r.status_code == 201                          # hệ thống cũ vẫn tạo chuyến độc lập, không cần đăng nhập
+
+
+def test_failed_route_creation_leaves_no_orphan_trip(client, world, monkeypatch):
+    from app.services.trip_state_service import trip_state_service
+    a = confirmed(client, world)
+    before = {t["trip_id"] for t in trip_state_service.list_trips()}
+    from logistics_ext.services import routes as routes_service
+    monkeypatch.setattr(routes_service, "notify", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("lỗi giả lập")))
+    with pytest.raises(RuntimeError):
+        client_raise = type(client)(client.app, raise_server_exceptions=True)
+        client_raise.post(f"{API}/routes", headers=world["nv1"], json={"shipper_id": shipper_id(client, world), "order_ids": [a["order_id"]], "depot": DEPOT})
+    assert {t["trip_id"] for t in trip_state_service.list_trips()} == before
+    assert client.get(f"{API}/orders/{a['order_id']}", headers=world["kh1"]).json()["status"] == "CONFIRMED"   # hoàn tác toàn bộ
