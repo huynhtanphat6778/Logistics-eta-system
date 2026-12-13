@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Điều phối AI — Hôm nay</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1>Điều phối AI</h1>
+    <p class="sub">Mở rộng cho hệ thống ETA — đọc dữ liệu chuyến đi, không sửa hệ thống gốc.</p>
+    <div class="role-bar">
+      <label>Vai trò:
+        <select id="role">
+          <option value="manager">Quản lý (xem tất cả)</option>
+          <option value="driver">Tài xế (chỉ xe của mình)</option>
+        </select>
+      </label>
+      <label>Mã xe: <input id="vehicleId" placeholder="vd. TRUCK_A" /></label>
+      <button id="refresh">Tải lại</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="today-section">
+      <h2>Hôm nay</h2>
+      <div class="stats" id="today-stats"></div>
+      <table id="today-table">
+        <thead><tr><th>Chuyến</th><th>Xe</th><th>Trạng thái</th><th>Quá hạn</th><th>Sắp đến hạn</th><th>Im lặng (phút)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="report-section">
+      <h2>Báo cáo lý do trễ</h2>
+      <form id="report-form">
+        <input name="trip_id" placeholder="Mã chuyến (bắt buộc)" required />
+        <input name="vehicle_id" placeholder="Mã xe" />
+        <input name="stop_order_id" placeholder="Mã đơn (tuỳ chọn)" />
+        <textarea name="message" placeholder="VD: em kẹt xe ngã tư X, trễ khoảng 15 phút" required></textarea>
+        <button type="submit">Gửi báo cáo</button>
+      </form>
+      <div id="report-result"></div>
+      <table id="reports-table">
+        <thead><tr><th>#</th><th>Chuyến</th><th>Lý do</th><th>Phút trễ</th><th>Nguồn</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <a id="export-link" href="/dispatch/api/delay-reports/export">Xuất Excel/CSV</a>
+    </section>
+
+    <section id="ask-section">
+      <h2>Hỏi hệ thống</h2>
+      <form id="ask-form">
+        <input name="question" placeholder="VD: chuyến nào đang im lặng?" required />
+        <button type="submit">Hỏi</button>
+      </form>
+      <div id="ask-result"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

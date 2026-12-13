@@ -16,12 +16,23 @@ Logistics-eta-system/
 │  │   ├─ web/              giao diện /ext (html, js, css)
 │  │   └─ main.py           điểm khởi chạy: uvicorn logistics_ext.main:app
 │  ├─ tests_ext/            test của phần mở rộng
-│  └─ pytest_ext.ini
+│  ├─ pytest_ext.ini
+│  ├─ dispatch_ai/          PHẦN MỞ RỘNG AI ĐIỀU PHỐI (mới), cùng cách chia tầng:
+│  │   ├─ core/             cấu hình, lỗi, CSDL SQLite riêng (3 bảng)
+│  │   ├─ adapters/         cầu nối duy nhất tới app/ (legacy_trips.py)
+│  │   ├─ services/         today (Hôm nay), extraction (AI trích xuất lý do trễ),
+│  │   │                    assistant (Hỏi hệ thống, propose→confirm), access, reports (trash/export)
+│  │   ├─ schemas/          mô hình Pydantic vào/ra
+│  │   ├─ api/              router mỏng: today, reports, ask, mcp (khung đọc chỉ-đọc)
+│  │   ├─ web/              giao diện /dispatch (html, js, css)
+│  │   └─ main.py           điểm khởi chạy đủ 3 lớp: uvicorn dispatch_ai.main:app
+│  ├─ tests_dispatch_ai/    test của AI điều phối
+│  └─ pytest_dispatch_ai.ini
 ├─ frontend/                React (Vite): pages, components, services                  [giữ nguyên; sửa UX bằng ui-fixes.patch]
 ├─ eta_model/  data/  gps_data/                                                        [dữ liệu và mô hình gốc, không đụng]
 ├─ scripts/                 eval_delay_warning.py (đánh giá cảnh báo trễ), các script gốc
 ├─ docs/                    extension.md, cau-truc-du-an.md, report/danh_gia_canh_bao_tre.*
-└─ .github/workflows/       ci.yml (gốc), ci-ext.yml (mới)
+└─ .github/workflows/       ci.yml (gốc), ci-ext.yml, ci-dispatch-ai.yml (mới)
 ```
 
 ## 2. Quy tắc phụ thuộc (một chiều)
