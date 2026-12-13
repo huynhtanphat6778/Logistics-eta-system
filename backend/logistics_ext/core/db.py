@@ -136,6 +136,14 @@ CREATE TABLE IF NOT EXISTS notifications (
   is_read INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  scope TEXT NOT NULL,
+  key TEXT NOT NULL,
+  user_id INTEGER NOT NULL,
+  resource_id INTEGER,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (scope, key, user_id)
+);
 CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_routes_shipper ON routes(shipper_id);

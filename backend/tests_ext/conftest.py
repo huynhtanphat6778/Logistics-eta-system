@@ -30,6 +30,15 @@ def db():
     d.close()
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limiters():
+    """Mỗi test bắt đầu với bộ đếm rate-limit sạch, không bị ảnh hưởng bởi test chạy trước đó."""
+    from logistics_ext.core.ratelimit import gps_limiter, login_limiter
+    login_limiter.reset()
+    gps_limiter.reset()
+    yield
+
+
 @pytest.fixture()
 def client(db):
     from logistics_ext.main import app

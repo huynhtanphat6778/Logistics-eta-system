@@ -1,10 +1,13 @@
 """Tuyến nhiều điểm, GPS và giao thất bại."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Header, HTTPException
 
 from ..core.db import ExtDB
+from ..core.ratelimit import gps_limiter
 from ..schemas.routes import FailIn, GpsIn, RouteIn
-from ..services import routes, tracking
+from ..services import idempotency, routes, tracking
 from .deps import STAFF, db_dep, guard, require
 
 router = APIRouter()
@@ -35,8 +38,19 @@ def start_route(route_id: int, user=Depends(require("shipper")), db: ExtDB = Dep
 
 
 @router.post("/routes/{route_id}/gps", summary="Shipper gửi vị trí GPS: ghi nhận, tính lại ETA, cảnh báo trễ")
-def post_gps(route_id: int, body: GpsIn, user=Depends(require("shipper")), db: ExtDB = Depends(db_dep)):
-    return guard(tracking.record_gps, db, user, route_id, **body.model_dump())
+def post_gps(route_id: int, body: GpsIn, user=Depends(require("shipper")), db: ExtDB = Depends(db_dep),
+            idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+    """Giới hạn số lần gửi/phút cho mỗi shipper (chống gửi dồn dập). Gửi kèm header Idempotency-Key
+    để an toàn khi gửi lại cùng một điểm GPS (mất mạng, app tự thử lại): lần gửi lại không ghi
+    nhận thêm lần nữa, chỉ báo là đã xử lý."""
+    scope = f"gps:{route_id}"
+    if idempotency_key and idempotency.get_existing(db, scope, idempotency_key, user["user_id"]) is not None:
+        return {"duplicate": True, "message": "Yêu cầu này đã được xử lý trước đó (Idempotency-Key trùng)."}
+    gps_limiter.check(f"gps:{user['user_id']}")
+    result = guard(tracking.record_gps, db, user, route_id, **body.model_dump())
+    if idempotency_key:
+        idempotency.remember(db, scope, idempotency_key, user["user_id"], route_id)
+    return result
 
 
 @router.post("/routes/{route_id}/orders/{order_id}/fail", summary="Shipper báo giao thất bại")

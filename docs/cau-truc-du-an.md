@@ -8,9 +8,9 @@ Logistics-eta-system/
 │  ├─ src/                  Mã dùng chung: mô hình, đặc trưng, OSRM, lưu chuyến       [giữ nguyên]
 │  ├─ tests/                Bộ test gốc                                                [giữ nguyên]
 │  ├─ logistics_ext/        PHẦN MỞ RỘNG (mới), chia tầng:
-│  │   ├─ core/             cấu hình, lỗi, CSDL SQLite, bảo mật
+│  │   ├─ core/             cấu hình, lỗi, CSDL SQLite, bảo mật, rate limiting (ratelimit.py)
 │  │   ├─ adapters/         cầu nối duy nhất tới app/ (legacy_eta.py)
-│  │   ├─ services/         nghiệp vụ: đơn, tuyến, cảnh báo, thông báo, tài khoản
+│  │   ├─ services/         nghiệp vụ: đơn, tuyến, cảnh báo, thông báo, tài khoản, idempotency.py
 │  │   ├─ schemas/          mô hình Pydantic vào/ra
 │  │   ├─ api/              router mỏng, kiểm quyền
 │  │   ├─ web/              giao diện /ext (html, js, css)

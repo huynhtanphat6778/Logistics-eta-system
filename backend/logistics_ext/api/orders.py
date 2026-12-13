@@ -2,20 +2,32 @@
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from ..core.db import ExtDB
 from ..schemas.orders import OrderIn, OrderUpdateIn, ReasonIn
-from ..services import orders
+from ..services import idempotency, orders
 from .deps import STAFF, current_user, db_dep, guard, require
 
 router = APIRouter()
 
+_SCOPE_CREATE_ORDER = "create_order"
+
 
 @router.post("/orders", status_code=201, summary="Khách hàng tạo đơn")
-def create_order(body: OrderIn, user=Depends(require("customer")), db: ExtDB = Depends(db_dep)):
+def create_order(body: OrderIn, user=Depends(require("customer")), db: ExtDB = Depends(db_dep),
+                 idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+    """Gửi kèm header Idempotency-Key để an toàn khi gửi lại (mất mạng, bấm 2 lần): gửi lại cùng
+    key sẽ trả về đúng đơn đã tạo ở lần đầu, không tạo thêm đơn mới."""
+    if idempotency_key:
+        existing_id = idempotency.get_existing(db, _SCOPE_CREATE_ORDER, idempotency_key, user["user_id"])
+        if existing_id is not None:
+            return guard(orders.get_order, db, existing_id)
     data = body.model_dump()
-    return guard(orders.create_order, db, user["user_id"], **data)
+    result = guard(orders.create_order, db, user["user_id"], **data)
+    if idempotency_key:
+        idempotency.remember(db, _SCOPE_CREATE_ORDER, idempotency_key, user["user_id"], result["order_id"])
+    return result
 
 
 @router.get("/orders", summary="Danh sách đơn theo vai trò")
