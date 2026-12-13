@@ -40,13 +40,19 @@ const ETA_SOURCE = {
 
 // Giá trị delay_risk từ backend (realtime_eta_service.py)
 const RISK = {
-  on_time: { label: "Đúng giờ", className: "text-success" },
-  at_risk: { label: "Có nguy cơ trễ", className: "text-warning" },
-  late: { label: "Trễ", className: "text-destructive" },
+  on_time: { label: "Đúng giờ", className: "text-success", card: "" },
+  at_risk: { label: "Có nguy cơ trễ", className: "text-warning", card: "border-warning/60 bg-warning/10" },
+  late: { label: "Trễ", className: "text-destructive", card: "border-destructive/60 bg-destructive/10" },
 };
 
 // Phát lại: mỗi điểm GPS mô phỏng gửi cách nhau bao lâu (thời gian thật)
 const REPLAY_INTERVAL_MS = { "Chậm": 1500, "Vừa": 800, "Nhanh": 300 };
+// Giờ hiển thị theo múi giờ Việt Nam thay vì chuỗi ISO UTC thô
+function fmtVN(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "Chưa có";
+  return d.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false });
+}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function LiveTrackingPage({ openTripId }) {
@@ -173,23 +179,21 @@ export default function LiveTrackingPage({ openTripId }) {
         <CardContent className="flex flex-col gap-3 px-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="grid gap-2">
             <Label htmlFor="trip-id">Mã chuyến đi</Label>
-            <Input
+            <select
               id="trip-id"
-              className="sm:w-56"
+              className="border-input bg-background h-9 rounded-md border px-3 text-sm sm:w-72"
               value={tripId}
-              list="saved-trips"
               disabled={!!replay}
               onChange={(e) => setTripId(e.target.value)}
               onFocus={() => listTrips().then(setSavedTrips).catch(() => {})}
-              placeholder="TRIP_101"
-            />
-            <datalist id="saved-trips">
+            >
+              {!savedTrips.some((t) => t.trip_id === tripId) && <option value={tripId}>{tripId}</option>}
               {savedTrips.map((t) => (
                 <option key={t.trip_id} value={t.trip_id}>
-                  {`${TRIP_STATUS[t.status] || t.status} · ${t.stops_completed}/${t.stops_total} điểm`}
+                  {`${t.trip_id} · ${TRIP_STATUS[t.status] || t.status} · ${t.stops_completed}/${t.stops_total} điểm`}
                 </option>
               ))}
-            </datalist>
+            </select>
           </div>
           <span className="text-muted-foreground flex items-center gap-2 text-sm">
             <span className="relative flex size-2">
@@ -209,7 +213,6 @@ export default function LiveTrackingPage({ openTripId }) {
             <StatCard
               label="Trạng thái"
               value={TRIP_STATUS[status.status] || status.status}
-              hint={TRIP_STATUS[status.status] ? status.status : undefined}
               icon={CircleDot}
               valueClassName="text-lg"
             />
@@ -238,6 +241,7 @@ export default function LiveTrackingPage({ openTripId }) {
               value={RISK[risk]?.label || status.delay_risk}
               icon={AlertTriangle}
               valueClassName={cn("text-lg", RISK[risk]?.className)}
+              className={RISK[risk]?.card}
             />
           </div>
 
@@ -247,7 +251,7 @@ export default function LiveTrackingPage({ openTripId }) {
                 <CardTitle>Vị trí phương tiện</CardTitle>
                 <CardDescription className="flex flex-wrap items-center gap-2">
                   <span>
-                    Xe {status.vehicle_id} · Cập nhật: {status.last_timestamp || "Chưa có"}
+                    Xe {status.vehicle_id} · Cập nhật: {fmtVN(status.last_timestamp)}
                   </span>
                   {ETA_SOURCE[status.eta_source] && (
                     <Badge variant={ETA_SOURCE[status.eta_source].variant}>

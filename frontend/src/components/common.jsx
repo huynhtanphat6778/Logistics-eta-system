@@ -3,7 +3,6 @@ import React from "react";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,11 +13,7 @@ export function PageHeader({ eyebrow, title, description, actions }) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="space-y-1.5">
-        {eyebrow && (
-          <Badge variant="secondary" className="font-mono text-[11px] tracking-wide uppercase">
-            {eyebrow}
-          </Badge>
-        )}
+        {/* Nhãn "Tuần n" là ghi chú nội bộ của nhóm nên không hiển thị cho người dùng */}
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
         {description && <p className="text-muted-foreground text-sm sm:text-base">{description}</p>}
       </div>
@@ -28,9 +23,9 @@ export function PageHeader({ eyebrow, title, description, actions }) {
 }
 
 // Ô số liệu (KPI)
-export function StatCard({ label, value, hint, icon: Icon, valueClassName }) {
+export function StatCard({ label, value, hint, icon: Icon, valueClassName, className }) {
   return (
-    <Card className="gap-2 py-5">
+    <Card className={cn("gap-2 py-5", className)}>
       <CardHeader className="px-5">
         <CardDescription className="flex items-center justify-between gap-2">
           {label}

@@ -41,7 +41,7 @@ function App() {
             </div>
           </div>
 
-          <TabsList className="h-10 w-full justify-start overflow-x-auto xl:w-auto" aria-label="Điều hướng chức năng">
+          <TabsList className="h-10 w-full justify-start overflow-x-auto [scrollbar-width:none] xl:w-auto" aria-label="Điều hướng chức năng">
             {PAGES.map(({ id, label, icon: Icon }) => (
               <TabsTrigger key={id} value={id} className="px-3">
                 <Icon />
