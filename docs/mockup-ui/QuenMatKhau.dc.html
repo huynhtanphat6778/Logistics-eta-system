@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Quên mật khẩu — Logistics ETA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+  body{margin:0;font-family:'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased;background:#FAF8F4}
+  h1,h2,h3,.disp{font-family:'Manrope','Inter',system-ui,sans-serif}
+  input{font-family:inherit}
+  .field{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1.5px solid #DED5C6;font-size:14.5px;color:#2A2520}
+  .field:focus{outline:none;border-color:{{accent}}}
+  .btn-solid:hover{filter:brightness(1.05)}
+</style>
+</helmet>
+
+<div style="width:100%;min-width:0;min-height:820px;display:flex;align-items:center;justify-content:center;padding:40px 20px;box-sizing:border-box;background:#FAF8F4">
+  <div style="width:100%;max-width:400px;background:#fff;border-radius:18px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);padding:36px;box-sizing:border-box;text-align:center">
+
+    <div style="width:52px;height:52px;border-radius:14px;background:{{primary}}14;display:flex;align-items:center;justify-content:center;margin:0 auto 18px">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{primary}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    </div>
+
+    <h2 style="margin:0 0 6px;font-size:22px;font-weight:800;color:{{primary}}">Quên mật khẩu?</h2>
+    <p style="margin:0 0 24px;font-size:13.5px;color:#6B6459;line-height:1.5">Nhập email hoặc tên đăng nhập, hệ thống sẽ gửi liên kết đặt lại mật khẩu</p>
+
+    <form style="display:flex;flex-direction:column;gap:14px;text-align:left">
+      <div>
+        <label style="display:block;font-size:13px;font-weight:700;color:#3C372F;margin-bottom:6px">Email / Tên đăng nhập</label>
+        <input class="field" type="text" placeholder="vd. kh1 hoặc ban@email.com">
+      </div>
+      <a href="Main.dc.html" class="btn-solid" style="display:block;box-sizing:border-box;text-align:center;font-size:15px;font-weight:700;padding:13px 20px;border-radius:10px;background:{{accent}};color:#1A1300;text-decoration:none;margin-top:4px">Gửi liên kết đặt lại</a>
+    </form>
+
+    <a href="Main.dc.html" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#8B8378;text-decoration:none;margin-top:22px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>Quay lại Đăng nhập</a>
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"appName":{"editor":"text","default":"Logistics ETA","section":"Nội dung"},"primary":{"editor":"color","default":"#2A2724","options":["#2A2724","#332E29","#1F1B17","#3A332C"],"section":"Màu sắc"},"accent":{"editor":"color","default":"#A78B6C","options":["#A78B6C","#BF9B74","#8E7355","#C4A585"],"section":"Màu sắc"},"$preview":{"width":1440,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      appName: this.props.appName ?? 'Logistics ETA',
+      primary: this.props.primary ?? '#2A2724',
+      accent: this.props.accent ?? '#A78B6C',
+    };
+  }
+}
+</script>
+</body>
+</html>

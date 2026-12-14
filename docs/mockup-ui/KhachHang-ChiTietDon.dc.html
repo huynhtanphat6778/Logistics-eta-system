@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Chi tiết đơn hàng — Logistics ETA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+  body{margin:0;font-family:'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased;background:#FAF8F4}
+  h1,h2,h3,.disp{font-family:'Manrope','Inter',system-ui,sans-serif}
+  a{color:inherit;text-decoration:none}
+  .btn-solid:hover{filter:brightness(1.05)}
+  .star{cursor:pointer}
+</style>
+</helmet>
+
+<div style="width:100%;min-width:0;min-height:1120px;background:#FAF8F4">
+
+  <div style="background:#fff;border-bottom:1px solid #E9E2D6;padding:16px 32px;display:flex;align-items:center;justify-content:space-between;box-sizing:border-box">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="width:30px;height:30px;border-radius:9px;background:{{primary}};display:flex;align-items:center;justify-content:center;flex:none">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.4"/></svg>
+      </div>
+      <span class="disp" style="color:{{primary}};font-weight:800;font-size:15.5px">{{appName}}</span>
+    </div>
+    <a href="Main.dc.html" style="font-size:13px;font-weight:700;color:#AD5A47">Đăng xuất</a>
+  </div>
+
+  <div style="max-width:720px;margin:0 auto;padding:32px 24px;box-sizing:border-box;display:flex;flex-direction:column;gap:18px">
+
+    <a href="KhachHang-DatDon.dc.html" style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#8B8378"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>Quay lại Đơn của tôi</a>
+
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h1 style="margin:0;font-size:21px;font-weight:800;color:{{primary}}">ORD000160</h1>
+      <span style="font-size:12px;font-weight:800;color:#5F7A6B;background:#F1EFE6;padding:4px 12px;border-radius:999px">Đã giao xong</span>
+    </div>
+
+    <div style="background:#fff;border-radius:16px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);padding:18px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;justify-content:space-between;font-size:13.5px"><span style="color:#938A7C">Lấy hàng</span><span style="font-weight:600;color:#2E2922">12 Nguyễn Huệ, Q.1</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:13.5px"><span style="color:#938A7C">Giao đến</span><span style="font-weight:600;color:#2E2922">78 Pasteur, Q.1</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:13.5px"><span style="color:#938A7C">Thời gian giao</span><span style="font-weight:600;color:#2E2922">10/12/2026 — 16:20</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:13.5px"><span style="color:#938A7C">Shipper</span><span style="font-weight:600;color:#2E2922">Phạm Văn H · TRUCK_C</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:13.5px"><span style="color:#938A7C">ETA dự báo ban đầu</span><span style="font-weight:600;color:#2E2922">38 phút</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:13.5px"><span style="color:#938A7C">Thời gian thực tế</span><span style="font-weight:700;color:#6F8F6E">36 phút — Đúng hẹn</span></div>
+    </div>
+
+    <!-- Rating -->
+    <div style="background:#fff;border-radius:16px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);padding:20px">
+      <h3 style="margin:0 0 4px;font-size:15px;font-weight:800;color:{{primary}}">Đánh giá chuyến giao này</h3>
+      <p style="margin:0 0 14px;font-size:13px;color:#8B8378">Phản hồi của bạn giúp cải thiện dịch vụ</p>
+      <div style="display:flex;gap:6px;margin-bottom:14px">
+        <svg class="star" width="26" height="26" viewBox="0 0 24 24" fill="{{accent}}" stroke="{{accent}}" stroke-width="1.5"><polygon points="12 2 15 9 22 9.5 17 14.5 18.5 22 12 18 5.5 22 7 14.5 2 9.5 9 9"/></svg>
+        <svg class="star" width="26" height="26" viewBox="0 0 24 24" fill="{{accent}}" stroke="{{accent}}" stroke-width="1.5"><polygon points="12 2 15 9 22 9.5 17 14.5 18.5 22 12 18 5.5 22 7 14.5 2 9.5 9 9"/></svg>
+        <svg class="star" width="26" height="26" viewBox="0 0 24 24" fill="{{accent}}" stroke="{{accent}}" stroke-width="1.5"><polygon points="12 2 15 9 22 9.5 17 14.5 18.5 22 12 18 5.5 22 7 14.5 2 9.5 9 9"/></svg>
+        <svg class="star" width="26" height="26" viewBox="0 0 24 24" fill="{{accent}}" stroke="{{accent}}" stroke-width="1.5"><polygon points="12 2 15 9 22 9.5 17 14.5 18.5 22 12 18 5.5 22 7 14.5 2 9.5 9 9"/></svg>
+        <svg class="star" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#C7CCD6" stroke-width="1.5"><polygon points="12 2 15 9 22 9.5 17 14.5 18.5 22 12 18 5.5 22 7 14.5 2 9.5 9 9"/></svg>
+      </div>
+      <textarea placeholder="Chia sẻ thêm về trải nghiệm của bạn (không bắt buộc)…" style="width:100%;box-sizing:border-box;min-height:70px;padding:11px 13px;border-radius:10px;border:1.5px solid #DED5C6;font-size:13.5px;font-family:inherit;resize:vertical"></textarea>
+      <button type="button" class="btn-solid" style="margin-top:12px;font-size:13.5px;font-weight:700;padding:11px 22px;border-radius:10px;background:{{accent}};color:#1A1300;border:none;cursor:pointer">Gửi đánh giá</button>
+    </div>
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"appName":{"editor":"text","default":"Logistics ETA","section":"Nội dung"},"primary":{"editor":"color","default":"#2A2724","options":["#2A2724","#332E29","#1F1B17","#3A332C"],"section":"Màu sắc"},"accent":{"editor":"color","default":"#A78B6C","options":["#A78B6C","#BF9B74","#8E7355","#C4A585"],"section":"Màu sắc"},"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      appName: this.props.appName ?? 'Logistics ETA',
+      primary: this.props.primary ?? '#2A2724',
+      accent: this.props.accent ?? '#A78B6C',
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Khách hàng — Đặt đơn & theo dõi — Logistics ETA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+  body{margin:0;font-family:'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased;background:#FAF8F4}
+  h1,h2,h3,.disp{font-family:'Manrope','Inter',system-ui,sans-serif}
+  a{color:inherit;text-decoration:none}
+  .field{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:10px;border:1.5px solid #DED5C6;font-size:13.5px;color:#2A2520}
+  .field:focus{outline:none;border-color:{{accent}}}
+  .btn-solid:hover{filter:brightness(1.05)}
+  .order:hover{box-shadow:0 6px 18px rgba(16,24,40,.06)}
+</style>
+</helmet>
+
+<div style="width:100%;min-width:0;min-height:1200px;background:#FAF8F4">
+
+  <!-- Top bar -->
+  <div style="background:#fff;border-bottom:1px solid #E9E2D6;padding:16px 32px;display:flex;align-items:center;justify-content:space-between;box-sizing:border-box">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="width:30px;height:30px;border-radius:9px;background:{{primary}};display:flex;align-items:center;justify-content:center;flex:none">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.4"/></svg>
+      </div>
+      <span class="disp" style="color:{{primary}};font-weight:800;font-size:15.5px">{{appName}}</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:18px">
+      <span style="font-size:13.5px;font-weight:600;color:#3C372F">Xin chào, Trần Thị B</span>
+      <a href="Main.dc.html" style="font-size:13px;font-weight:700;color:#AD5A47">Đăng xuất</a>
+    </div>
+  </div>
+
+  <div style="max-width:980px;margin:0 auto;padding:32px 24px;box-sizing:border-box;display:flex;flex-direction:column;gap:24px">
+
+    <div style="display:flex;gap:24px;flex-wrap:wrap">
+      <!-- Create order form -->
+      <div style="flex:1 1 380px;min-width:320px;background:#fff;border-radius:16px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);padding:22px">
+        <h2 style="margin:0 0 4px;font-size:18px;font-weight:800;color:{{primary}}">Tạo đơn giao hàng</h2>
+        <p style="margin:0 0 18px;font-size:13px;color:#8B8378">Hệ thống sẽ dự báo ETA ngay khi bạn nhập điểm đến</p>
+        <form style="display:flex;flex-direction:column;gap:14px">
+          <div><label style="display:block;font-size:12.5px;font-weight:700;color:#3C372F;margin-bottom:5px">Địa chỉ lấy hàng</label><input class="field" type="text" placeholder="vd. 12 Nguyễn Huệ, Q.1"></div>
+          <div><label style="display:block;font-size:12.5px;font-weight:700;color:#3C372F;margin-bottom:5px">Địa chỉ giao hàng</label><input class="field" type="text" placeholder="vd. 45 Lê Lợi, Q.3"></div>
+          <div style="display:flex;gap:10px">
+            <div style="flex:1"><label style="display:block;font-size:12.5px;font-weight:700;color:#3C372F;margin-bottom:5px">Loại hàng</label><input class="field" type="text" placeholder="Hàng hóa thường"></div>
+            <div style="flex:1"><label style="display:block;font-size:12.5px;font-weight:700;color:#3C372F;margin-bottom:5px">Cân nặng (kg)</label><input class="field" type="text" placeholder="5"></div>
+          </div>
+          <div style="background:#FAF8F4;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:12.5px;color:#8B8378;font-weight:600">ETA dự báo (ML)</span>
+            <span style="font-size:15px;font-weight:800;color:{{primary}}">~ 42 phút</span>
+          </div>
+          <button type="button" class="btn-solid" style="font-size:14.5px;font-weight:700;padding:13px;border-radius:10px;background:{{accent}};color:#1A1300;border:none;cursor:pointer">Xác nhận đặt đơn</button>
+        </form>
+      </div>
+
+      <!-- My orders -->
+      <div style="flex:1 1 420px;min-width:320px;display:flex;flex-direction:column;gap:12px">
+        <h2 style="margin:0;font-size:18px;font-weight:800;color:{{primary}}">Đơn của tôi</h2>
+
+        <a href="TheoDoi-ChuyenTrucTiep.dc.html" class="order" style="background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);overflow:hidden;display:block">
+          <div data-picture-slot style="height:110px;background:linear-gradient(135deg,#F0EBE0,#DCE6F7);display:flex;align-items:center;justify-content:center;color:#7C8FB0;font-size:12px;font-weight:700;position:relative">
+            Bản đồ vị trí shipper trực tiếp
+            <span style="position:absolute;right:10px;top:10px;font-size:11.5px;font-weight:800;color:#fff;background:#AD5A47;padding:3px 10px;border-radius:999px">TRỄ · +12 phút</span>
+          </div>
+          <div style="padding:14px 16px">
+            <div style="font-size:13.5px;font-weight:800;color:#2E2922;margin-bottom:4px">ORD000177</div>
+            <div style="font-size:12.5px;color:#8B8378">45 Lê Lợi, Q.3 · ETA 35 phút · còn 6.2 km</div>
+            <div style="margin-top:8px;font-size:12.5px;font-weight:700;color:{{accent}}">Xem trực tiếp trên bản đồ →</div>
+          </div>
+        </a>
+
+        <a href="#" class="order" style="background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);padding:16px;display:block">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <span style="font-size:13.5px;font-weight:800;color:#2E2922">ORD000182</span>
+            <span style="font-size:11.5px;font-weight:800;color:#B4823F;background:#F6EFE4;padding:3px 10px;border-radius:999px">Chờ xác nhận</span>
+          </div>
+          <div style="font-size:12.5px;color:#8B8378">12 Nguyễn Huệ, Q.1 · Hạn 14/12 18:00</div>
+        </a>
+
+        <a href="KhachHang-ChiTietDon.dc.html" class="order" style="background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);padding:16px;display:block">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <span style="font-size:13.5px;font-weight:800;color:#2E2922">ORD000160</span>
+            <span style="font-size:11.5px;font-weight:800;color:#5F7A6B;background:#F1EFE6;padding:3px 10px;border-radius:999px">Đã giao xong</span>
+          </div>
+          <div style="font-size:12.5px;color:#8B8378">78 Pasteur, Q.1 · Giao lúc 10/12 16:20</div>
+          <div style="margin-top:8px;font-size:12.5px;font-weight:700;color:{{accent}}">Xem chi tiết & đánh giá →</div>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"appName":{"editor":"text","default":"Logistics ETA","section":"Nội dung"},"primary":{"editor":"color","default":"#2A2724","options":["#2A2724","#332E29","#1F1B17","#3A332C"],"section":"Màu sắc"},"accent":{"editor":"color","default":"#A78B6C","options":["#A78B6C","#BF9B74","#8E7355","#C4A585"],"section":"Màu sắc"},"$preview":{"width":1440,"height":1200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      appName: this.props.appName ?? 'Logistics ETA',
+      primary: this.props.primary ?? '#2A2724',
+      accent: this.props.accent ?? '#A78B6C',
+    };
+  }
+}
+</script>
+</body>
+</html>

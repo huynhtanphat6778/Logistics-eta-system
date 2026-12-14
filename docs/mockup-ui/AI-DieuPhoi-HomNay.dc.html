@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>AI điều phối — Hôm nay — Logistics ETA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+  body{margin:0;font-family:'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased;background:#FAF8F4}
+  h1,h2,h3,.disp{font-family:'Manrope','Inter',system-ui,sans-serif}
+  a{color:inherit;text-decoration:none}
+  .navitem{transition:background .2s ease,color .2s ease,opacity .2s ease}
+  .navitem:hover{background:#ffffff14}
+  .navitem.active{background:{{accent}}1f;color:{{accent}}}
+  .btn-solid:hover{filter:brightness(1.05)}
+  @media (max-width: 860px){
+    aside{position:static !important;top:auto !important;left:auto !important;bottom:auto !important;width:auto !important;flex:1 1 100% !important;min-width:100% !important;flex-direction:row !important;flex-wrap:wrap;align-items:center;gap:8px !important;padding:12px 16px !important;margin:0 !important;border-radius:0 !important;box-shadow:none !important;border:none !important;border-bottom:1px solid rgba(255,255,255,.08) !important}
+    aside > div:first-child{padding:4px 6px 4px 0 !important}
+    aside > div:last-of-type[style*="flex:1"]{display:none !important}
+    main{margin-left:0 !important;padding:18px 16px !important}
+  }
+  @media (max-width: 860px){
+    main > div[style*="position:sticky"]{position:static !important;max-height:none !important}
+  }
+</style>
+</helmet>
+
+<div style="width:100%;min-width:0;display:flex;flex-wrap:wrap;min-height:1020px;background:#FAF8F4">
+
+  <aside style="position:fixed;top:20px;left:20px;bottom:20px;width:240px;background:{{primary}};color:#D9D0C0;padding:24px 16px;border-radius:28px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;box-shadow:0 20px 48px rgba(20,17,13,.22),0 2px 6px rgba(20,17,13,.12);border:1px solid rgba(255,255,255,.08);overflow-y:auto;z-index:10">
+    <div style="display:flex;align-items:center;gap:10px;padding:6px 10px 24px">
+      <div style="width:30px;height:30px;border-radius:9px;background:#ffffff1f;display:flex;align-items:center;justify-content:center;flex:none">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.4"/></svg>
+      </div>
+      <span class="disp" style="color:#fff;font-weight:800;font-size:15.5px">{{appName}}</span>
+    </div>
+    <a href="NhanVien-Dashboard.dc.html" class="navitem" style="display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;font-size:14px;font-weight:600"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Tổng quan</a>
+    <a href="NhanVien-DonHang.dc.html" class="navitem" style="display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;font-size:14px;font-weight:600"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8L12 3 3 8l9 5 9-5Z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Đơn hàng</a>
+    <a href="NhanVien-TuyenShipper.dc.html" class="navitem" style="display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;font-size:14px;font-weight:600"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.4"/><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="12" r="2.4"/><path d="M8 7l8 4M8 17l8-4"/></svg>Tuyến &amp; Shipper</a>
+    <a href="TheoDoi-ChuyenTrucTiep.dc.html" class="navitem" style="display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;font-size:14px;font-weight:600"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 2.3 18a1.8 1.8 0 0 0 1.6 2.6h16.2a1.8 1.8 0 0 0 1.6-2.6l-8-14.1a1.8 1.8 0 0 0-3.2 0Z"/><path d="M12 9v4"/><circle cx="12" cy="16.4" r="0.9" fill="currentColor" stroke="none"/></svg>Cảnh báo</a>
+    <a href="#" class="navitem active" style="display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;font-size:14px;font-weight:700"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>AI điều phối</a>
+    <a href="NhanVien-ThongBao.dc.html" class="navitem" style="display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;font-size:14px;font-weight:600"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>Thông báo</a>
+    <div style="flex:1"></div>
+    <a href="Main.dc.html" title="Đăng xuất / quay lại đăng nhập" style="display:flex;align-items:center;gap:10px;padding:12px 10px;border-top:1px solid #ffffff1f;font-size:13.5px;font-weight:600">
+      <div style="width:28px;height:28px;border-radius:50%;background:#ffffff26;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff">NV</div>
+      Nguyễn Văn A — Nhân viên
+    </a>
+  </aside>
+
+  <main style="flex:999 1 900px;min-width:0;margin-left:280px;padding:28px 32px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px">
+
+    <div>
+      <a href="NhanVien-Dashboard.dc.html" style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#8B8378;margin-bottom:8px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>Quay lại Tổng quan</a>
+      <h1 style="margin:0;font-size:22px;font-weight:800;color:{{primary}}">AI điều phối — Hôm nay</h1>
+      <p style="margin:4px 0 0;font-size:13.5px;color:#8B8378">Gợi ý tái phân công dựa trên dự báo trễ, chờ nhân viên duyệt</p>
+    </div>
+
+    <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
+      <!-- Today board -->
+      <div style="flex:2 1 520px;min-width:420px;display:flex;flex-direction:column;gap:14px">
+
+        <div style="background:#fff;border-radius:16px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);padding:18px">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+            <div>
+              <span style="font-size:11px;font-weight:800;letter-spacing:.04em;color:#AD5A47;text-transform:uppercase">Đề xuất · Ưu tiên cao</span>
+              <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:800;color:{{primary}}">Chuyển ORD000177 sang shipper khác</h3>
+              <p style="margin:0;font-size:13px;color:#6B6459;line-height:1.5">Tuyến #104 (TRUCK_A) đang trễ do kẹt xe QL13. Shipper TRUCK_C đang rảnh, cách điểm giao 2.1 km — có thể giao đúng hạn nếu chuyển ngay.</p>
+            </div>
+            <span style="font-size:12px;font-weight:700;color:#938A7C;white-space:nowrap">2 phút trước</span>
+          </div>
+          <div style="display:flex;gap:10px;margin-top:14px">
+            <button type="button" class="btn-solid" style="font-size:13px;font-weight:700;padding:9px 16px;border-radius:9px;background:{{primary}};color:#fff;border:none;cursor:pointer">Xác nhận</button>
+            <button type="button" style="font-size:13px;font-weight:700;padding:9px 16px;border-radius:9px;background:#F1ECE2;color:#3C372F;border:none;cursor:pointer">Từ chối</button>
+            <a href="TheoDoi-ChuyenTrucTiep.dc.html" style="margin-left:auto;font-size:13px;font-weight:700;color:{{accent}};display:flex;align-items:center">Xem tuyến →</a>
+          </div>
+        </div>
+
+        <div style="background:#fff;border-radius:16px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);padding:18px">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+            <div>
+              <span style="font-size:11px;font-weight:800;letter-spacing:.04em;color:#B4823F;text-transform:uppercase">Đề xuất · Trung bình</span>
+              <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:800;color:{{primary}}">Gộp ORD000181 và ORD000182 cùng tuyến</h3>
+              <p style="margin:0;font-size:13px;color:#6B6459;line-height:1.5">Hai đơn mới cùng khu vực Quận 3, cách nhau 800m. Gộp chung giúp tiết kiệm ~18 phút di chuyển.</p>
+            </div>
+            <span style="font-size:12px;font-weight:700;color:#938A7C;white-space:nowrap">10 phút trước</span>
+          </div>
+          <div style="display:flex;gap:10px;margin-top:14px">
+            <button type="button" class="btn-solid" style="font-size:13px;font-weight:700;padding:9px 16px;border-radius:9px;background:{{primary}};color:#fff;border:none;cursor:pointer">Xác nhận</button>
+            <button type="button" style="font-size:13px;font-weight:700;padding:9px 16px;border-radius:9px;background:#F1ECE2;color:#3C372F;border:none;cursor:pointer">Từ chối</button>
+          </div>
+        </div>
+
+        <div style="background:#fff;border-radius:16px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);padding:18px;opacity:.6">
+          <span style="font-size:11px;font-weight:800;letter-spacing:.04em;color:#5F7A6B;text-transform:uppercase">Đã xử lý</span>
+          <h3 style="margin:6px 0 4px;font-size:15.5px;font-weight:800;color:{{primary}};text-decoration:line-through">Tăng đệm thời gian tuyến #110</h3>
+          <p style="margin:0;font-size:13px;color:#6B6459">Đã xác nhận lúc 08:15 — áp dụng thành công.</p>
+        </div>
+      </div>
+
+      <!-- Ask the system -->
+      <div style="flex:1 1 340px;min-width:310px;background:#fff;border-radius:16px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);display:flex;flex-direction:column;overflow:hidden;position:sticky;top:20px;max-height:640px">
+        <div style="padding:16px 18px;border-bottom:1px solid #E9E2D6;display:flex;align-items:center;gap:10px">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{primary}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <h3 style="margin:0;font-size:14.5px;font-weight:800;color:{{primary}}">Hỏi hệ thống</h3>
+        </div>
+        <div style="flex:1;padding:16px 18px;display:flex;flex-direction:column;gap:12px;overflow-y:auto">
+          <div style="align-self:flex-end;max-width:85%;background:{{primary}};color:#fff;font-size:13px;padding:10px 13px;border-radius:12px 12px 2px 12px">Tuyến nào có nguy cơ trễ trong 1 giờ tới?</div>
+          <div style="align-self:flex-start;max-width:90%;background:#F1ECE2;color:#2E2922;font-size:13px;padding:10px 13px;border-radius:12px 12px 12px 2px;line-height:1.5">Có 2 tuyến: #104 (đã trễ 12 phút, do kẹt xe QL13) và #108 (còn 9 phút đệm). Bạn có muốn tôi đề xuất phương án xử lý không?</div>
+          <div style="align-self:flex-end;max-width:85%;background:{{primary}};color:#fff;font-size:13px;padding:10px 13px;border-radius:12px 12px 2px 12px">Có, đề xuất giúp mình</div>
+          <div style="align-self:flex-start;max-width:90%;background:#F1ECE2;color:#2E2922;font-size:13px;padding:10px 13px;border-radius:12px 12px 12px 2px;line-height:1.5">Đã tạo đề xuất "Chuyển ORD000177 sang shipper khác" ở bảng bên trái — vui lòng xác nhận hoặc từ chối.</div>
+        </div>
+        <div style="padding:14px 16px;border-top:1px solid #E9E2D6;display:flex;gap:8px">
+          <input type="text" placeholder="Hỏi về tuyến, đơn hàng, cảnh báo…" style="flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1.5px solid #DED5C6;font-size:13px">
+          <button type="button" class="btn-solid" style="font-size:13px;font-weight:700;padding:10px 14px;border-radius:10px;background:{{accent}};color:#1A1300;border:none;cursor:pointer;flex:none">Gửi</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"appName":{"editor":"text","default":"Logistics ETA","section":"Nội dung"},"primary":{"editor":"color","default":"#2A2724","options":["#2A2724","#332E29","#1F1B17","#3A332C"],"section":"Màu sắc"},"accent":{"editor":"color","default":"#A78B6C","options":["#A78B6C","#BF9B74","#8E7355","#C4A585"],"section":"Màu sắc"},"$preview":{"width":1440,"height":1020}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      appName: this.props.appName ?? 'Logistics ETA',
+      primary: this.props.primary ?? '#2A2724',
+      accent: this.props.accent ?? '#A78B6C',
+    };
+  }
+}
+</script>
+</body>
+</html>

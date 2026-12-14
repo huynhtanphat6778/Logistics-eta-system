@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Đăng ký khách hàng — Logistics ETA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+  body{margin:0;font-family:'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased;background:#FAF8F4}
+  h1,h2,h3,.disp{font-family:'Manrope','Inter',system-ui,sans-serif}
+  a{color:{{accent}};text-decoration:none}
+  a:hover{text-decoration:underline}
+  input{font-family:inherit}
+  .field{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:10px;border:1.5px solid #DED5C6;font-size:13.5px;color:#2A2520}
+  .field:focus{outline:none;border-color:{{accent}}}
+  .btn-solid:hover{filter:brightness(1.05)}
+</style>
+</helmet>
+
+<div style="width:100%;min-width:0;min-height:900px;display:flex;align-items:center;justify-content:center;padding:40px 20px;box-sizing:border-box;background:#FAF8F4">
+  <div style="width:100%;max-width:440px;background:#fff;border-radius:18px;box-shadow:0 1px 2px rgba(42,39,36,.05),0 10px 28px rgba(42,39,36,.06);padding:34px;box-sizing:border-box">
+
+    <a href="Main.dc.html" style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#8B8378;text-decoration:none;margin-bottom:18px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>Quay lại Đăng nhập</a>
+
+    <h2 style="margin:0 0 4px;font-size:24px;font-weight:800;color:{{primary}}">Tạo tài khoản Khách hàng</h2>
+    <p style="margin:0 0 24px;font-size:13.5px;color:#6B6459">Chỉ mất chưa đến 1 phút</p>
+
+    <form style="display:flex;flex-direction:column;gap:14px">
+      <div><label style="display:block;font-size:12.5px;font-weight:700;color:#3C372F;margin-bottom:5px">Họ và tên</label><input class="field" type="text" placeholder="Nguyễn Văn A"></div>
+      <div><label style="display:block;font-size:12.5px;font-weight:700;color:#3C372F;margin-bottom:5px">Số điện thoại</label><input class="field" type="text" placeholder="09xx xxx xxx"></div>
+      <div><label style="display:block;font-size:12.5px;font-weight:700;color:#3C372F;margin-bottom:5px">Email</label><input class="field" type="text" placeholder="ban@email.com"></div>
+      <div><label style="display:block;font-size:12.5px;font-weight:700;color:#3C372F;margin-bottom:5px">Mật khẩu</label><input class="field" type="password" placeholder="Tối thiểu 8 ký tự"></div>
+      <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:#6B6459;margin-top:2px">
+        <input type="checkbox" style="margin-top:2px">
+        <span>Tôi đồng ý với <a href="#">Điều khoản dịch vụ</a> và <a href="#">Chính sách bảo mật</a></span>
+      </label>
+      <a href="KhachHang-DatDon.dc.html" class="btn-solid" style="display:block;box-sizing:border-box;text-align:center;font-size:14.5px;font-weight:700;padding:13px;border-radius:10px;background:{{accent}};color:#1A1300;text-decoration:none;margin-top:4px">Tạo tài khoản</a>
+    </form>
+
+    <p style="margin:22px 0 0;font-size:13.5px;color:#3C372F;text-align:center">Đã có tài khoản? <a href="Main.dc.html" style="font-weight:700">Đăng nhập</a></p>
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"appName":{"editor":"text","default":"Logistics ETA","section":"Nội dung"},"primary":{"editor":"color","default":"#2A2724","options":["#2A2724","#332E29","#1F1B17","#3A332C"],"section":"Màu sắc"},"accent":{"editor":"color","default":"#A78B6C","options":["#A78B6C","#BF9B74","#8E7355","#C4A585"],"section":"Màu sắc"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      appName: this.props.appName ?? 'Logistics ETA',
+      primary: this.props.primary ?? '#2A2724',
+      accent: this.props.accent ?? '#A78B6C',
+    };
+  }
+}
+</script>
+</body>
+</html>
