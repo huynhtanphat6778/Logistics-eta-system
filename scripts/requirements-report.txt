@@ -1,3 +1,0 @@
-# Thư viện cho scripts/export_report.py (xuất bảng và biểu đồ báo cáo)
-matplotlib>=3.8
-numpy
