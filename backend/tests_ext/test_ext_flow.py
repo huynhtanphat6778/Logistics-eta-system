@@ -428,3 +428,48 @@ def test_failed_route_creation_leaves_no_orphan_trip(client, world, monkeypatch)
         client_raise.post(f"{API}/routes", headers=world["nv1"], json={"shipper_id": shipper_id(client, world), "order_ids": [a["order_id"]], "depot": DEPOT})
     assert {t["trip_id"] for t in trip_state_service.list_trips()} == before
     assert client.get(f"{API}/orders/{a['order_id']}", headers=world["kh1"]).json()["status"] == "CONFIRMED"   # hoàn tác toàn bộ
+
+
+# --- Map & Realtime: DELETE /ext/api/trips/{id} (xoá chuyến, chỉ staff/admin) + WS /ext/api/ws/trips/{id} ---
+
+def _create_legacy_trip(client, trip_id="WS_TRIP_1"):
+    r = client.post("/api/v1/trips", json={"trip_id": trip_id, "depot": DEPOT,
+                                            "stops": [{"order_id": "W1", "lat": 10.7800, "lng": 106.7020}]})
+    assert r.status_code == 201, r.text
+    return trip_id
+
+
+def test_delete_trip_requires_staff_role(client, world):
+    trip_id = _create_legacy_trip(client, "WS_DEL_NOAUTH")
+    assert client.delete(f"{API}/trips/{trip_id}").status_code == 401          # chưa đăng nhập
+    assert client.delete(f"{API}/trips/{trip_id}", headers=world["kh1"]).status_code == 403  # khách hàng không đủ quyền
+    assert client.get(f"/api/v1/trips/{trip_id}/status").status_code == 200    # vẫn còn nguyên
+
+
+def test_staff_can_delete_trip_then_it_is_gone(client, world):
+    trip_id = _create_legacy_trip(client, "WS_DEL_OK")
+    r = client.delete(f"{API}/trips/{trip_id}", headers=world["nv1"])
+    assert r.status_code == 204
+    assert client.get(f"/api/v1/trips/{trip_id}/status").status_code == 404
+
+
+def test_delete_unknown_trip_404(client, world):
+    r = client.delete(f"{API}/trips/NOT_A_REAL_TRIP", headers=world["admin"])
+    assert r.status_code == 404
+
+
+def test_ws_trip_status_streams_current_state(client, world):
+    trip_id = _create_legacy_trip(client, "WS_STREAM_1")
+    with client.websocket_connect(f"{API}/ws/trips/{trip_id}") as ws:
+        data = ws.receive_json()
+        assert data["trip_id"] == trip_id
+        assert data["status"] == "PLANNED"
+        assert data["vehicle_id"] == "TRUCK_01"
+
+
+def test_ws_trip_status_unknown_trip_closes_with_error(client, world):
+    with client.websocket_connect(f"{API}/ws/trips/NO_SUCH_TRIP") as ws:
+        data = ws.receive_json()
+        assert data["status_code"] == 404
+        with pytest.raises(Exception):
+            ws.receive_json()  # kết nối đã bị đóng phía server

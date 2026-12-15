@@ -58,4 +58,9 @@ export function extApiRequest(path, options = {}) {
   return request(EXT_API_BASE_URL, path, options);
 }
 
+// Đổi http(s)://host/ext/api -> ws(s)://host/ext/api — dùng cho các kết nối WebSocket theo dõi realtime.
+export function extWsUrl(path) {
+  return `${EXT_API_BASE_URL.replace(/^http/, "ws")}${path}`;
+}
+
 export { API_BASE_URL, EXT_API_BASE_URL };
