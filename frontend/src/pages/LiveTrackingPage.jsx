@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   BrainCircuit,
@@ -53,40 +54,42 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function LiveTrackingPage({ openTripId }) {
   const [tripId, setTripId] = useState(openTripId || "TRIP_101");
-  const [savedTrips, setSavedTrips] = useState([]);
   const [replay, setReplay] = useState(null); // { done, total } khi đang phát lại
   const [replaySpeed, setReplaySpeed] = useState("Vừa");
   const stopReplay = useRef(false);
-  const [status, setStatus] = useState(null);
   const [lat, setLat] = useState("10.7760");
   const [lng, setLng] = useState("106.7062");
   const [speed, setSpeed] = useState("28");
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [lastAction, setLastAction] = useState("");
 
-  async function refresh() {
-    try {
-      const data = await getTripStatus(tripId);
-      setStatus(data);
-      setError("");
-      if (data.last_known_location) {
-        setLat(String(data.last_known_location.lat));
-        setLng(String(data.last_known_location.lng));
-      }
-    } catch (e) {
-      setError(e.message);
+  // Server Cache: trạng thái chuyến đi, tự poll lại mỗi 10s (thay cho setInterval thủ công).
+  const {
+    data: status,
+    error: statusQueryError,
+    refetch: refresh,
+  } = useQuery({
+    queryKey: ["trip-status", tripId],
+    queryFn: () => getTripStatus(tripId),
+    refetchInterval: 10000,
+  });
+  const error = actionError || statusQueryError?.message || "";
+
+  // Danh sách chuyến đã lưu, dùng cho gợi ý autocomplete ở ô nhập mã chuyến.
+  const { data: savedTrips = [], refetch: refetchTrips } = useQuery({
+    queryKey: ["trips"],
+    queryFn: listTrips,
+  });
+
+  useEffect(() => {
+    if (status?.last_known_location) {
+      setLat(String(status.last_known_location.lat));
+      setLng(String(status.last_known_location.lng));
     }
-  }
+  }, [status]);
 
   useEffect(() => {
-    refresh();
-    const id = setInterval(refresh, 10000);
-    return () => clearInterval(id);
-  }, [tripId]);
-
-  useEffect(() => {
-    listTrips().then(setSavedTrips).catch(() => {});
     return () => {
       stopReplay.current = true; // rời trang thì dừng phát lại
     };
@@ -94,7 +97,7 @@ export default function LiveTrackingPage({ openTripId }) {
 
   // Phát lại chuyến: đặt lại chuyến, lấy điểm dọc đường dự kiến và gửi lần lượt vào /gps/ingest.
   async function startReplay() {
-    setError("");
+    setActionError("");
     setLastAction("");
     stopReplay.current = false;
     try {
@@ -121,7 +124,7 @@ export default function LiveTrackingPage({ openTripId }) {
         await sleep(REPLAY_INTERVAL_MS[replaySpeed]);
       }
     } catch (e) {
-      setError(e.message);
+      setActionError(e.message);
     } finally {
       setReplay(null);
     }
@@ -130,7 +133,7 @@ export default function LiveTrackingPage({ openTripId }) {
   async function sendGps(e) {
     e.preventDefault();
     setBusy(true);
-    setError("");
+    setActionError("");
     try {
       const data = await ingestGps({
         trip_id: tripId,
@@ -145,7 +148,7 @@ export default function LiveTrackingPage({ openTripId }) {
       setLastAction(data.message);
       await refresh();
     } catch (e) {
-      setError(e.message);
+      setActionError(e.message);
     } finally {
       setBusy(false);
     }
@@ -185,7 +188,7 @@ export default function LiveTrackingPage({ openTripId }) {
                 list="saved-trips"
                 disabled={!!replay}
                 onChange={(e) => setTripId(e.target.value)}
-                onFocus={() => listTrips().then(setSavedTrips).catch(() => {})}
+                onFocus={() => refetchTrips()}
                 placeholder="TRIP_101"
               />
               <datalist id="saved-trips">

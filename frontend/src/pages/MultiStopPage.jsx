@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import {
   CheckCircle2,
   Clock3,
@@ -40,19 +41,21 @@ export default function MultiStopPage({ onOpenTrip }) {
   const [depot, setDepot] = useState({ lat: "10.7691", lng: "106.7064" });
   const [stops, setStops] = useState([blank(), { ...blank(), order_id: "ORD_02", lat: "10.7843", lng: "106.7064" }]);
   const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
   const [tripError, setTripError] = useState("");
+  // Server Cache (ghi): 2 thao tác do người dùng bấm (tối ưu tuyến, tạo chuyến) dùng useMutation.
+  const optimizeMutation = useMutation({ mutationFn: optimizeMultiStop });
+  const createTripMutation = useMutation({ mutationFn: createTrip });
+  const loading = optimizeMutation.isPending;
+  const creating = createTripMutation.isPending;
 
   // Tạo chuyến theo thứ tự đã tối ưu; deadline (giây từ lúc xuất phát) đổi thành giờ thật tính từ bây giờ
   async function startTrip() {
-    setCreating(true);
     setTripError("");
     try {
       const now = Date.now();
       const deadlineOf = Object.fromEntries(stops.map((s) => [s.order_id, s.deadline_s]));
-      const trip = await createTrip({
+      const trip = await createTripMutation.mutateAsync({
         vehicle_id: "TRUCK_01",
         depot: { lat: Number(depot.lat), lng: Number(depot.lng) },
         stops: result.stops.map((s) => {
@@ -68,8 +71,6 @@ export default function MultiStopPage({ onOpenTrip }) {
       onOpenTrip?.(trip.trip_id);
     } catch (e) {
       setTripError(e.message);
-    } finally {
-      setCreating(false);
     }
   }
 
@@ -84,7 +85,6 @@ export default function MultiStopPage({ onOpenTrip }) {
       setError("Cần ít nhất một điểm giao.");
       return;
     }
-    setLoading(true);
     try {
       const payload = {
         depot: { lat: Number(depot.lat), lng: Number(depot.lng) },
@@ -98,11 +98,9 @@ export default function MultiStopPage({ onOpenTrip }) {
         return_to_depot: false,
         start_time_s: 0,
       };
-      setResult(await optimizeMultiStop(payload));
+      setResult(await optimizeMutation.mutateAsync(payload));
     } catch (e) {
       setError(e.message);
-    } finally {
-      setLoading(false);
     }
   }
 

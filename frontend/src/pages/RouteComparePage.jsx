@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
@@ -204,7 +205,10 @@ export default function RouteComparePage() {
   const [routes, setRoutes] = useState([]);
   const [recommendedRouteId, setRecommendedRouteId] = useState(null);
   const [selectedRouteId, setSelectedRouteId] = useState(null);
-  const [loading, setLoading] = useState(false);
+  // Server Cache (ghi): so sánh tuyến là 1 lượt gọi do người dùng bấm, dùng useMutation
+  // thay vì useState thủ công — React Query tự quản lý isPending/error.
+  const compareRoutesMutation = useMutation({ mutationFn: compareRoutes });
+  const loading = compareRoutesMutation.isPending;
   const [message, setMessage] = useState("");
 
   // Backend trả prediction_source = "ml_random_forest" khi model ML dự báo được,
@@ -265,12 +269,11 @@ export default function RouteComparePage() {
       return;
     }
 
-    setLoading(true);
     setRoutes([]);
     setRecommendedRouteId(null);
 
     try {
-      const data = await compareRoutes({
+      const data = await compareRoutesMutation.mutateAsync({
         origin: originPoint,
         destination: destinationPoint,
         departure_time: new Date(departure).toISOString(),
@@ -290,8 +293,6 @@ export default function RouteComparePage() {
       setScreen(2);
     } catch (error) {
       setMessage("Không lấy được dữ liệu tuyến đường: " + error.message);
-    } finally {
-      setLoading(false);
     }
   }
 

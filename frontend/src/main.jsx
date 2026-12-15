@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Provider, useDispatch, useSelector } from "react-redux";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   Bell,
   Building2,
@@ -28,9 +30,20 @@ import TrafficDashboard from "./pages/TrafficDashboard";
 import MultiStopPage from "./pages/MultiStopPage";
 import LiveTrackingPage from "./pages/LiveTrackingPage";
 import ModelEvaluationPage from "./pages/ModelEvaluationPage";
-import { getCurrentUser, logoutUser } from "./services/authService";
+import { logoutUser } from "./services/authService";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { store } from "./store/store";
+import { queryClient } from "./lib/queryClient";
+import { setUser, clearUser } from "./store/authSlice";
+import {
+  setPage,
+  setCollapsed as setCollapsedAction,
+  toggleDark,
+  openTrip as openTripAction,
+  openTraffic as openTrafficAction,
+} from "./store/uiSlice";
+import { markAllRead as markAllReadAction, markRead } from "./store/notificationsSlice";
 import "./index.css";
 
 const NAV_GROUPS = [
@@ -94,26 +107,7 @@ const NAV_GROUPS = [
 ];
 
 const ALL_PAGES = NAV_GROUPS.flatMap((g) => g.items);
-
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: 1,
-    title: "Mô hình RF mới sẵn sàng",
-    desc: "Hệ số kẹt xe × OSRM đang hoạt động",
-    time: "Vừa xong",
-    targetPage: "evaluation",
-    unread: true,
-  },
-  {
-    id: 2,
-    title: "Cảnh báo cao điểm chiều",
-    desc: "Xem mật độ tuyến R2 tại Bình Thạnh",
-    time: "15 phút trước",
-    targetPage: "traffic",
-    targetFilter: { route: "R2", slot: "cao_diem_chieu" },
-    unread: true,
-  },
-];
+// Danh sách thông báo khởi tạo giờ nằm trong store/notificationsSlice.js (Global State).
 
 function useHcmcClock() {
   const [now, setNow] = useState(() => new Date());
@@ -129,18 +123,19 @@ function useHcmcClock() {
 }
 
 function App() {
-  const [user, setUser] = useState(() => getCurrentUser());
-  const [page, setPage] = useState("home");
-  const [collapsed, setCollapsed] = useState(false);
+  const dispatch = useDispatch();
+  // Global State (Redux store) — xem src/store/*.js
+  const user = useSelector((s) => s.auth.user);
+  const page = useSelector((s) => s.ui.page);
+  const collapsed = useSelector((s) => s.ui.collapsed);
+  const dark = useSelector((s) => s.ui.dark);
+  const trafficFilter = useSelector((s) => s.ui.trafficFilter);
+  const openTripId = useSelector((s) => s.ui.openTripId);
+  const notifications = useSelector((s) => s.notifications.items);
+
+  // Local State: chỉ dùng trong component header này, không ai khác cần biết.
   const [showNotif, setShowNotif] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
-  const [trafficFilter, setTrafficFilter] = useState(null);
-  const [dark, setDark] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return localStorage.getItem("logistics-theme") === "dark";
-  });
-  const [openTripId, setOpenTripId] = useState(null);
   const hcmcTime = useHcmcClock();
   const headerRef = useRef(null);
 
@@ -161,49 +156,43 @@ function App() {
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
 
-  const openTrip = (tripId) => {
-    setOpenTripId(tripId);
-    setPage("tracking");
-  };
-
-  const openTraffic = ({ route = "all", slot = "all" } = {}) => {
-    setTrafficFilter({ route, slot, ts: Date.now() });
-    setPage("traffic");
-  };
+  const setPageAction = (id) => dispatch(setPage(id));
+  const openTrip = (tripId) => dispatch(openTripAction(tripId));
+  const openTraffic = (payload) => dispatch(openTrafficAction(payload));
 
   const handleLogout = () => {
     logoutUser();
-    setUser(null);
+    dispatch(clearUser());
     setShowProfile(false);
     setShowNotif(false);
-    setPage("home");
+    dispatch(setPage("home"));
   };
 
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   const handleNotifClick = (notif) => {
-    setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, unread: false } : n)));
+    dispatch(markRead(notif.id));
     setShowNotif(false);
     if (notif.targetFilter) {
       openTraffic(notif.targetFilter);
     } else if (notif.targetPage) {
-      setPage(notif.targetPage);
+      setPageAction(notif.targetPage);
     }
   };
 
   const markAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+    dispatch(markAllReadAction());
   };
 
   if (!user) {
     return (
       <AuthPage
         onAuthenticated={(authedUser) => {
-          setUser(authedUser);
-          setPage("home");
+          dispatch(setUser(authedUser));
+          setPageAction("home");
         }}
         dark={dark}
-        onToggleDark={() => setDark((d) => !d)}
+        onToggleDark={() => dispatch(toggleDark())}
       />
     );
   }
@@ -223,7 +212,7 @@ function App() {
         <div className="flex h-16 items-center justify-between border-b px-4">
           <button
             type="button"
-            onClick={() => setPage("home")}
+            onClick={() => setPageAction("home")}
             className={cn("flex items-center gap-3 overflow-hidden text-left", collapsed && "justify-center")}
           >
             <div className="bg-primary text-primary-foreground flex size-9 shrink-0 items-center justify-center rounded-xl shadow-xs">
@@ -240,7 +229,7 @@ function App() {
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={() => setCollapsed(true)}
+              onClick={() => dispatch(setCollapsedAction(true))}
               aria-label="Thu gọn thanh bên"
               className="text-muted-foreground shrink-0"
             >
@@ -254,7 +243,7 @@ function App() {
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={() => setCollapsed(false)}
+              onClick={() => dispatch(setCollapsedAction(false))}
               aria-label="Mở rộng thanh bên"
               className="text-muted-foreground w-full"
             >
@@ -275,7 +264,7 @@ function App() {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setPage(id)}
+                    onClick={() => setPageAction(id)}
                     title={collapsed ? label : undefined}
                     aria-current={active ? "page" : undefined}
                     className={cn(
@@ -325,7 +314,7 @@ function App() {
               <p className="text-muted-foreground text-[11px] leading-relaxed">
                 Random Forest + OSRM đang dự báo ETA theo thời gian thực.
               </p>
-              <Button size="sm" variant="outline" className="h-7 w-full text-xs" onClick={() => setPage("evaluation")}>
+              <Button size="sm" variant="outline" className="h-7 w-full text-xs" onClick={() => setPageAction("evaluation")}>
                 Xem độ chính xác
               </Button>
             </div>
@@ -355,7 +344,7 @@ function App() {
           <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-2.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center justify-between gap-3">
               {/* Mobile Brand */}
-              <button type="button" onClick={() => setPage("home")} className="flex items-center gap-2.5 text-left lg:hidden">
+              <button type="button" onClick={() => setPageAction("home")} className="flex items-center gap-2.5 text-left lg:hidden">
                 <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-lg">
                   <MapPinned className="size-4" />
                 </div>
@@ -369,7 +358,7 @@ function App() {
               <div className="hidden items-center gap-2 text-sm lg:flex">
                 <button
                   type="button"
-                  onClick={() => setPage("home")}
+                  onClick={() => setPageAction("home")}
                   className="text-muted-foreground hover:text-foreground transition-colors"
                 >
                   Bảng điều khiển
@@ -383,7 +372,7 @@ function App() {
                 <Button
                   variant="outline"
                   size="icon-sm"
-                  onClick={() => setDark((d) => !d)}
+                  onClick={() => dispatch(toggleDark())}
                   aria-label="Đổi giao diện sáng/tối"
                 >
                   {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
@@ -402,7 +391,7 @@ function App() {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setPage(id)}
+                    onClick={() => setPageAction(id)}
                     className={cn(
                       "flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
                       active
@@ -476,7 +465,7 @@ function App() {
               <Button
                 variant="outline"
                 size="icon-sm"
-                onClick={() => setDark((d) => !d)}
+                onClick={() => dispatch(toggleDark())}
                 aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
               >
                 {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
@@ -536,7 +525,7 @@ function App() {
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
           <ActiveComponent
             user={user}
-            onNavigate={setPage}
+            onNavigate={setPageAction}
             onOpenTrip={openTrip}
             onOpenTraffic={openTraffic}
             trafficFilter={trafficFilter}
@@ -550,6 +539,10 @@ function App() {
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <App />
+    <Provider store={store}>
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>
+    </Provider>
   </React.StrictMode>
 );
