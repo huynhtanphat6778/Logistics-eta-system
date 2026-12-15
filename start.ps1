@@ -87,10 +87,20 @@ foreach ($port in @($BackendPort, $FrontendPort)) {
     if (Test-PortBusy $port) { throw "Cổng $port đang bị chiếm (có thể backend/frontend cũ còn chạy). Tắt nó rồi chạy lại." }
 }
 
-Write-Host "[4/4] Mở cửa sổ backend (http://127.0.0.1:$BackendPort/docs) và frontend (http://localhost:$FrontendPort) ..."
+# Khoá ký token đăng nhập (xem backend/logistics_ext/core/security.py): để trống thì mỗi lần
+# --reload khởi động lại (vd. khi sửa code) sẽ sinh khoá mới, đăng xuất toàn bộ phiên đang mở.
+# Sinh 1 khoá ngẫu nhiên cho lần chạy start.ps1 này (không ghi vào .env, không dùng lại giữa các
+# lần chạy) để tiện phát triển mà không bị tự động đăng xuất liên tục.
+$ExtSecret = -join ((1..64) | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) })
+# Tài khoản nhân viên điều phối có sẵn để thử trang "Duyệt shipper" (chỉ tạo nếu chưa có).
+if (-not $env:EXT_STAFF_USER) { $env:EXT_STAFF_USER = "nhanvien" }
+if (-not $env:EXT_STAFF_PASSWORD) { $env:EXT_STAFF_PASSWORD = "nhanvien12345" }
+Write-Host "      Tài khoản nhân viên demo: $($env:EXT_STAFF_USER) / $($env:EXT_STAFF_PASSWORD)"
+
+Write-Host "[4/4] Mở cửa sổ backend (http://127.0.0.1:$BackendPort/docs, giao diện mở rộng http://127.0.0.1:$BackendPort/ext) và frontend (http://localhost:$FrontendPort) ..."
 $BackendDir = Join-Path $PSScriptRoot "backend"
 $FrontendDir = Join-Path $PSScriptRoot "frontend"
-$backendCmd = "$OsrmEnv`$Host.UI.RawUI.WindowTitle = 'Logistics ETA - backend'; Set-Location '$BackendDir'; & '$Python' -m uvicorn app.main:app --reload --port $BackendPort"
+$backendCmd = "$OsrmEnv`$env:EXT_SECRET = '$ExtSecret'; `$Host.UI.RawUI.WindowTitle = 'Logistics ETA - backend'; Set-Location '$BackendDir'; & '$Python' -m uvicorn logistics_ext.main:app --reload --port $BackendPort"
 $frontendCmd = "`$Host.UI.RawUI.WindowTitle = 'Logistics ETA - frontend'; Set-Location '$FrontendDir'; npm run dev -- --port $FrontendPort --strictPort"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $backendCmd | Out-Null
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $frontendCmd | Out-Null

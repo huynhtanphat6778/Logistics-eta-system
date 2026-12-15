@@ -73,8 +73,9 @@ python -m pip install -r requirements.txt
 ---
 
 3. Khởi chạy Server FastAPI
-uvicorn app.main:app --reload
-Server sẽ khởi chạy tại địa chỉ: http://127.0.0.1:8000
+uvicorn logistics_ext.main:app --reload
+Server sẽ khởi chạy tại địa chỉ: http://127.0.0.1:8000 (gồm cả /ext/api — đăng nhập/đăng ký thật)
+Chỉ cần lõi ETA, không có đăng nhập/quản lý giao hàng: uvicorn app.main:app --reload
 ---
 
 Tài liệu API & Thử nghiệm (Swagger UI)

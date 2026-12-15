@@ -77,8 +77,18 @@ for port in $BACKEND_PORT $FRONTEND_PORT; do
   fi
 done
 
-echo "[4/4] Chạy backend (http://127.0.0.1:$BACKEND_PORT/docs) và frontend (http://localhost:$FRONTEND_PORT) ..."
-(cd backend && exec "../$PY" -m uvicorn app.main:app --reload --port $BACKEND_PORT) &
+# Khoá ký token đăng nhập (xem backend/logistics_ext/core/security.py): để trống thì mỗi lần
+# worker --reload khởi động lại (vd. khi sửa code) sẽ sinh khoá mới, đăng xuất toàn bộ phiên đang
+# mở. Sinh 1 khoá ngẫu nhiên cho lần chạy `start.sh` này (không ghi vào .env, không dùng lại giữa
+# các lần chạy) để tiện phát triển mà không bị tự động đăng xuất liên tục.
+export EXT_SECRET="${EXT_SECRET:-$("$PY" -c 'import secrets; print(secrets.token_hex(32))')}"
+# Tài khoản nhân viên điều phối có sẵn để thử trang "Duyệt shipper" (chỉ tạo nếu chưa có).
+export EXT_STAFF_USER="${EXT_STAFF_USER:-nhanvien}"
+export EXT_STAFF_PASSWORD="${EXT_STAFF_PASSWORD:-nhanvien12345}"
+echo "      Tài khoản nhân viên demo: $EXT_STAFF_USER / $EXT_STAFF_PASSWORD"
+
+echo "[4/4] Chạy backend (http://127.0.0.1:$BACKEND_PORT/docs, giao diện mở rộng http://127.0.0.1:$BACKEND_PORT/ext) và frontend (http://localhost:$FRONTEND_PORT) ..."
+(cd backend && exec "../$PY" -m uvicorn logistics_ext.main:app --reload --port $BACKEND_PORT) &
 BACKEND_PID=$!
 (cd frontend && exec npm run dev -- --port $FRONTEND_PORT --strictPort) &
 FRONTEND_PID=$!

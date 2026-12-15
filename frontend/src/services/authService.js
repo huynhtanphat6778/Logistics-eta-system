@@ -1,15 +1,10 @@
-// Quản lý phiên đăng nhập phía client (localStorage) cho Control Tower.
-const SESSION_KEY = "logistics_eta_session";
-const USERS_KEY = "logistics_eta_users";
+// Quản lý phiên đăng nhập cho Control Tower, nối với backend thật (/ext/api/auth/*):
+// băm mật khẩu PBKDF2, token ký HMAC có hạn dùng, rate-limit chống dò mật khẩu.
+// localStorage chỉ còn giữ token + bản sao thông tin user (để khởi tạo Redux đồng bộ lúc
+// tải trang), không còn lưu mật khẩu hay tự chế tài khoản như trước.
+import { extApiRequest, setToken } from "./api";
 
-const DEMO_USER = {
-  id: "demo-dispatcher",
-  fullName: "Minh Anh",
-  email: "dispatcher@logistics-eta.vn",
-  company: "Saigon Express Logistics",
-  role: "Điều phối viên",
-  avatarInitials: "MA",
-};
+const USER_KEY = "logistics_eta_user";
 
 function getInitials(name) {
   const parts = String(name || "")
@@ -21,104 +16,93 @@ function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function readUsers() {
-  try {
-    const raw = localStorage.getItem(USERS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
+const ROLE_LABEL = {
+  admin: "Quản trị viên",
+  staff: "Điều phối viên",
+  shipper: "Shipper",
+  customer: "Khách hàng",
+};
+
+function toSessionUser(user) {
+  return {
+    id: user.user_id,
+    fullName: user.full_name,
+    username: user.username,
+    role: user.role,
+    roleLabel: ROLE_LABEL[user.role] || user.role,
+    avatarInitials: getInitials(user.full_name),
+  };
+}
+
+function saveSession(user) {
+  const sessionUser = toSessionUser(user);
+  localStorage.setItem(USER_KEY, JSON.stringify(sessionUser));
+  return sessionUser;
 }
 
 export function getCurrentUser() {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
+    const raw = localStorage.getItem(USER_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-export function loginDemo() {
-  localStorage.setItem(SESSION_KEY, JSON.stringify(DEMO_USER));
-  return DEMO_USER;
+export async function loginUser({ username, password }) {
+  const cleanUsername = String(username || "").trim();
+  if (!cleanUsername || !password) {
+    throw new Error("Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");
+  }
+  const data = await extApiRequest("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username: cleanUsername, password }),
+  });
+  setToken(data.token);
+  return saveSession(data.user);
 }
 
-export function loginUser({ email, password }) {
-  const normalizedEmail = String(email || "")
-    .trim()
-    .toLowerCase();
-  if (!normalizedEmail || !password) {
-    throw new Error("Vui lòng nhập đầy đủ email và mật khẩu.");
-  }
-
-  if (normalizedEmail === DEMO_USER.email && password === "123456") {
-    return loginDemo();
-  }
-
-  const users = readUsers();
-  const matched = users.find((u) => u.email.toLowerCase() === normalizedEmail);
-  if (!matched) {
-    throw new Error("Không tìm thấy tài khoản với email này. Bạn có thể đăng ký mới hoặc dùng tài khoản Demo.");
-  }
-  if (matched.password !== password) {
-    throw new Error("Mật khẩu không chính xác.");
-  }
-
-  const sessionUser = {
-    id: matched.id,
-    fullName: matched.fullName,
-    email: matched.email,
-    company: matched.company,
-    role: matched.role,
-    avatarInitials: getInitials(matched.fullName),
-  };
-  localStorage.setItem(SESSION_KEY, JSON.stringify(sessionUser));
-  return sessionUser;
-}
-
-export function registerUser({ fullName, email, company, role, password }) {
-  const cleanName = String(fullName || "").trim();
-  const normalizedEmail = String(email || "")
-    .trim()
-    .toLowerCase();
-  const cleanCompany = String(company || "").trim() || "Đội xe TP.HCM";
-
-  if (!cleanName || !normalizedEmail || !password) {
+// Tự đăng ký làm khách hàng: tạo xong được kích hoạt ngay, đăng nhập luôn cho tiện.
+export async function registerCustomer({ fullName, username, password, phone }) {
+  if (!fullName || !username || !password) {
     throw new Error("Vui lòng điền đầy đủ thông tin bắt buộc.");
   }
-  if (password.length < 6) {
-    throw new Error("Mật khẩu cần tối thiểu 6 ký tự.");
+  await extApiRequest("/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ full_name: fullName, username, password, phone: phone || undefined }),
+  });
+  return loginUser({ username, password });
+}
+
+// Tự đăng ký làm shipper: tạo xong KHÔNG đăng nhập được ngay — tài khoản bị khoá (is_active=0)
+// cho tới khi nhân viên điều phối duyệt ở trang "Duyệt shipper". Trả về null (không có phiên).
+export async function registerShipper({ fullName, username, password, phone, vehicleId }) {
+  if (!fullName || !username || !password || !vehicleId) {
+    throw new Error("Vui lòng điền đầy đủ thông tin bắt buộc, gồm cả mã xe.");
   }
+  await extApiRequest("/auth/register", {
+    method: "POST",
+    body: JSON.stringify({
+      full_name: fullName,
+      username,
+      password,
+      phone: phone || undefined,
+      role: "shipper",
+      vehicle_id: vehicleId,
+    }),
+  });
+  return null;
+}
 
-  const users = readUsers();
-  if (users.some((u) => u.email.toLowerCase() === normalizedEmail) || normalizedEmail === DEMO_USER.email) {
-    throw new Error("Email này đã được đăng ký. Vui lòng chuyển sang tab Đăng nhập.");
-  }
+// Tài khoản nhân viên/quản trị (role "staff"/"admin") không tự đăng ký công khai được — phải
+// do admin cấp qua API riêng (POST /ext/api/users). Control Tower chỉ dùng ở đây.
 
-  const newUser = {
-    id: `user-${Date.now()}`,
-    fullName: cleanName,
-    email: normalizedEmail,
-    company: cleanCompany,
-    role: role || "Điều phối viên",
-    password,
-  };
-
-  localStorage.setItem(USERS_KEY, JSON.stringify([...users, newUser]));
-
-  const sessionUser = {
-    id: newUser.id,
-    fullName: newUser.fullName,
-    email: newUser.email,
-    company: newUser.company,
-    role: newUser.role,
-    avatarInitials: getInitials(newUser.fullName),
-  };
-  localStorage.setItem(SESSION_KEY, JSON.stringify(sessionUser));
-  return sessionUser;
+export async function refreshCurrentUser() {
+  const user = await extApiRequest("/auth/me");
+  return saveSession(user);
 }
 
 export function logoutUser() {
-  localStorage.removeItem(SESSION_KEY);
+  setToken(null);
+  localStorage.removeItem(USER_KEY);
 }

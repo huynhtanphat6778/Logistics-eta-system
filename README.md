@@ -44,7 +44,8 @@ Hoặc chạy từng phần:
 ```bash
 cd backend
 pip install -r requirements.txt
-uvicorn app.main:app --reload        # http://127.0.0.1:8000/docs
+uvicorn logistics_ext.main:app --reload   # http://127.0.0.1:8000/docs (nạp thêm /ext/api: đăng nhập/đăng ký thật)
+# Chỉ cần lõi ETA (không có đăng nhập/đăng ký, quản lý giao hàng): uvicorn app.main:app --reload
 ```
 
 **Frontend** (Node 20+), mở cửa sổ terminal khác:

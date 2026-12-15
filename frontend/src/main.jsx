@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider, useDispatch, useSelector } from "react-redux";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -11,7 +11,6 @@ import {
   Gauge,
   Home,
   LogOut,
-  Mail,
   MapPinned,
   Moon,
   PanelLeftClose,
@@ -21,6 +20,8 @@ import {
   Sparkles,
   Sun,
   Truck,
+  User,
+  UserCheck,
   Waypoints,
 } from "lucide-react";
 
@@ -31,6 +32,7 @@ import TrafficDashboard from "./pages/TrafficDashboard";
 import MultiStopPage from "./pages/MultiStopPage";
 import LiveTrackingPage from "./pages/LiveTrackingPage";
 import ModelEvaluationPage from "./pages/ModelEvaluationPage";
+import ShipperApprovalPage from "./pages/ShipperApprovalPage";
 import { logoutUser } from "./services/authService";
 import { listTrips } from "./services/trackingApi";
 import { Button } from "@/components/ui/button";
@@ -48,7 +50,7 @@ import {
 import { markAllRead as markAllReadAction, markRead } from "./store/notificationsSlice";
 import "./index.css";
 
-const NAV_GROUPS = [
+const BASE_NAV_GROUPS = [
   {
     group: "Bảng điều khiển",
     items: [
@@ -108,7 +110,24 @@ const NAV_GROUPS = [
   },
 ];
 
-const ALL_PAGES = NAV_GROUPS.flatMap((g) => g.items);
+// Mục "Duyệt shipper" chỉ dành cho nhân viên/quản trị (role "staff"/"admin") — khách hàng và
+// shipper không cần thấy, backend cũng chặn ở API nếu cố gọi thẳng.
+const ADMIN_NAV_GROUP = {
+  group: "Quản trị",
+  items: [
+    {
+      id: "shipper-approval",
+      label: "Duyệt shipper",
+      subtitle: "Tài khoản shipper chờ duyệt",
+      icon: UserCheck,
+      Component: ShipperApprovalPage,
+    },
+  ],
+};
+
+function getNavGroups(role) {
+  return role === "staff" || role === "admin" ? [...BASE_NAV_GROUPS, ADMIN_NAV_GROUP] : BASE_NAV_GROUPS;
+}
 // Danh sách thông báo khởi tạo giờ nằm trong store/notificationsSlice.js (Global State).
 
 function useHcmcClock() {
@@ -134,6 +153,10 @@ function App() {
   const trafficFilter = useSelector((s) => s.ui.trafficFilter);
   const openTripId = useSelector((s) => s.ui.openTripId);
   const notifications = useSelector((s) => s.notifications.items);
+
+  // Menu điều hướng phụ thuộc vai trò (mục "Duyệt shipper" chỉ staff/admin mới thấy).
+  const navGroups = useMemo(() => getNavGroups(user?.role), [user?.role]);
+  const allPages = useMemo(() => navGroups.flatMap((g) => g.items), [navGroups]);
 
   // Local State: chỉ dùng trong component header này, không ai khác cần biết.
   const [showNotif, setShowNotif] = useState(false);
@@ -179,6 +202,17 @@ function App() {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
+
+  // Token hết hạn/không hợp lệ (api.js phát sự kiện này khi 1 request bất kỳ nhận HTTP 401):
+  // đưa người dùng về lại màn hình đăng nhập thay vì để trang hiện tại tiếp tục hiển thị dữ liệu cũ.
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      logoutUser();
+      dispatch(clearUser());
+    };
+    window.addEventListener("auth:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("auth:unauthorized", handleUnauthorized);
+  }, [dispatch]);
 
   const setPageAction = (id) => dispatch(setPage(id));
   const openTrip = (tripId) => dispatch(openTripAction(tripId));
@@ -226,7 +260,7 @@ function App() {
     );
   }
 
-  const activePage = ALL_PAGES.find((p) => p.id === page) || ALL_PAGES[0];
+  const activePage = allPages.find((p) => p.id === page) || allPages[0];
   const ActiveComponent = activePage.Component;
 
   return (
@@ -280,7 +314,7 @@ function App() {
             </Button>
           )}
 
-          {NAV_GROUPS.map((section) => (
+          {navGroups.map((section) => (
             <div key={section.group} className="space-y-1">
               {!collapsed && (
                 <p className="text-muted-foreground px-2.5 pb-1 font-mono text-[10px] font-semibold tracking-wider uppercase">
@@ -423,7 +457,7 @@ function App() {
 
             {/* Mobile Horizontal Navigation */}
             <nav className="flex gap-1.5 overflow-x-auto pb-0.5 lg:hidden" aria-label="Điều hướng nhanh">
-              {ALL_PAGES.map(({ id, label, icon: Icon }) => {
+              {allPages.map(({ id, label, icon: Icon }) => {
                 const active = page === id;
                 return (
                   <button
@@ -476,8 +510,9 @@ function App() {
                       className="bg-background mb-2 h-8 w-full rounded-lg border px-2.5 text-xs outline-none focus:ring-2 focus:ring-primary/30"
                     />
                     <div className="max-h-60 space-y-1 overflow-y-auto text-xs">
-                      {ALL_PAGES.filter((p) => p.label.toLowerCase().includes(searchQuery.trim().toLowerCase())).map(
-                        (p) => (
+                      {allPages
+                        .filter((p) => p.label.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+                        .map((p) => (
                           <button
                             key={p.id}
                             type="button"
@@ -494,8 +529,7 @@ function App() {
                             </span>
                             <span className="text-muted-foreground text-[10px]">Trang</span>
                           </button>
-                        ),
-                      )}
+                        ))}
                       {["R1", "R2", "R3"]
                         .filter((r) => r.toLowerCase().includes(searchQuery.trim().toLowerCase()))
                         .map((r) => (
@@ -616,7 +650,7 @@ function App() {
                   </div>
                   <div className="leading-tight">
                     <p className="text-xs font-semibold">{user.fullName}</p>
-                    <p className="text-muted-foreground text-[10px]">{user.role}</p>
+                    <p className="text-muted-foreground text-[10px]">{user.roleLabel}</p>
                   </div>
                 </button>
 
@@ -625,10 +659,10 @@ function App() {
                     <div className="space-y-1.5 border-b pb-3">
                       <p className="text-sm font-bold">{user.fullName}</p>
                       <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                        <Mail className="size-3.5" /> {user.email}
+                        <User className="size-3.5" /> {user.username}
                       </p>
                       <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                        <Building2 className="size-3.5" /> {user.company} · {user.role}
+                        <Building2 className="size-3.5" /> {user.roleLabel}
                       </p>
                     </div>
                     <div className="pt-2.5">

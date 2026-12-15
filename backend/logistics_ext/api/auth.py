@@ -11,9 +11,17 @@ from .deps import STAFF, current_user, db_dep, guard, require
 router = APIRouter()
 
 
-@router.post("/auth/register", status_code=201, summary="Khách hàng tự đăng ký")
+@router.post("/auth/register", status_code=201, summary="Khách hàng/shipper tự đăng ký")
 def register(body: RegisterIn, db: ExtDB = Depends(db_dep)):
-    return guard(accounts.create_user, db, role="customer", **body.model_dump())
+    data = body.model_dump(exclude={"role"})
+    if body.role == "shipper":
+        # Tự đăng ký làm shipper: tạo tài khoản nhưng khoá (is_active=0) cho tới khi nhân viên duyệt.
+        shipper_fields = {k: data[k] for k in ("username", "password", "full_name", "phone", "vehicle_id")}
+        return guard(accounts.create_user, db, role="shipper", is_active=False, **shipper_fields)
+    # Mọi giá trị role khác "shipper" (kể cả "admin"/"staff"/rác/để trống): luôn là khách hàng,
+    # kích hoạt ngay — không cho tự đăng ký lên quyền cao hơn dù gửi gì trong body.
+    data.pop("vehicle_id", None)
+    return guard(accounts.create_user, db, role="customer", is_active=True, **data)
 
 
 @router.post("/auth/login", summary="Đăng nhập, nhận token")
@@ -57,3 +65,18 @@ def update_me(body: CustomerUpdateIn, user=Depends(require("customer")), db: Ext
 def list_shippers(user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
     return db.all("SELECT s.shipper_id, s.vehicle_id, s.status, u.full_name, u.phone FROM shippers s "
                   "JOIN users u ON u.user_id = s.user_id WHERE u.is_active = 1 ORDER BY s.shipper_id")
+
+
+@router.get("/shippers/pending", summary="Nhân viên xem danh sách shipper tự đăng ký, đang chờ duyệt")
+def list_pending_shippers(user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
+    return guard(accounts.list_pending_shippers, db)
+
+
+@router.post("/shippers/{shipper_id}/approve", summary="Nhân viên duyệt shipper tự đăng ký")
+def approve_shipper(shipper_id: int, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
+    return guard(accounts.approve_shipper, db, shipper_id)
+
+
+@router.post("/shippers/{shipper_id}/reject", status_code=204, summary="Nhân viên từ chối shipper tự đăng ký")
+def reject_shipper(shipper_id: int, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
+    guard(accounts.reject_shipper, db, shipper_id)

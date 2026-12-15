@@ -86,6 +86,68 @@ def test_locked_user_cannot_use_old_token(client, world, db):
     assert client.get(f"{API}/auth/me", headers=world["kh1"]).status_code == 401
 
 
+def test_customer_self_register_is_active_immediately(client, world):
+    r = client.post(f"{API}/auth/register", json={"username": "kh3", "password": PASSWORD, "full_name": "KH3"})
+    assert r.status_code == 201 and r.json()["role"] == "customer" and r.json()["is_active"] is True
+    assert client.post(f"{API}/auth/login", json={"username": "kh3", "password": PASSWORD}).status_code == 200
+
+
+def test_shipper_self_register_requires_staff_approval(client, world):
+    r = client.post(f"{API}/auth/register", json={
+        "username": "ship9", "password": PASSWORD, "full_name": "Ship9", "role": "shipper", "vehicle_id": "TRUCK_X",
+    })
+    assert r.status_code == 201 and r.json()["role"] == "shipper" and r.json()["is_active"] is False
+
+    # Chưa duyệt thì không đăng nhập được, dù đúng mật khẩu.
+    bad = client.post(f"{API}/auth/login", json={"username": "ship9", "password": PASSWORD})
+    assert bad.status_code == 403
+
+    # Chưa phải nhân viên thì không xem/duyệt được danh sách chờ.
+    assert client.get(f"{API}/shippers/pending", headers=world["kh1"]).status_code == 403
+
+    pending = client.get(f"{API}/shippers/pending", headers=world["nv1"]).json()
+    assert any(u["username"] == "ship9" for u in pending)
+    shipper_id = next(u["shipper"]["shipper_id"] for u in pending if u["username"] == "ship9")
+
+    approved = client.post(f"{API}/shippers/{shipper_id}/approve", headers=world["nv1"])
+    assert approved.status_code == 200 and approved.json()["is_active"] is True
+
+    # Giờ đăng nhập được, và không còn nằm trong danh sách chờ duyệt.
+    assert client.post(f"{API}/auth/login", json={"username": "ship9", "password": PASSWORD}).status_code == 200
+    pending_after = client.get(f"{API}/shippers/pending", headers=world["nv1"]).json()
+    assert not any(u["username"] == "ship9" for u in pending_after)
+
+
+def test_shipper_self_register_without_vehicle_id_rejected(client, world):
+    r = client.post(f"{API}/auth/register", json={
+        "username": "ship-no-xe", "password": PASSWORD, "full_name": "X", "role": "shipper",
+    })
+    assert r.status_code == 422
+
+
+def test_reject_pending_shipper_deletes_account(client, world):
+    client.post(f"{API}/auth/register", json={
+        "username": "ship-tu-choi", "password": PASSWORD, "full_name": "X", "role": "shipper", "vehicle_id": "TRUCK_Z",
+    })
+    pending = client.get(f"{API}/shippers/pending", headers=world["nv1"]).json()
+    shipper_id = next(u["shipper"]["shipper_id"] for u in pending if u["username"] == "ship-tu-choi")
+
+    assert client.post(f"{API}/shippers/{shipper_id}/reject", headers=world["nv1"]).status_code == 204
+    # Tài khoản bị xoá hẳn: đăng ký lại cùng username phải được, không còn vướng "đã tồn tại".
+    again = client.post(f"{API}/auth/register", json={
+        "username": "ship-tu-choi", "password": PASSWORD, "full_name": "X", "role": "shipper", "vehicle_id": "TRUCK_Z",
+    })
+    assert again.status_code == 201
+
+
+def test_approve_or_reject_unknown_pending_shipper_404(client, world):
+    assert client.post(f"{API}/shippers/999999/approve", headers=world["nv1"]).status_code == 404
+    assert client.post(f"{API}/shippers/999999/reject", headers=world["nv1"]).status_code == 404
+    # ship1 trong fixture world đã được admin tạo active sẵn (không phải hàng chờ duyệt).
+    active_shipper_id = client.get(f"{API}/auth/me", headers=world["ship1"]).json()["shipper"]["shipper_id"]
+    assert client.post(f"{API}/shippers/{active_shipper_id}/approve", headers=world["nv1"]).status_code == 404
+
+
 # ------------------------------------------------------------------ đơn hàng
 def test_order_validation(client, world):
     h = world["kh1"]
