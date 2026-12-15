@@ -1,4 +1,3 @@
-import React from "react";
 import { MAP_STYLES } from "@/config/mapConfig";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +20,7 @@ export default function MapControls({ activeStyleId, onChangeStyle }) {
               "rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors",
               active
                 ? "bg-primary text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
             {style.label}

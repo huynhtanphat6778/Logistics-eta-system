@@ -30,8 +30,7 @@ export function buildDeliveryPopupHtml(stop, index, visualStatus) {
   const statusInfo = DELIVERY_STATUS_COLORS[visualStatus] || DELIVERY_STATUS_COLORS.PENDING;
   const seq = stop.sequence ?? index + 1;
   const etaText =
-    stop.etaText ??
-    (stop.arrival_s != null ? `${(Number(stop.arrival_s) / 60).toFixed(1)} phút` : "Đang cập nhật");
+    stop.etaText ?? (stop.arrival_s != null ? `${(Number(stop.arrival_s) / 60).toFixed(1)} phút` : "Đang cập nhật");
   const deadlineText =
     stop.deadline ||
     (stop.deadline_s != null ? `${(Number(stop.deadline_s) / 60).toFixed(1)} phút từ lúc xuất phát` : "Không có");

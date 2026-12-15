@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { MapFrame } from "@/components/common";
 import OpenGisMap from "@/components/map/OpenGisMap";
 import { isValidLatLng } from "@/config/mapConfig";

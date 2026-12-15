@@ -5,13 +5,16 @@ export async function apiRequest(path, options = {}) {
     ...options,
     headers: {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(options.headers || {})
-    }
+      ...(options.headers || {}),
+    },
   });
   const text = await response.text();
-  let data = {};
-  try { data = text ? JSON.parse(text) : {}; }
-  catch { throw new Error(`Backend trả về dữ liệu không phải JSON (HTTP ${response.status}).`); }
+  let data;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(`Backend trả về dữ liệu không phải JSON (HTTP ${response.status}).`);
+  }
   if (!response.ok) {
     const detail = data.detail;
     throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail || `HTTP ${response.status}`));

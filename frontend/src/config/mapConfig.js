@@ -3,9 +3,10 @@
  * Tài liệu tham khảo: https://maps.opengis.vn/docs/
  */
 
-export const OPENGIS_BASE_URL = (
-  import.meta.env.VITE_OPENGIS_BASE_URL || "https://maps.opengis.vn"
-).replace(/\/+$/, "");
+export const OPENGIS_BASE_URL = (import.meta.env.VITE_OPENGIS_BASE_URL || "https://maps.opengis.vn").replace(
+  /\/+$/,
+  "",
+);
 
 export const OPENGIS_ATTRIBUTION =
   "© OpenStreetMap contributors (ODbL) · Nền thế giới: Protomaps · Hành chính: thanglequoc (MIT), HuyChuong (CC BY 4.0) · Ảnh vệ tinh: Copernicus Sentinel-2 (ESA) · Địa hình: USGS SRTM · opengis.vn";

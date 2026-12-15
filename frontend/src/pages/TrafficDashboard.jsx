@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Database, Download, Filter, Gauge, Loader2, RefreshCw, Rows3, SearchX } from "lucide-react";
 
@@ -243,7 +243,7 @@ export default function TrafficDashboard({ trafficFilter }) {
                             "flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition-colors",
                             statusFilter === item.key
                               ? "border-primary bg-primary/10 text-foreground font-semibold"
-                              : "border-transparent text-muted-foreground hover:bg-muted"
+                              : "border-transparent text-muted-foreground hover:bg-muted",
                           )}
                         >
                           <span className={cn("size-2 rounded-full", item.dot)} />

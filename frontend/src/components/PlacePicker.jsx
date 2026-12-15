@@ -1,5 +1,5 @@
 // Ô chọn địa điểm: tìm theo tên/địa chỉ (bấm "Tìm"), hoặc bấm lên bản đồ.
-import React, { useState } from "react";
+import { useState } from "react";
 import { Crosshair, Loader2, MapPin, Search, X } from "lucide-react";
 
 import { searchPlaces } from "../services/geocodeApi";
@@ -63,7 +63,7 @@ export default function PlacePicker({ id, label, value, onChange, picking, onTog
         <div
           className={cn(
             "bg-muted/50 flex items-start gap-2 rounded-md border px-3 py-2",
-            picking && "border-primary ring-primary/20 ring-2"
+            picking && "border-primary ring-primary/20 ring-2",
           )}
         >
           <MapPin className="text-muted-foreground mt-0.5 size-4 shrink-0" />

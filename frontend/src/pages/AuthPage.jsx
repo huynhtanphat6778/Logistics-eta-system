@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import {
   ArrowRight,
   BrainCircuit,
@@ -131,9 +131,7 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
           </div>
           <div>
             <p className="text-base font-bold tracking-tight">Logistics ETA</p>
-            <p className="font-mono text-[11px] tracking-wider text-slate-400 uppercase">
-              Control Tower · TP.HCM
-            </p>
+            <p className="font-mono text-[11px] tracking-wider text-slate-400 uppercase">Control Tower · TP.HCM</p>
           </div>
         </div>
 
@@ -227,9 +225,7 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
               onClick={() => switchMode("login")}
               className={cn(
                 "rounded-lg py-2.5 text-sm font-semibold transition-all",
-                mode === "login"
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
+                mode === "login" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
               )}
             >
               Đăng nhập
@@ -243,7 +239,7 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
                 "rounded-lg py-2.5 text-sm font-semibold transition-all",
                 mode === "register"
                   ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               Đăng ký
@@ -474,14 +470,22 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
             {mode === "login" ? (
               <>
                 Chưa có tài khoản?{" "}
-                <button type="button" onClick={() => switchMode("register")} className="text-primary font-semibold hover:underline">
+                <button
+                  type="button"
+                  onClick={() => switchMode("register")}
+                  className="text-primary font-semibold hover:underline"
+                >
                   Đăng ký ngay
                 </button>
               </>
             ) : (
               <>
                 Đã có tài khoản?{" "}
-                <button type="button" onClick={() => switchMode("login")} className="text-primary font-semibold hover:underline">
+                <button
+                  type="button"
+                  onClick={() => switchMode("login")}
+                  className="text-primary font-semibold hover:underline"
+                >
                   Đăng nhập
                 </button>
               </>

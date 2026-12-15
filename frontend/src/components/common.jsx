@@ -1,5 +1,4 @@
 // Các khối giao diện dùng chung cho mọi trang, dựng từ component shadcn/ui.
-import React from "react";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -109,12 +108,7 @@ export function EmptyState({ icon: Icon, children }) {
 // Khung chứa bản đồ với chiều cao cố định & bo góc hiện đại
 export function MapFrame({ className, children }) {
   return (
-    <div
-      className={cn(
-        "bg-muted relative h-[380px] overflow-hidden rounded-xl border shadow-xs",
-        className
-      )}
-    >
+    <div className={cn("bg-muted relative h-[380px] overflow-hidden rounded-xl border shadow-xs", className)}>
       {children}
     </div>
   );
