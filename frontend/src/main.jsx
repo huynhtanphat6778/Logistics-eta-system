@@ -141,6 +141,7 @@ function App() {
   const [quickTrips, setQuickTrips] = useState([]);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const [trafficFilter, setTrafficFilter] = useState(null);
+  const [rerouteSeed, setRerouteSeed] = useState(null);
   const [dark, setDark] = useState(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("logistics-theme") === "dark";
@@ -190,6 +191,11 @@ function App() {
   const openTraffic = ({ route = "all", slot = "all" } = {}) => {
     setTrafficFilter({ route, slot, ts: Date.now() });
     setPage("traffic");
+  };
+
+  const handleReroute = ({ origin, destination }) => {
+    setRerouteSeed({ origin, destination, ts: Date.now() });
+    setPage("routes");
   };
 
   const handleLogout = () => {
@@ -648,6 +654,8 @@ function App() {
             onNavigate={setPage}
             onOpenTrip={openTrip}
             onOpenTraffic={openTraffic}
+            onReroute={handleReroute}
+            rerouteSeed={rerouteSeed}
             trafficFilter={trafficFilter}
             openTripId={openTripId}
           />

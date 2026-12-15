@@ -101,3 +101,16 @@
 .cursor-crosshair .maplibregl-canvas {
   cursor: crosshair;
 }
+
+/* Chế độ in Lệnh điều xe (Print Manifest) */
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+}

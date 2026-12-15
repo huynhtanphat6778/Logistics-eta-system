@@ -51,7 +51,7 @@ const RISK = {
 const REPLAY_INTERVAL_MS = { "Chậm": 1500, "Vừa": 800, "Nhanh": 300 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export default function LiveTrackingPage({ openTripId }) {
+export default function LiveTrackingPage({ openTripId, onReroute }) {
   const [tripId, setTripId] = useState(openTripId || "TRIP_101");
   const [savedTrips, setSavedTrips] = useState([]);
   const [replay, setReplay] = useState(null); // { done, total } khi đang phát lại
@@ -282,6 +282,54 @@ export default function LiveTrackingPage({ openTripId }) {
       </Card>
 
       <ErrorAlert title="Không lấy được trạng thái chuyến">{error}</ErrorAlert>
+
+      {status && (risk === "at_risk" || risk === "late") && status.last_known_location && (
+        <div
+          className={cn(
+            "flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between",
+            risk === "late"
+              ? "border-destructive/40 bg-destructive/10 text-destructive"
+              : "border-warning/40 bg-warning/10 text-warning"
+          )}
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0" />
+            <div className="space-y-0.5 text-sm">
+              <p className="font-semibold">
+                {risk === "late" ? "Cảnh báo trễ hạn giao hàng" : "Cảnh báo có nguy cơ trễ hạn"}
+              </p>
+              <p className="text-foreground/80 text-xs">
+                Bạn có thể tìm tuyến đường thay thế từ vị trí hiện tại của xe tới điểm giao tiếp theo ({status.current_next_stop || "điểm kế"}).
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant={risk === "late" ? "destructive" : "default"}
+            onClick={() => {
+              const nextStopObj = (status.stops || []).find((s) => s.order_id === status.current_next_stop);
+              onReroute?.({
+                origin: {
+                  name: `Vị trí xe ${status.vehicle_id || ""}`.trim(),
+                  lat: Number(status.last_known_location.lat),
+                  lng: Number(status.last_known_location.lng),
+                },
+                destination: nextStopObj
+                  ? {
+                      name: nextStopObj.order_id,
+                      lat: Number(nextStopObj.lat),
+                      lng: Number(nextStopObj.lng),
+                    }
+                  : null,
+              });
+            }}
+          >
+            <RouteIcon className="size-4" />
+            Tìm tuyến thay thế
+          </Button>
+        </div>
+      )}
 
       {status && (
         <>
