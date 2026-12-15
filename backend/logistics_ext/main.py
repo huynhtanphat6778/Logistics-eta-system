@@ -35,6 +35,33 @@ def bootstrap_admin() -> None:
     logger.info("Đã tạo tài khoản admin '%s'", user)
 
 
+def bootstrap_staff() -> None:
+    """Giống bootstrap_admin: tạo 1 tài khoản "staff" (nhân viên điều phối — xem đơn hàng,
+    duyệt/từ chối shipper tự đăng ký) nếu đặt EXT_STAFF_USER/EXT_STAFF_PASSWORD trước khi chạy.
+    Không có mặc định: role này đủ quyền để không nên tự bật khi không được yêu cầu rõ ràng."""
+    user, pwd = os.environ.get("EXT_STAFF_USER", "").strip(), os.environ.get("EXT_STAFF_PASSWORD", "")
+    if not user or not pwd:
+        return
+    db = get_db()
+    if db.one("SELECT 1 FROM users WHERE username = ?", (user.lower(),)):
+        return
+    accounts.create_user(db, username=user, password=pwd, role="staff", full_name="Nhân viên điều phối")
+    logger.info("Đã tạo tài khoản staff '%s'", user)
+
+
+DEMO_USERNAME = "demo"
+DEMO_PASSWORD = "demo12345"
+
+
+def bootstrap_demo_customer() -> None:
+    """Tài khoản demo cho nút "Vào nhanh" ở trang đăng nhập — role customer (quyền thấp nhất),
+    thông tin không bí mật, chỉ để người dùng thử nhanh giao diện mà không cần tự đăng ký trước."""
+    db = get_db()
+    if db.one("SELECT 1 FROM users WHERE username = ?", (DEMO_USERNAME,)):
+        return
+    accounts.create_user(db, username=DEMO_USERNAME, password=DEMO_PASSWORD, role="customer", full_name="Tài khoản Demo")
+
+
 @app.exception_handler(ExtError)
 async def _ext_error(request: Request, exc: ExtError):
     return JSONResponse(status_code=exc.status, content={"detail": exc.detail})
@@ -43,3 +70,5 @@ async def _ext_error(request: Request, exc: ExtError):
 app.include_router(router)  # phải gắn trước mount tĩnh để /ext/api/* không bị mount che
 app.mount("/ext", StaticFiles(directory=str(Path(__file__).parent / "web"), html=True), name="ext-ui")
 bootstrap_admin()
+bootstrap_staff()
+bootstrap_demo_customer()

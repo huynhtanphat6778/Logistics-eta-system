@@ -2,12 +2,10 @@ import { useState } from "react";
 import {
   ArrowRight,
   BrainCircuit,
-  Building2,
   CheckCircle2,
   Eye,
   EyeOff,
   Lock,
-  Mail,
   MapPinned,
   Moon,
   Route,
@@ -16,77 +14,98 @@ import {
   Sun,
   Truck,
   User,
+  UserCircle,
 } from "lucide-react";
 
-import { loginDemo, loginUser, registerUser } from "@/services/authService";
-import { ErrorAlert } from "@/components/common";
+import { loginUser, registerCustomer, registerShipper } from "@/services/authService";
+import { ErrorAlert, SuccessAlert } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
-const ROLE_OPTIONS = ["Điều phối viên", "Quản lý đội xe", "Phân tích vận hành"];
+const DEMO_USERNAME = "demo";
+const DEMO_PASSWORD = "demo12345";
 
 export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
   const [mode, setMode] = useState("login"); // "login" | "register"
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   // Login state
-  const [loginEmail, setLoginEmail] = useState("dispatcher@logistics-eta.vn");
-  const [loginPassword, setLoginPassword] = useState("123456");
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
 
   // Register state (grouped per Miller's Law)
+  const [accountType, setAccountType] = useState("customer"); // "customer" | "shipper"
   const [fullName, setFullName] = useState("");
-  const [regEmail, setRegEmail] = useState("");
-  const [company, setCompany] = useState("");
-  const [role, setRole] = useState(ROLE_OPTIONS[0]);
+  const [regUsername, setRegUsername] = useState("");
+  const [phone, setPhone] = useState("");
+  const [vehicleId, setVehicleId] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [registeredPending, setRegisteredPending] = useState(false);
 
   function switchMode(next) {
     setMode(next);
     setError("");
+    setRegisteredPending(false);
   }
 
-  function handleLoginSubmit(e) {
+  async function handleLoginSubmit(e) {
     e.preventDefault();
     setError("");
+    setSubmitting(true);
     try {
-      const user = loginUser({ email: loginEmail, password: loginPassword });
+      const user = await loginUser({ username: loginUsername, password: loginPassword });
       onAuthenticated(user);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSubmitting(false);
     }
   }
 
-  function handleRegisterSubmit(e) {
+  async function handleRegisterSubmit(e) {
     e.preventDefault();
     setError("");
     if (regPassword !== confirmPassword) {
       setError("Mật khẩu xác nhận không khớp.");
       return;
     }
+    setSubmitting(true);
     try {
-      const user = registerUser({
-        fullName,
-        email: regEmail,
-        company,
-        role,
-        password: regPassword,
-      });
-      onAuthenticated(user);
+      if (accountType === "shipper") {
+        await registerShipper({ fullName, username: regUsername, password: regPassword, phone, vehicleId });
+        // Tài khoản shipper bị khoá tới khi nhân viên duyệt — không có phiên đăng nhập ngay.
+        setRegisteredPending(true);
+        setMode("login");
+        setLoginUsername(regUsername);
+      } else {
+        const user = await registerCustomer({ fullName, username: regUsername, password: regPassword, phone });
+        onAuthenticated(user);
+      }
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSubmitting(false);
     }
   }
 
-  function handleDemoAccess() {
-    const user = loginDemo();
-    onAuthenticated(user);
+  async function handleDemoAccess() {
+    setError("");
+    setSubmitting(true);
+    try {
+      const user = await loginUser({ username: DEMO_USERNAME, password: DEMO_PASSWORD });
+      onAuthenticated(user);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -260,18 +279,18 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
                   {/* Law of Proximity: Tightly grouped credentials */}
                   <div className="space-y-4">
                     <div className="grid gap-1.5">
-                      <Label htmlFor="login-email" className="text-xs font-medium">
-                        Email công việc
+                      <Label htmlFor="login-username" className="text-xs font-medium">
+                        Tên đăng nhập
                       </Label>
                       <div className="relative">
-                        <Mail className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                        <User className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                         <Input
-                          id="login-email"
-                          type="email"
+                          id="login-username"
                           className="h-10 pl-9"
-                          placeholder="name@company.vn"
-                          value={loginEmail}
-                          onChange={(e) => setLoginEmail(e.target.value)}
+                          placeholder="vd. nguyenvana"
+                          value={loginUsername}
+                          onChange={(e) => setLoginUsername(e.target.value)}
+                          autoComplete="username"
                           required
                         />
                       </div>
@@ -290,6 +309,7 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
                           placeholder="••••••••"
                           value={loginPassword}
                           onChange={(e) => setLoginPassword(e.target.value)}
+                          autoComplete="current-password"
                           required
                         />
                         <button
@@ -304,11 +324,16 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
                     </div>
                   </div>
 
+                  {registeredPending && (
+                    <SuccessAlert title="Đăng ký thành công">
+                      Tài khoản shipper của bạn đang chờ nhân viên điều phối duyệt. Vui lòng quay lại đăng nhập sau.
+                    </SuccessAlert>
+                  )}
                   <ErrorAlert title="Đăng nhập thất bại">{error}</ErrorAlert>
 
                   {/* Fitts's Law: Large, reachable bottom CTA */}
                   <div className="space-y-2.5 pt-1">
-                    <Button type="submit" size="lg" className="h-11 w-full text-sm font-semibold">
+                    <Button type="submit" size="lg" className="h-11 w-full text-sm font-semibold" disabled={submitting}>
                       Đăng nhập vào Control Tower
                       <ArrowRight className="size-4" />
                     </Button>
@@ -318,25 +343,67 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
                       size="lg"
                       className="h-10 w-full text-xs font-medium"
                       onClick={handleDemoAccess}
+                      disabled={submitting}
                     >
                       <ShieldCheck className="text-primary size-4" />
-                      Vào nhanh với tài khoản Demo (Điều phối viên)
+                      Vào nhanh với tài khoản Demo (Khách hàng)
                     </Button>
                   </div>
+                  <p className="text-muted-foreground text-center text-[11px]">
+                    Cần tài khoản điều phối viên/quản trị? Liên hệ quản trị viên hệ thống để được cấp.
+                  </p>
                 </form>
               ) : (
                 <form onSubmit={handleRegisterSubmit} className="space-y-5">
                   <div className="space-y-1">
-                    <h2 className="text-xl font-bold tracking-tight">Tạo tài khoản điều phối</h2>
+                    <h2 className="text-xl font-bold tracking-tight">Tạo tài khoản</h2>
                     <p className="text-muted-foreground text-sm">
-                      Thiết lập hồ sơ để quản lý tuyến giao hàng và theo dõi đội xe.
+                      Đăng ký làm khách hàng (dùng được ngay) hoặc shipper (cần nhân viên duyệt).
                     </p>
                   </div>
 
-                  {/* Miller's Law: Group 1 - Thông tin cá nhân */}
+                  {/* Miller's Law: Group 1 - Loại tài khoản */}
                   <div className="space-y-3 rounded-xl border p-3.5">
                     <p className="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
-                      1. Thông tin cá nhân
+                      1. Loại tài khoản
+                    </p>
+                    <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1">
+                      <button
+                        type="button"
+                        onClick={() => setAccountType("customer")}
+                        className={cn(
+                          "flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-semibold transition-all",
+                          accountType === "customer"
+                            ? "bg-card text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <UserCircle className="size-3.5" /> Khách hàng
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAccountType("shipper")}
+                        className={cn(
+                          "flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-semibold transition-all",
+                          accountType === "shipper"
+                            ? "bg-card text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <Truck className="size-3.5" /> Shipper
+                      </button>
+                    </div>
+                    {accountType === "shipper" && (
+                      <p className="text-muted-foreground text-[11px]">
+                        Tài khoản shipper cần nhân viên điều phối duyệt trước khi đăng nhập được.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Miller's Law: Group 2 - Thông tin cá nhân */}
+                  <div className="space-y-3 rounded-xl border p-3.5">
+                    <p className="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
+                      2. Thông tin cá nhân
                     </p>
                     <div className="grid gap-1.5">
                       <Label htmlFor="reg-name" className="text-xs font-medium">
@@ -354,62 +421,49 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
                         />
                       </div>
                     </div>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="reg-email" className="text-xs font-medium">
-                        Email công việc
-                      </Label>
-                      <div className="relative">
-                        <Mail className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="reg-username" className="text-xs font-medium">
+                          Tên đăng nhập
+                        </Label>
                         <Input
-                          id="reg-email"
-                          type="email"
-                          className="h-10 pl-9"
-                          placeholder="name@company.vn"
-                          value={regEmail}
-                          onChange={(e) => setRegEmail(e.target.value)}
+                          id="reg-username"
+                          className="h-10"
+                          placeholder="3-32 ký tự, chữ thường/số"
+                          value={regUsername}
+                          onChange={(e) => setRegUsername(e.target.value)}
+                          autoComplete="username"
                           required
                         />
                       </div>
-                    </div>
-                  </div>
-
-                  {/* Miller's Law: Group 2 - Đơn vị vận hành */}
-                  <div className="space-y-3 rounded-xl border p-3.5">
-                    <p className="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
-                      2. Đơn vị vận hành
-                    </p>
-                    <div className="grid gap-3 sm:grid-cols-2">
                       <div className="grid gap-1.5">
-                        <Label htmlFor="reg-company" className="text-xs font-medium">
-                          Công ty / Đội xe
+                        <Label htmlFor="reg-phone" className="text-xs font-medium">
+                          Số điện thoại
                         </Label>
-                        <div className="relative">
-                          <Building2 className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                          <Input
-                            id="reg-company"
-                            className="h-10 pl-9"
-                            placeholder="Saigon Express"
-                            value={company}
-                            onChange={(e) => setCompany(e.target.value)}
-                          />
-                        </div>
-                      </div>
-                      <div className="grid gap-1.5">
-                        <Label className="text-xs font-medium">Vai trò</Label>
-                        <Select value={role} onValueChange={setRole}>
-                          <SelectTrigger className="h-10 w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {ROLE_OPTIONS.map((item) => (
-                              <SelectItem key={item} value={item}>
-                                {item}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <Input
+                          id="reg-phone"
+                          className="h-10"
+                          placeholder="09xxxxxxxx"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                        />
                       </div>
                     </div>
+                    {accountType === "shipper" && (
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="reg-vehicle" className="text-xs font-medium">
+                          Mã xe
+                        </Label>
+                        <Input
+                          id="reg-vehicle"
+                          className="h-10"
+                          placeholder="vd. TRUCK_05"
+                          value={vehicleId}
+                          onChange={(e) => setVehicleId(e.target.value)}
+                          required
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* Miller's Law: Group 3 - Bảo mật */}
@@ -420,7 +474,7 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="grid gap-1.5">
                         <Label htmlFor="reg-pass" className="text-xs font-medium">
-                          Mật khẩu (≥ 6 ký tự)
+                          Mật khẩu (≥ 8 ký tự)
                         </Label>
                         <Input
                           id="reg-pass"
@@ -429,6 +483,7 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
                           placeholder="••••••••"
                           value={regPassword}
                           onChange={(e) => setRegPassword(e.target.value)}
+                          autoComplete="new-password"
                           required
                         />
                       </div>
@@ -443,6 +498,7 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
                           placeholder="••••••••"
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
+                          autoComplete="new-password"
                           required
                         />
                       </div>
@@ -457,8 +513,8 @@ export default function AuthPage({ onAuthenticated, dark, onToggleDark }) {
                   <ErrorAlert title="Không thể đăng ký">{error}</ErrorAlert>
 
                   {/* Fitts's Law: Large bottom submit button */}
-                  <Button type="submit" size="lg" className="h-11 w-full text-sm font-semibold">
-                    Tạo tài khoản &amp; Bắt đầu
+                  <Button type="submit" size="lg" className="h-11 w-full text-sm font-semibold" disabled={submitting}>
+                    {accountType === "shipper" ? "Đăng ký shipper (chờ duyệt)" : "Tạo tài khoản & Bắt đầu"}
                     <ArrowRight className="size-4" />
                   </Button>
                 </form>

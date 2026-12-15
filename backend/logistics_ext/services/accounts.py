@@ -10,7 +10,8 @@ from ..core.errors import ExtError
 
 def create_user(db: ExtDB, *, username: str, password: str, role: str, full_name: str,
                 phone: Optional[str] = None, vehicle_id: Optional[str] = None,
-                address: Optional[str] = None, lat: Optional[float] = None, lng: Optional[float] = None) -> Dict[str, Any]:
+                address: Optional[str] = None, lat: Optional[float] = None, lng: Optional[float] = None,
+                is_active: bool = True) -> Dict[str, Any]:
     username = username.strip().lower()
     if not USERNAME_RE.fullmatch(username):
         raise ExtError(422, "Tên đăng nhập 3-32 ký tự gồm chữ thường, số, '_', '.', '-'")
@@ -23,8 +24,10 @@ def create_user(db: ExtDB, *, username: str, password: str, role: str, full_name
             raise ExtError(409, "Tên đăng nhập đã tồn tại")
         role_row = db.one("SELECT role_id FROM roles WHERE role_name = ?", (role,))
         cur = db.execute(
-            "INSERT INTO users(username, password_hash, role_id, full_name, phone, created_at) VALUES (?,?,?,?,?,?)",
-            (username, security.hash_password(password), role_row["role_id"], full_name.strip(), phone, now_iso()),
+            "INSERT INTO users(username, password_hash, role_id, full_name, phone, is_active, created_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (username, security.hash_password(password), role_row["role_id"], full_name.strip(), phone,
+             1 if is_active else 0, now_iso()),
         )
         uid = cur.lastrowid
         if role == "customer":
@@ -53,10 +56,50 @@ def login(db: ExtDB, username: str, password: str) -> Dict[str, Any]:
         "SELECT u.user_id, u.password_hash, u.is_active, r.role_name AS role FROM users u "
         "JOIN roles r ON r.role_id = u.role_id WHERE u.username = ?", (username.strip().lower(),))
     # Cùng một thông báo cho sai tên và sai mật khẩu (không lộ tài khoản có tồn tại hay không)
-    if not row or not security.verify_password(password, row["password_hash"]) or not row["is_active"]:
+    if not row or not security.verify_password(password, row["password_hash"]):
         raise ExtError(401, "Sai tên đăng nhập hoặc mật khẩu")
+    if not row["is_active"]:
+        # Khác thông báo trên: người này đã gõ đúng mật khẩu nên không lộ gì thêm khi nói rõ lý do
+        # (hiện chỉ xảy ra với shipper tự đăng ký đang chờ duyệt; tài khoản bị khoá cũng rơi vào đây).
+        raise ExtError(403, "Tài khoản đang chờ nhân viên duyệt hoặc đã bị khoá.")
     return {"token": security.create_token(row["user_id"], row["role"]), "role": row["role"],
             "user": public_user(db, row["user_id"])}
+
+
+def list_pending_shippers(db: ExtDB) -> list[Dict[str, Any]]:
+    """Shipper tự đăng ký, chưa được nhân viên duyệt (is_active = 0)."""
+    rows = db.all(
+        "SELECT u.user_id FROM users u JOIN roles r ON r.role_id = u.role_id "
+        "WHERE r.role_name = 'shipper' AND u.is_active = 0 ORDER BY u.created_at",
+    )
+    return [public_user(db, r["user_id"]) for r in rows]
+
+
+def _pending_shipper_or_404(db: ExtDB, shipper_id: int) -> Dict[str, Any]:
+    row = db.one(
+        "SELECT u.user_id FROM users u JOIN shippers s ON s.user_id = u.user_id "
+        "JOIN roles r ON r.role_id = u.role_id WHERE s.shipper_id = ? AND r.role_name = 'shipper' AND u.is_active = 0",
+        (shipper_id,),
+    )
+    if not row:
+        raise ExtError(404, "Không có shipper đang chờ duyệt với mã này")
+    return row
+
+
+def approve_shipper(db: ExtDB, shipper_id: int) -> Dict[str, Any]:
+    row = _pending_shipper_or_404(db, shipper_id)
+    with db.tx():
+        db.execute("UPDATE users SET is_active = 1 WHERE user_id = ?", (row["user_id"],))
+    return public_user(db, row["user_id"])
+
+
+def reject_shipper(db: ExtDB, shipper_id: int) -> None:
+    row = _pending_shipper_or_404(db, shipper_id)
+    with db.tx():
+        # Tài khoản đang chờ duyệt chưa từng đăng nhập/giao việc được nên xoá hẳn là an toàn
+        # (khác với khoá 1 tài khoản đang hoạt động — không làm vậy ở đây).
+        db.execute("DELETE FROM shippers WHERE user_id = ?", (row["user_id"],))
+        db.execute("DELETE FROM users WHERE user_id = ?", (row["user_id"],))
 
 
 def update_customer(db: ExtDB, user_id: int, *, full_name=None, phone=None, address=None, lat=None, lng=None):
