@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { BrainCircuit, Database, FlaskConical, Info, RefreshCw, Target, Timer } from "lucide-react";
 
 import { getModelMetrics } from "../services/modelApi";
@@ -111,25 +112,17 @@ function CompareTable({ rows, firstColumn }) {
 }
 
 export default function ModelEvaluationPage() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  async function load() {
-    setLoading(true);
-    setError("");
-    try {
-      setData(await getModelMetrics());
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    load();
-  }, []);
+  // Server Cache: báo cáo đánh giá model lấy từ API, cache lại thay vì gọi mỗi lần vào trang.
+  const {
+    data,
+    isFetching: loading,
+    error: queryError,
+    refetch,
+  } = useQuery({
+    queryKey: ["model-metrics"],
+    queryFn: getModelMetrics,
+  });
+  const error = queryError?.message || "";
 
   const overall = data?.metrics?.time_split?.overall;
   const bySource = data?.metrics?.time_split?.by_source || {};
@@ -150,7 +143,7 @@ export default function ModelEvaluationPage() {
         title="Đánh giá mô hình dự báo ETA"
         description="So sánh Baseline với Random Forest theo MAE và tỷ lệ dự báo sai lệch không quá 10 phút."
         actions={
-          <Button variant="outline" onClick={load} disabled={loading}>
+          <Button variant="outline" onClick={() => refetch()} disabled={loading}>
             <RefreshCw className={loading ? "animate-spin" : ""} />
             Tải lại
           </Button>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
@@ -228,8 +229,12 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
   const [routes, setRoutes] = useState([]);
   const [recommendedRouteId, setRecommendedRouteId] = useState(null);
   const [selectedRouteId, setSelectedRouteId] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [creatingTrip, setCreatingTrip] = useState(false);
+  // Server Cache (ghi): so sánh tuyến & tạo chuyến (1-click dispatch) đều là 1 lượt gọi do
+  // người dùng bấm, dùng useMutation thay vì useState thủ công cho loading/error.
+  const compareRoutesMutation = useMutation({ mutationFn: compareRoutes });
+  const createTripMutation = useMutation({ mutationFn: createTrip });
+  const loading = compareRoutesMutation.isPending;
+  const creatingTrip = createTripMutation.isPending;
   const [tripError, setTripError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -291,12 +296,11 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
       return;
     }
 
-    setLoading(true);
     setRoutes([]);
     setRecommendedRouteId(null);
 
     try {
-      const data = await compareRoutes({
+      const data = await compareRoutesMutation.mutateAsync({
         origin: originPoint,
         destination: destinationPoint,
         departure_time: new Date(departure).toISOString(),
@@ -330,8 +334,6 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
       setScreen(2);
     } catch (error) {
       setMessage("Không lấy được dữ liệu tuyến đường: " + error.message);
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -345,14 +347,13 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
 
   async function dispatchRecommendedTrip() {
     if (!origin || !destination || !recommendedRoute) return;
-    setCreatingTrip(true);
     setTripError("");
     try {
       const startMs = Date.parse(departure) || Date.now();
       const deadlineIso = new Date(
         Math.max(Date.now(), startMs) + (Number(recommendedRoute.predicted_duration_min || 30) + 10) * 60_000
       ).toISOString();
-      const trip = await createTrip({
+      const trip = await createTripMutation.mutateAsync({
         vehicle_id: "TRUCK_01",
         depot: { lat: Number(origin.lat), lng: Number(origin.lng) },
         stops: [
@@ -367,8 +368,6 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
       onOpenTrip?.(trip.trip_id);
     } catch (e) {
       setTripError(e.message);
-    } finally {
-      setCreatingTrip(false);
     }
   }
 

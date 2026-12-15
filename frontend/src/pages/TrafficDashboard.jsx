@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Database, Download, Filter, Gauge, Loader2, RefreshCw, Rows3, SearchX } from "lucide-react";
 
 import { getTrafficSummary } from "../services/trafficApi";
@@ -44,37 +45,43 @@ function speedStatus(speed) {
 }
 
 export default function TrafficDashboard({ trafficFilter }) {
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  // Local State: lựa chọn đang chỉnh trên form lọc (chưa chắc đã áp dụng).
   const [route, setRoute] = useState(trafficFilter?.route || ALL);
   const [slot, setSlot] = useState(trafficFilter?.slot || ALL);
   const [statusFilter, setStatusFilter] = useState(null); // "free" | "slow" | "jam" | null
-
-  async function load(nextRoute = route, nextSlot = slot) {
-    setLoading(true);
-    setError("");
-    try {
-      setResult(
-        await getTrafficSummary({
-          route_id: nextRoute === ALL ? "" : nextRoute,
-          time_slot: nextSlot === ALL ? "" : nextSlot,
-        })
-      );
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+  // Bộ lọc đã áp dụng thật sự -> dùng làm queryKey cho Server Cache bên dưới.
+  const [applied, setApplied] = useState({
+    route: trafficFilter?.route || ALL,
+    slot: trafficFilter?.slot || ALL,
+  });
 
   useEffect(() => {
     const r = trafficFilter?.route || ALL;
     const s = trafficFilter?.slot || ALL;
     setRoute(r);
     setSlot(s);
-    load(r, s);
+    setApplied({ route: r, slot: s });
   }, [trafficFilter?.route, trafficFilter?.slot, trafficFilter?.ts]);
+
+  function applyFilter(nextRoute = route, nextSlot = slot) {
+    setApplied({ route: nextRoute, slot: nextSlot });
+  }
+
+  // Server Cache: dữ liệu giao thông từ API, cache theo (route, slot) đã áp dụng.
+  const {
+    data: result,
+    isFetching: loading,
+    error: queryError,
+    refetch,
+  } = useQuery({
+    queryKey: ["traffic-summary", applied.route, applied.slot],
+    queryFn: () =>
+      getTrafficSummary({
+        route_id: applied.route === ALL ? "" : applied.route,
+        time_slot: applied.slot === ALL ? "" : applied.slot,
+      }),
+  });
+  const error = queryError?.message || "";
 
   const rows = result?.data || [];
   const max = Math.max(1, ...rows.map((x) => x.max_speed_kmh || 0));
@@ -122,7 +129,7 @@ export default function TrafficDashboard({ trafficFilter }) {
               <Download />
               Xuất CSV
             </Button>
-            <Button variant="outline" onClick={() => load()} disabled={loading}>
+            <Button variant="outline" onClick={() => refetch()} disabled={loading}>
               <RefreshCw className={loading ? "animate-spin" : ""} />
               Làm mới
             </Button>
@@ -165,7 +172,7 @@ export default function TrafficDashboard({ trafficFilter }) {
                 </SelectContent>
               </Select>
             </div>
-            <Button onClick={() => load()} disabled={loading}>
+            <Button onClick={() => applyFilter()} disabled={loading}>
               {loading ? <Loader2 className="animate-spin" /> : <Filter />}
               Áp dụng lọc
             </Button>
@@ -182,7 +189,7 @@ export default function TrafficDashboard({ trafficFilter }) {
                 className="h-7 px-2.5 font-mono text-xs"
                 onClick={() => {
                   setRoute(r);
-                  load(r, slot);
+                  applyFilter(r, slot);
                 }}
               >
                 {r === ALL ? "Tất cả" : r}
