@@ -59,15 +59,35 @@ def main():
     args = parse_args()
     if args.offline:
         os.environ["OSRM_BASE_URL"] = "http://127.0.0.1:9"
-        # Cổng chết nên không trả lời: rút ngắn timeout mỗi lần gọi để không phải chờ timeout mặc định
-        # (15s/10s) trên từng điểm GPS lấy mẫu — một số môi trường (vd. Windows CI runner) không từ
-        # chối kết nối tới cổng đóng ngay lập tức như Linux, nên script có thể chạy rất lâu nếu không rút.
+        # Cổng chết nên không trả lời. Trước đây chỉ rút ngắn timeout (2s) rồi để mỗi điểm GPS tự
+        # kết nối thật tới cổng chết này — nhưng có môi trường (vd. Windows CI runner) không từ chối
+        # kết nối tới cổng đóng ngay lập tức như Linux, nên dù mỗi lần chờ "chỉ" 2s, nhân với hàng
+        # trăm điểm GPS lấy mẫu (30 chuyến x nhiều ping) vẫn vượt xa thời gian cho phép của test.
+        # Root cause thật sự: không nên tốn thời gian chờ mạng thật cho một lượt gọi CHẮC CHẮN lỗi
+        # (đó là cả mục đích của --offline). Nên chặn hẳn ở tầng gọi OSRM, trả lỗi kết nối ngay lập
+        # tức, không mở socket — vừa đúng với hành vi "OSRM không phản hồi" cần đo, vừa không phụ
+        # thuộc vào tốc độ từ chối kết nối khác nhau giữa các hệ điều hành.
         os.environ.setdefault("OSRM_TIMEOUT_S", "2")
     os.environ.setdefault("OSRM_CACHE_TTL_S", "0")
     sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "backend" / "src"), str(ROOT)]
     import logging
     logging.disable(logging.CRITICAL)
     import pandas as pd
+    import requests
+
+    if args.offline:
+        from osm.routing import osrm_cache, route_service
+
+        def _offline_osrm_get(url, params=None, timeout=10):
+            raise requests.exceptions.ConnectionError(
+                "Mô phỏng OSRM không phản hồi (--offline): không mở kết nối mạng thật."
+            )
+
+        # route_service.py làm `from osm.routing.osrm_cache import osrm_get`, nên patch cả 2 chỗ:
+        # module gốc (để ai import lại sau này cũng thấy) và tên đã bind sẵn trong route_service.
+        osrm_cache.osrm_get = _offline_osrm_get
+        route_service.osrm_get = _offline_osrm_get
+
     from app.services.realtime_eta_service import AT_RISK_BUFFER_MIN, _delay_risk, calculate_realtime_eta_and_risk
 
     base = ROOT / "gps_data"
