@@ -2,7 +2,7 @@
 
 ## 1. Thông tin chung
 
-- **Framework:** FastAPI (Python 3.12)
+- **Framework:** FastAPI (Python 3.14)
 - **Base URL:** `http://127.0.0.1:8000`
 - **Swagger UI:** `http://127.0.0.1:8000/docs`
 - **Định dạng dữ liệu:** JSON (`application/json`)

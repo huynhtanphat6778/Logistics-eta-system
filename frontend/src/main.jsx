@@ -17,6 +17,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Route,
+  Search,
   Sparkles,
   Sun,
   Truck,
@@ -31,6 +32,7 @@ import MultiStopPage from "./pages/MultiStopPage";
 import LiveTrackingPage from "./pages/LiveTrackingPage";
 import ModelEvaluationPage from "./pages/ModelEvaluationPage";
 import { logoutUser } from "./services/authService";
+import { listTrips } from "./services/trackingApi";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { store } from "./store/store";
@@ -136,6 +138,9 @@ function App() {
   // Local State: chỉ dùng trong component header này, không ai khác cần biết.
   const [showNotif, setShowNotif] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [quickTrips, setQuickTrips] = useState([]);
   const hcmcTime = useHcmcClock();
   const headerRef = useRef(null);
 
@@ -150,10 +155,26 @@ function App() {
       if (headerRef.current && !headerRef.current.contains(e.target)) {
         setShowNotif(false);
         setShowProfile(false);
+        setSearchOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+        listTrips().then((d) => setQuickTrips(Array.isArray(d) ? d : [])).catch(() => {});
+      } else if (e.key === "Escape") {
+        setSearchOpen(false);
+        setShowNotif(false);
+        setShowProfile(false);
       }
     };
     document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const setPageAction = (id) => dispatch(setPage(id));
@@ -408,6 +429,94 @@ function App() {
 
             {/* Desktop Right Utility Controls */}
             <div className="hidden items-center gap-2 lg:flex">
+              {/* Quick Search (Ctrl+K) */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen((v) => !v);
+                    setShowNotif(false);
+                    setShowProfile(false);
+                    listTrips().then((d) => setQuickTrips(Array.isArray(d) ? d : [])).catch(() => {});
+                  }}
+                  className="bg-muted/60 hover:bg-muted text-muted-foreground flex h-8 w-52 items-center justify-between rounded-lg border px-2.5 text-xs transition-colors"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Search className="size-3.5" />
+                    Tìm nhanh…
+                  </span>
+                  <kbd className="bg-background rounded border px-1.5 py-0.5 font-mono text-[10px]">Ctrl K</kbd>
+                </button>
+                {searchOpen && (
+                  <div className="bg-popover text-popover-foreground absolute right-0 mt-2 w-80 rounded-xl border p-2.5 shadow-lg">
+                    <input
+                      autoFocus
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Gõ tên trang, mã chuyến hoặc R1/R2/R3…"
+                      className="bg-background mb-2 h-8 w-full rounded-lg border px-2.5 text-xs outline-none focus:ring-2 focus:ring-primary/30"
+                    />
+                    <div className="max-h-60 space-y-1 overflow-y-auto text-xs">
+                      {ALL_PAGES.filter((p) =>
+                        p.label.toLowerCase().includes(searchQuery.trim().toLowerCase())
+                      ).map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            setPageAction(p.id);
+                            setSearchOpen(false);
+                            setSearchQuery("");
+                          }}
+                          className="hover:bg-accent flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left"
+                        >
+                          <span className="flex items-center gap-2 font-medium">
+                            <p.icon className="text-primary size-3.5" />
+                            {p.label}
+                          </span>
+                          <span className="text-muted-foreground text-[10px]">Trang</span>
+                        </button>
+                      ))}
+                      {["R1", "R2", "R3"]
+                        .filter((r) => r.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+                        .map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => {
+                              openTraffic({ route: r, slot: "all" });
+                              setSearchOpen(false);
+                              setSearchQuery("");
+                            }}
+                            className="hover:bg-accent flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left"
+                          >
+                            <span className="font-mono font-medium">Tuyến {r}</span>
+                            <span className="text-muted-foreground text-[10px]">Giao thông</span>
+                          </button>
+                        ))}
+                      {quickTrips
+                        .filter((t) => t.trip_id.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+                        .slice(0, 5)
+                        .map((t) => (
+                          <button
+                            key={t.trip_id}
+                            type="button"
+                            onClick={() => {
+                              openTrip(t.trip_id);
+                              setSearchOpen(false);
+                              setSearchQuery("");
+                            }}
+                            className="hover:bg-accent flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left"
+                          >
+                            <span className="font-mono font-medium">{t.trip_id}</span>
+                            <span className="text-muted-foreground text-[10px]">Chuyến giao</span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Notifications */}
               <div className="relative">
                 <Button

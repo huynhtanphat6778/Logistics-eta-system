@@ -14,9 +14,11 @@ import {
   MapPin,
   RotateCcw,
   Route as RouteIcon,
+  Truck,
 } from "lucide-react";
 
 import { compareRoutes } from "../services/routesApi";
+import { createTrip } from "../services/trackingApi";
 import { reversePlace } from "../services/geocodeApi";
 import RouteMap from "../components/RouteMap";
 import PlacePicker from "../components/PlacePicker";
@@ -189,7 +191,18 @@ function SourceBadge({ usesML }) {
   );
 }
 
-export default function RouteComparePage() {
+const RECENT_KEY = "logistics_recent_routes";
+
+function readRecentRoutes() {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function RouteComparePage({ onOpenTrip }) {
   const [screen, setScreen] = useState(1);
 
   // Địa điểm: { name, lat, lng, display_name? }
@@ -200,15 +213,19 @@ export default function RouteComparePage() {
   // Điểm sẽ được điền khi bấm nút mẫu
   const [presetTarget, setPresetTarget] = useState("destination");
   const [departure, setDeparture] = useState("2026-10-30T08:00");
+  const [recentRoutes, setRecentRoutes] = useState(() => readRecentRoutes());
 
   // Dữ liệu thực tế nhận từ FastAPI
   const [routes, setRoutes] = useState([]);
   const [recommendedRouteId, setRecommendedRouteId] = useState(null);
   const [selectedRouteId, setSelectedRouteId] = useState(null);
-  // Server Cache (ghi): so sánh tuyến là 1 lượt gọi do người dùng bấm, dùng useMutation
-  // thay vì useState thủ công — React Query tự quản lý isPending/error.
+  // Server Cache (ghi): so sánh tuyến & tạo chuyến (1-click dispatch) đều là 1 lượt gọi do
+  // người dùng bấm, dùng useMutation thay vì useState thủ công cho loading/error.
   const compareRoutesMutation = useMutation({ mutationFn: compareRoutes });
+  const createTripMutation = useMutation({ mutationFn: createTrip });
   const loading = compareRoutesMutation.isPending;
+  const creatingTrip = createTripMutation.isPending;
+  const [tripError, setTripError] = useState("");
   const [message, setMessage] = useState("");
 
   // Backend trả prediction_source = "ml_random_forest" khi model ML dự báo được,
@@ -290,6 +307,20 @@ export default function RouteComparePage() {
       setRoutes(data.candidate_routes);
       setRecommendedRouteId(data.recommended_route_id);
       setSelectedRouteId(data.recommended_route_id);
+
+      const entry = {
+        id: `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`,
+        origin,
+        destination,
+      };
+      const nextRecent = [entry, ...recentRoutes.filter((r) => r.id !== entry.id)].slice(0, 4);
+      setRecentRoutes(nextRecent);
+      try {
+        localStorage.setItem(RECENT_KEY, JSON.stringify(nextRecent));
+      } catch {
+        // ignore storage quota errors
+      }
+
       setScreen(2);
     } catch (error) {
       setMessage("Không lấy được dữ liệu tuyến đường: " + error.message);
@@ -298,9 +329,36 @@ export default function RouteComparePage() {
 
   function startOver() {
     setMessage("");
+    setTripError("");
     setRoutes([]);
     setRecommendedRouteId(null);
     setScreen(1);
+  }
+
+  async function dispatchRecommendedTrip() {
+    if (!origin || !destination || !recommendedRoute) return;
+    setTripError("");
+    try {
+      const startMs = Date.parse(departure) || Date.now();
+      const deadlineIso = new Date(
+        Math.max(Date.now(), startMs) + (Number(recommendedRoute.predicted_duration_min || 30) + 10) * 60_000
+      ).toISOString();
+      const trip = await createTripMutation.mutateAsync({
+        vehicle_id: "TRUCK_01",
+        depot: { lat: Number(origin.lat), lng: Number(origin.lng) },
+        stops: [
+          {
+            order_id: `ORD_${Date.now().toString().slice(-4)}`,
+            lat: Number(destination.lat),
+            lng: Number(destination.lng),
+            deadline: deadlineIso,
+          },
+        ],
+      });
+      onOpenTrip?.(trip.trip_id);
+    } catch (e) {
+      setTripError(e.message);
+    }
   }
 
   return (
@@ -446,6 +504,29 @@ export default function RouteComparePage() {
                   </div>
 
                   <ErrorAlert title="Chưa tìm được tuyến">{message}</ErrorAlert>
+                  {recentRoutes.length > 0 && (
+                    <div className="grid gap-1.5 border-t pt-3">
+                      <p className="text-muted-foreground text-xs font-medium">Tìm kiếm gần đây:</p>
+                      <div className="grid gap-1.5">
+                        {recentRoutes.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setOrigin(item.origin);
+                              setDestination(item.destination);
+                            }}
+                            className="bg-muted/40 hover:bg-accent flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors"
+                          >
+                            <span className="truncate font-medium">
+                              {item.origin?.name} → {item.destination?.name}
+                            </span>
+                            <ArrowRight className="text-muted-foreground size-3 shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </form>
               </CardContent>
               <CardFooter>
@@ -689,6 +770,19 @@ export default function RouteComparePage() {
                     <dd className="font-semibold">{destination?.name}</dd>
                   </div>
                 </dl>
+                <div className="mt-4 space-y-2">
+                  <ErrorAlert title="Không tạo được chuyến">{tripError}</ErrorAlert>
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="w-full"
+                    disabled={creatingTrip}
+                    onClick={dispatchRecommendedTrip}
+                  >
+                    {creatingTrip ? <Loader2 className="animate-spin" /> : <Truck />}
+                    {creatingTrip ? "Đang tạo chuyến…" : "Tạo chuyến & Theo dõi GPS"}
+                  </Button>
+                </div>
               </CardContent>
             </Card>
 

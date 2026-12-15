@@ -6,7 +6,7 @@ import requests
 from osm.routing.osrm_cache import osrm_get
 
 # Địa chỉ dịch vụ tìm đường OSRM
-from osm.routing.osrm_config import osrm_service_url
+from osm.routing.osrm_config import osrm_service_url, osrm_timeout_s
 
 # Đọc OSRM_BASE_URL (mặc định máy chủ demo công cộng), xem osm/routing/osrm_config.py
 OSRM_URL = osrm_service_url("route")
@@ -44,7 +44,7 @@ def get_route_from_osrm(lon1, lat1, lon2, lat2):
         response = requests.get(
             url,
             params=params,
-            timeout=15
+            timeout=osrm_timeout_s(15)
         )
         response.raise_for_status()
 
@@ -97,7 +97,7 @@ def get_route_with_error_handling(coordinates_list):
     }
 
     try:
-        status_code, data = osrm_get(url, params=params, timeout=10)   # có cache, xem osrm_cache.py
+        status_code, data = osrm_get(url, params=params, timeout=osrm_timeout_s(10))   # có cache, xem osrm_cache.py
 
         # Kiểm tra mã trạng thái HTTP
         if status_code != 200:

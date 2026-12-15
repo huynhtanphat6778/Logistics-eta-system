@@ -6,7 +6,7 @@ Hệ thống Backend tích hợp trí tuệ nhân tạo (ML) và tối ưu hóa 
 
 ## 🛠 Công nghệ sử dụng (Tech Stack)
 
-- **Ngôn ngữ:** Python 3.12
+- **Ngôn ngữ:** Python 3.14
 - **Framework:** FastAPI
 - **Data Validation & Schemas:** Pydantic v2
 - **Data Processing:** Pandas, NumPy

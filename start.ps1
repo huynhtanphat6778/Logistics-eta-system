@@ -27,12 +27,12 @@ if ($NoVenv) {
 } else {
     if (-not (Test-Path $VenvPython)) {
         Write-Host "[1/4] Tạo môi trường Python .venv ..."
-        if (Test-Command py) { & py -3.12 -m venv .venv }
+        if (Test-Command py) { & py -3.14 -m venv .venv }
         if (-not (Test-Path $VenvPython)) {
-            if (-not (Test-Command python)) { throw "Chưa cài Python 3.12 (https://www.python.org/downloads/)" }
+            if (-not (Test-Command python)) { throw "Chưa cài Python 3.14 (https://www.python.org/downloads/)" }
             & python -m venv .venv
         }
-        if (-not (Test-Path $VenvPython)) { throw "Không tạo được .venv. Kiểm tra lại cài đặt Python 3.12." }
+        if (-not (Test-Path $VenvPython)) { throw "Không tạo được .venv. Kiểm tra lại cài đặt Python 3.14." }
     }
     $Python = $VenvPython
 }

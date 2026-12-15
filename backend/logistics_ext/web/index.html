@@ -4,19 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quản lý giao hàng nhiều điểm</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="topbar">
+<header class="topbar" id="auth-topbar">
   <div class="brand"><span class="logo" aria-hidden="true">▣</span><div><strong>Giao hàng nhiều điểm</strong><small>ETA và cảnh báo trễ hạn · TP.HCM</small></div></div>
-  <div class="topbar-right hidden" id="userbar">
-    <button class="icon-btn" id="b-bell" aria-label="Thông báo" aria-expanded="false">🔔<span id="bell-count" class="count hidden">0</span></button>
-    <span id="who" class="who"></span>
-    <button class="ghost small" id="b-logout">Đăng xuất</button>
-  </div>
 </header>
 
-<main>
+<main id="auth-main">
   <section id="auth" class="card narrow">
     <h2>Đăng nhập</h2>
     <div class="grid">
@@ -35,14 +33,30 @@
       <div class="actions"><button id="b-register">Tạo tài khoản</button></div>
     </div>
   </section>
-
-  <section id="notif-box" class="card hidden" aria-live="polite">
-    <div class="row-between"><h2>Thông báo</h2><button class="ghost small" id="b-readall">Đánh dấu đã đọc hết</button></div>
-    <div id="notifs"></div>
-  </section>
-
-  <section id="app" class="hidden"><div id="panels"></div></section>
 </main>
+
+<section id="app" class="hidden app-shell">
+  <aside class="sidebar">
+    <div class="sidebar-brand"><span class="logo" aria-hidden="true">▣</span><div><strong>Giao hàng nhiều điểm</strong><small>ETA & cảnh báo trễ hạn</small></div></div>
+    <div class="sidebar-section-label">Điều hướng</div>
+    <nav class="sidebar-nav" id="sidebar-nav"></nav>
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-user">
+      <div class="avatar" id="avatar-initial"></div>
+      <div><div class="who" id="who"></div><div class="role" id="who-role"></div></div>
+      <div style="flex:1"></div>
+      <button class="sidebar-bell" id="b-bell" aria-label="Thông báo" aria-expanded="false">🔔<span id="bell-count" class="count hidden">0</span></button>
+    </div>
+    <button class="ghost small b-logout" id="b-logout">Đăng xuất</button>
+  </aside>
+  <main>
+    <section id="notif-box" class="card hidden" aria-live="polite">
+      <div class="row-between"><h2>Thông báo</h2><button class="ghost small" id="b-readall">Đánh dấu đã đọc hết</button></div>
+      <div id="notifs"></div>
+    </section>
+    <div id="panels"></div>
+  </main>
+</section>
 
 <dialog id="dlg">
   <form method="dialog" id="dlg-form">
