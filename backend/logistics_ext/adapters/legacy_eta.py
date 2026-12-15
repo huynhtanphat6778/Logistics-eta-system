@@ -34,8 +34,19 @@ def create_trip(trip_id: str, vehicle_id: str, depot: Dict[str, float], stops: L
         raise ExtError(exc.status_code, str(exc.detail))
 
 
-def delete_trip(trip_id: str) -> None:
-    trip_state_service.delete_trip(trip_id)
+def delete_trip(trip_id: str) -> bool:
+    """True nếu đã xoá, False nếu trip_id không tồn tại."""
+    with trip_state_service.trip_lock(trip_id):
+        return trip_state_service.delete_trip(trip_id)
+
+
+def get_trip_status(trip_id: str) -> Dict[str, Any]:
+    """Trạng thái chuyến hiện tại (vị trí, ETA, rủi ro trễ...) — dùng cho cả REST polling cũ và WS mới."""
+    from app.api.v1.endpoints import get_trip_status as get_trip_status_endpoint
+    try:
+        return get_trip_status_endpoint(trip_id).model_dump(mode="json")
+    except HTTPException as exc:
+        raise ExtError(exc.status_code, str(exc.detail))
 
 
 def get_trip(trip_id: str) -> Optional[Dict[str, Any]]:

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSelector } from "react-redux";
 import {
   AlertTriangle,
   BrainCircuit,
@@ -11,13 +12,25 @@ import {
   Navigation,
   Play,
   RefreshCw,
+  RotateCcw,
   Route as RouteIcon,
   Send,
   Square,
+  Trash2,
   Truck,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 
-import { getTripReplay, getTripStatus, ingestGps, listTrips, resetTrip } from "../services/trackingApi";
+import {
+  deleteTrip,
+  getTripReplay,
+  getTripStatus,
+  ingestGps,
+  listTrips,
+  resetTrip,
+  tripStatusWsUrl,
+} from "../services/trackingApi";
 import LiveVehicleMap from "../components/LiveVehicleMap";
 import { ErrorAlert, Field, PageHeader, StatCard, SuccessAlert } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +39,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+
+const WS_RETRY_DELAY_MS = 3000;
 
 const TRIP_STATUS = {
   PLANNED: "Chưa xuất phát",
@@ -64,8 +79,13 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
   const [busy, setBusy] = useState(false);
   const [lastAction, setLastAction] = useState("");
   const [pingLog, setPingLog] = useState([]);
+  const [wsConnected, setWsConnected] = useState(false);
+  const queryClient = useQueryClient();
+  const user = useSelector((state) => state.auth.user);
+  const canManageTrip = user?.role === "staff" || user?.role === "admin";
 
-  // Server Cache: trạng thái chuyến đi, tự poll lại mỗi 10s (thay cho setInterval thủ công).
+  // Server Cache: trạng thái chuyến đi. WebSocket (bên dưới) đẩy cập nhật gần như tức thời;
+  // poll 10s chỉ là phương án dự phòng khi WS chưa kết nối được (mạng chặn WS, backend cũ...).
   const {
     data: status,
     error: statusQueryError,
@@ -73,7 +93,7 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
   } = useQuery({
     queryKey: ["trip-status", tripId],
     queryFn: () => getTripStatus(tripId),
-    refetchInterval: 10000,
+    refetchInterval: wsConnected ? false : 10000,
   });
   const error = actionError || statusQueryError?.message || "";
 
@@ -83,12 +103,83 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
     queryFn: listTrips,
   });
 
+  // Realtime: giữ 1 kết nối WebSocket cho tripId hiện tại, ghi thẳng dữ liệu nhận được vào
+  // Server Cache (React Query) của "trip-status" — các component dưới UI không cần biết có WS hay không.
+  useEffect(() => {
+    if (!tripId) return undefined;
+    let active = true;
+    let socket;
+    let retryTimer;
+
+    function connect() {
+      socket = new WebSocket(tripStatusWsUrl(tripId));
+      socket.onopen = () => {
+        if (active) setWsConnected(true);
+      };
+      socket.onmessage = (event) => {
+        if (!active) return;
+        try {
+          const data = JSON.parse(event.data);
+          if (data.error) return; // chuyến không tồn tại/đã bị xoá -> để poll xử lý hiển thị lỗi
+          queryClient.setQueryData(["trip-status", tripId], data);
+        } catch {
+          // bỏ qua message không parse được
+        }
+      };
+      const onDrop = () => {
+        if (!active) return;
+        setWsConnected(false);
+        retryTimer = setTimeout(connect, WS_RETRY_DELAY_MS);
+      };
+      socket.onclose = onDrop;
+      socket.onerror = () => socket.close();
+    }
+    connect();
+
+    return () => {
+      active = false;
+      clearTimeout(retryTimer);
+      socket?.close();
+    };
+  }, [tripId, queryClient]);
+
   useEffect(() => {
     if (status?.last_known_location) {
       setLat(String(status.last_known_location.lat));
       setLng(String(status.last_known_location.lng));
     }
   }, [status]);
+
+  async function resetTripNow() {
+    if (!window.confirm(`Đặt lại chuyến ${tripId} về lúc xuất phát? Tiến độ giao hiện tại sẽ mất.`)) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await resetTrip(tripId);
+      setLastAction(`Đã đặt lại chuyến ${tripId} về lúc xuất phát.`);
+      await refresh();
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteTripNow() {
+    if (!window.confirm(`Xoá hẳn chuyến ${tripId}? Không thể hoàn tác.`)) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await deleteTrip(tripId);
+      setLastAction(`Đã xoá chuyến ${tripId}.`);
+      queryClient.removeQueries({ queryKey: ["trip-status", tripId] });
+      await refetchTrips();
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     return () => {
@@ -212,10 +303,27 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
         title="Theo dõi chuyến giao"
         description="Giám sát vị trí phương tiện, tiến độ giao hàng và cảnh báo rủi ro trễ theo thời gian thực."
         actions={
-          <Button variant="outline" onClick={refresh}>
-            <RefreshCw />
-            Làm mới trạng thái
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={refresh} disabled={busy}>
+              <RefreshCw />
+              Làm mới trạng thái
+            </Button>
+            <Button variant="outline" onClick={resetTripNow} disabled={busy || !status || !!replay}>
+              <RotateCcw />
+              Đặt lại chuyến
+            </Button>
+            {canManageTrip && (
+              <Button
+                variant="outline"
+                onClick={deleteTripNow}
+                disabled={busy || !status || !!replay}
+                className="border-destructive/40 text-destructive hover:bg-destructive/10"
+              >
+                <Trash2 />
+                Xoá chuyến
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -253,11 +361,21 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
           </div>
 
           <span className="text-muted-foreground flex items-center gap-2 text-xs sm:text-sm">
-            <span className="relative flex size-2">
-              <span className="bg-success absolute inline-flex size-full animate-ping rounded-full opacity-75" />
-              <span className="bg-success relative inline-flex size-2 rounded-full" />
-            </span>
-            Tự cập nhật trạng thái mỗi 10 giây
+            {wsConnected ? (
+              <>
+                <span className="relative flex size-2">
+                  <span className="bg-success absolute inline-flex size-full animate-ping rounded-full opacity-75" />
+                  <span className="bg-success relative inline-flex size-2 rounded-full" />
+                </span>
+                <Wifi className="text-success size-3.5" />
+                Theo dõi realtime (WebSocket)
+              </>
+            ) : (
+              <>
+                <WifiOff className="text-warning size-3.5" />
+                Mất kết nối realtime — tự cập nhật mỗi 10 giây (dự phòng)
+              </>
+            )}
           </span>
         </CardContent>
         {savedTrips.length > 0 && (
