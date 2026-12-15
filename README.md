@@ -40,7 +40,7 @@ Thêm `-NoOsrm` / `--no-osrm` để không bật OSRM riêng, `-NoVenv` / `--no-
 
 Hoặc chạy từng phần:
 
-**Backend** (Python 3.12):
+**Backend** (Python 3.14):
 ```bash
 cd backend
 pip install -r requirements.txt

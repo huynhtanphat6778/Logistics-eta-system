@@ -45,16 +45,34 @@ $("b-login").onclick = run(async () => {
 $("l-pass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("b-login").click(); });
 function logout() {
   token = me = null; clearInterval(simTimer); clearInterval(pollTimer);
-  for (const id of ["app", "notif-box", "userbar"]) $(id).classList.add("hidden"); $("auth").classList.remove("hidden"); $("who").textContent = "";
+  $("app").classList.add("hidden"); $("auth-main").classList.remove("hidden"); $("auth-topbar").classList.remove("hidden");
+  $("auth").classList.remove("hidden"); $("who").textContent = ""; $("who-role").textContent = ""; $("avatar-initial").textContent = "";
 }
 $("b-logout").onclick = logout;
 $("b-bell").onclick = () => { const box = $("notif-box"); box.classList.toggle("hidden"); $("b-bell").setAttribute("aria-expanded", String(!box.classList.contains("hidden"))); };
 $("b-readall").onclick = run(async () => { await api("/notifications/read-all", { method: "POST" }); await loadNotifs(); });
 const ROLE = { admin: "Quản trị", staff: "Nhân viên", shipper: "Shipper", customer: "Khách hàng" };
 function show() {
-  $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); $("userbar").classList.remove("hidden");
-  $("who").textContent = `${me.full_name} · ${ROLE[me.role]}`; render();
+  $("auth-main").classList.add("hidden"); $("auth-topbar").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("who").textContent = me.full_name; $("who-role").textContent = ROLE[me.role];
+  $("avatar-initial").textContent = (me.full_name || "?").trim().charAt(0).toUpperCase();
+  render();
   clearInterval(pollTimer); pollTimer = setInterval(() => run(loadNotifs)(), 15000);
+}
+// Tự dựng menu sidebar từ tiêu đề (h2) của các panel vừa render, cuộn mượt tới panel khi bấm.
+function buildSidebarNav() {
+  const nav = $("sidebar-nav"); if (!nav) return;
+  const panels = [...document.querySelectorAll("#panels > .panel")];
+  nav.innerHTML = panels.map((p, i) => {
+    const title = p.querySelector("h2")?.textContent || `Mục ${i + 1}`;
+    if (!p.id) p.id = "panel-" + i;
+    return `<a href="#${p.id}" class="${i === 0 ? "active" : ""}"><span class="dot"></span>${esc(title)}</a>`;
+  }).join("");
+  nav.querySelectorAll("a").forEach((a) => (a.onclick = (e) => {
+    e.preventDefault();
+    document.getElementById(a.getAttribute("href").slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    nav.querySelectorAll("a").forEach((x) => x.classList.remove("active")); a.classList.add("active");
+  }));
 }
 
 // ---------- thông báo ----------
@@ -63,7 +81,7 @@ async function loadNotifs() {
   const c = $("bell-count"); c.textContent = unread > 99 ? "99+" : unread; c.classList.toggle("hidden", unread === 0);
   $("notifs").innerHTML = list.length ? list.slice(0, 20).map((n) => `<div class="item"><div class="top"><b>${esc(n.title)}</b><span class="muted">${fmtTime(n.created_at)}</span></div>${esc(n.message)} ${n.is_read ? "" : '<span class="badge b-bad">mới</span>'}</div>`).join("") : '<div class="empty">Chưa có thông báo.</div>';
 }
-async function render() { await loadNotifs(); await ({ customer: renderCustomer, staff: renderStaff, admin: renderStaff, shipper: renderShipper })[me.role](); }
+async function render() { await loadNotifs(); await ({ customer: renderCustomer, staff: renderStaff, admin: renderStaff, shipper: renderShipper })[me.role](); buildSidebarNav(); }
 
 // ---------- thành phần dùng chung ----------
 function stepper(status) {

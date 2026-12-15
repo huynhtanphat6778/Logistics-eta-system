@@ -20,11 +20,9 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            python-version: "3.11"
-          - os: ubuntu-latest
-            python-version: "3.12"
+            python-version: "3.14"
           - os: windows-latest
-            python-version: "3.12"
+            python-version: "3.14"
     steps:
       - name: Checkout repository (SHA-256)
         run: |
@@ -49,7 +47,7 @@ jobs:
         working-directory: backend
         env:
           OSRM_BASE_URL: http://127.0.0.1:9
-          TRIP_DB_PATH: :memory:
+          TRIP_DB_PATH: ":memory:"
         run: python -m pytest -q --cov=app --cov=src --cov-fail-under=90
 
   frontend:
