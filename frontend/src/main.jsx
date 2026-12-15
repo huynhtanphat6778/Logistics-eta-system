@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider, useDispatch, useSelector } from "react-redux";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -10,6 +10,7 @@ import {
   Clock,
   Gauge,
   Home,
+  Loader2,
   LogOut,
   MapPinned,
   Moon,
@@ -25,14 +26,19 @@ import {
   Waypoints,
 } from "lucide-react";
 
+// AuthPage là màn hình đầu tiên khi chưa đăng nhập -> tải ngay, không lazy (tránh nháy màn hình chờ).
+// Các trang còn lại chỉ tải khi người dùng thật sự vào (code-splitting theo route, xem lazyPages.js),
+// giảm bundle chính ban đầu — đặc biệt các trang có bản đồ (maplibre-gl) hoặc biểu đồ nặng.
 import AuthPage from "./pages/AuthPage";
-import HomeDashboardPage from "./pages/HomeDashboardPage";
-import RouteComparePage from "./pages/RouteComparePage";
-import TrafficDashboard from "./pages/TrafficDashboard";
-import MultiStopPage from "./pages/MultiStopPage";
-import LiveTrackingPage from "./pages/LiveTrackingPage";
-import ModelEvaluationPage from "./pages/ModelEvaluationPage";
-import ShipperApprovalPage from "./pages/ShipperApprovalPage";
+import {
+  HomeDashboardPage,
+  LiveTrackingPage,
+  ModelEvaluationPage,
+  MultiStopPage,
+  RouteComparePage,
+  ShipperApprovalPage,
+  TrafficDashboard,
+} from "./pages/lazyPages";
 import { logoutUser } from "./services/authService";
 import { listTrips } from "./services/trackingApi";
 import { Button } from "@/components/ui/button";
@@ -685,16 +691,25 @@ function App() {
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
-          <ActiveComponent
-            user={user}
-            onNavigate={setPageAction}
-            onOpenTrip={openTrip}
-            onOpenTraffic={openTraffic}
-            onReroute={handleReroute}
-            rerouteSeed={rerouteSeed}
-            trafficFilter={trafficFilter}
-            openTripId={openTripId}
-          />
+          <Suspense
+            fallback={
+              <div className="text-muted-foreground flex h-64 items-center justify-center gap-2 text-sm">
+                <Loader2 className="size-4 animate-spin" />
+                Đang tải trang…
+              </div>
+            }
+          >
+            <ActiveComponent
+              user={user}
+              onNavigate={setPageAction}
+              onOpenTrip={openTrip}
+              onOpenTraffic={openTraffic}
+              onReroute={handleReroute}
+              rerouteSeed={rerouteSeed}
+              trafficFilter={trafficFilter}
+              openTripId={openTripId}
+            />
+          </Suspense>
         </main>
       </div>
     </div>
