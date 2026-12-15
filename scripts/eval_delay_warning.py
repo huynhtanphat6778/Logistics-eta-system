@@ -22,6 +22,13 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+
+# Script in báo cáo tiếng Việt (có dấu) ra stdout. Trên Windows, console mặc định dùng codepage
+# cp1252/charmap (không phải UTF-8) nên print() có thể ném UnicodeEncodeError với ký tự có dấu
+# (vd. "Đ"). Ép stdout/stderr sang UTF-8 ngay từ đầu để chạy nhất quán trên mọi hệ điều hành.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
