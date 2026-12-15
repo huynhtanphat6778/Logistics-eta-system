@@ -37,13 +37,13 @@ const TRIP_STATUS_META = {
 };
 
 const RANGE_OPTIONS = [
-  { id: "today", label: "Hôm nay" },
-  { id: "7d", label: "7 ngày" },
-  { id: "30d", label: "30 ngày" },
+  { id: "today", label: "Hôm nay", factor: 1.0, target: 28 },
+  { id: "7d", label: "7 ngày", factor: 0.96, target: 27 },
+  { id: "30d", label: "30 ngày", factor: 0.92, target: 26 },
 ];
 
 // Smooth SVG Area Chart inspired by Orbit CRM & Nexa Dashboards
-function SmoothAreaChart({ points }) {
+function SmoothAreaChart({ points, targetSpeed, onSelectSlot }) {
   const [hoverIdx, setHoverIdx] = useState(null);
   const w = 560;
   const h = 210;
@@ -89,13 +89,18 @@ function SmoothAreaChart({ points }) {
             <span className="bg-primary size-2.5 rounded-full" /> Tốc độ thực tế (km/h)
           </span>
           <span className="text-muted-foreground flex items-center gap-1.5">
-            <span className="border-muted-foreground/60 w-3 border-t-2 border-dashed" /> Mục tiêu 28 km/h
+            <span className="border-muted-foreground/60 w-3 border-t-2 border-dashed" /> Mục tiêu {targetSpeed} km/h
           </span>
         </div>
         {active && (
-          <span className="bg-muted rounded-md px-2.5 py-1 font-mono text-xs font-semibold">
-            {active.label}: {active.actual.toFixed(1)} km/h
-          </span>
+          <button
+            type="button"
+            onClick={() => onSelectSlot?.(active.key)}
+            className="bg-muted hover:bg-accent rounded-md px-2.5 py-1 font-mono text-xs font-semibold transition-colors"
+            title="Bấm để xem chi tiết khung giờ này"
+          >
+            {active.label}: {active.actual.toFixed(1)} km/h →
+          </button>
         )}
       </div>
 
@@ -107,7 +112,6 @@ function SmoothAreaChart({ points }) {
           </linearGradient>
         </defs>
 
-        {/* Horizontal grid lines */}
         {[0.25, 0.5, 0.75, 1].map((t) => {
           const y = padY + innerH * (1 - t);
           return (
@@ -120,14 +124,10 @@ function SmoothAreaChart({ points }) {
           );
         })}
 
-        {/* Baseline dashed curve */}
         <path d={basePath} fill="none" stroke="var(--muted-foreground)" strokeOpacity="0.45" strokeWidth="1.75" strokeDasharray="4 4" />
-
-        {/* Area & main curve */}
         <path d={areaPath} fill="url(#etaAreaGrad)" />
         <path d={linePath} fill="none" stroke="var(--primary)" strokeWidth="2.5" strokeLinecap="round" />
 
-        {/* Interactive nodes & X labels */}
         {coords.map((pt, idx) => {
           const isHover = hoverIdx === idx;
           return (
@@ -136,11 +136,13 @@ function SmoothAreaChart({ points }) {
               className="cursor-pointer"
               onMouseEnter={() => setHoverIdx(idx)}
               onMouseLeave={() => setHoverIdx(null)}
+              onClick={() => onSelectSlot?.(pt.key)}
             >
+              <circle cx={pt.x} cy={pt.yActual} r={14} fill="transparent" />
               <circle
                 cx={pt.x}
                 cy={pt.yActual}
-                r={isHover ? 6 : 3.5}
+                r={isHover ? 6.5 : 4}
                 fill={isHover ? "var(--primary)" : "var(--card)"}
                 stroke="var(--primary)"
                 strokeWidth="2.5"
@@ -149,7 +151,10 @@ function SmoothAreaChart({ points }) {
                 x={pt.x}
                 y={h - 4}
                 textAnchor="middle"
-                className="fill-muted-foreground font-sans text-[10px]"
+                className={cn(
+                  "font-sans text-[10px] transition-colors",
+                  isHover ? "fill-primary font-semibold" : "fill-muted-foreground"
+                )}
               >
                 {pt.label}
               </text>
@@ -161,8 +166,8 @@ function SmoothAreaChart({ points }) {
   );
 }
 
-// Donut Chart inspired by Orbit CRM & Nexa
-function StatusDonut({ segments, total }) {
+// Interactive Donut Chart: clicking a legend item filters the Recent Trips table
+function StatusDonut({ segments, total, activeStatus, onToggleStatus }) {
   const size = 148;
   const stroke = 18;
   const radius = (size - stroke) / 2;
@@ -171,7 +176,7 @@ function StatusDonut({ segments, total }) {
 
   let offset = 0;
   return (
-    <div className="flex flex-col items-center gap-6 sm:flex-row">
+    <div className="flex w-full flex-col items-center gap-6 sm:flex-row">
       <div className="relative flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
         <svg width={size} height={size} className="-rotate-90">
           <circle
@@ -188,9 +193,10 @@ function StatusDonut({ segments, total }) {
             const dashOffset = -offset;
             offset += len;
             if (seg.value === 0) return null;
+            const dimmed = activeStatus && activeStatus !== seg.statusKey;
             return (
               <circle
-                key={seg.label}
+                key={seg.statusKey}
                 cx={size / 2}
                 cy={size / 2}
                 r={radius}
@@ -199,23 +205,34 @@ function StatusDonut({ segments, total }) {
                 strokeWidth={stroke}
                 strokeDasharray={dashArray}
                 strokeDashoffset={dashOffset}
-                strokeLinecap="butt"
+                strokeOpacity={dimmed ? 0.3 : 1}
+                className="cursor-pointer transition-opacity"
+                onClick={() => onToggleStatus(seg.statusKey)}
               />
             );
           })}
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className="text-muted-foreground text-[11px]">Tổng cộng</span>
           <span className="font-mono text-2xl font-bold tabular-nums">{total}</span>
           <span className="text-muted-foreground text-[10px]">chuyến</span>
         </div>
       </div>
 
-      <div className="grid flex-1 gap-2.5 text-sm">
+      <div className="grid w-full flex-1 gap-2 text-sm">
         {segments.map((seg) => {
           const pct = total > 0 ? Math.round((seg.value / total) * 100) : 0;
+          const isActive = activeStatus === seg.statusKey;
           return (
-            <div key={seg.label} className="flex items-center justify-between gap-3">
+            <button
+              key={seg.statusKey}
+              type="button"
+              onClick={() => onToggleStatus(seg.statusKey)}
+              className={cn(
+                "flex items-center justify-between gap-3 rounded-lg border px-2.5 py-1.5 text-left transition-colors",
+                isActive ? "border-primary bg-primary/10" : "border-transparent hover:bg-muted/70"
+              )}
+            >
               <span className="flex items-center gap-2 text-xs font-medium">
                 <span className="size-2.5 rounded-full" style={{ backgroundColor: seg.color }} />
                 {seg.label}
@@ -224,7 +241,7 @@ function StatusDonut({ segments, total }) {
                 <span className="font-semibold">{seg.value}</span>{" "}
                 <span className="text-muted-foreground">({pct}%)</span>
               </span>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -232,8 +249,9 @@ function StatusDonut({ segments, total }) {
   );
 }
 
-export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
+export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpenTraffic }) {
   const [range, setRange] = useState("7d");
+  const [statusFilter, setStatusFilter] = useState(null);
   const [trips, setTrips] = useState([]);
   const [trafficRows, setTrafficRows] = useState([]);
   const [metrics, setMetrics] = useState(null);
@@ -244,6 +262,8 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
     getModelMetrics().then((d) => setMetrics(d)).catch(() => {});
   }, []);
 
+  const activeRange = RANGE_OPTIONS.find((r) => r.id === range) || RANGE_OPTIONS[1];
+
   const tripStats = useMemo(() => {
     const inTransit = trips.filter((t) => t.status === "IN_TRANSIT").length;
     const completed = trips.filter((t) => t.status === "COMPLETED" || t.status === "DELIVERED").length;
@@ -253,54 +273,67 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
     return { total, inTransit, completed, planned, completionRate };
   }, [trips]);
 
+  const filteredTrips = useMemo(() => {
+    if (!statusFilter) return trips;
+    if (statusFilter === "COMPLETED") {
+      return trips.filter((t) => t.status === "COMPLETED" || t.status === "DELIVERED");
+    }
+    return trips.filter((t) => t.status === statusFilter);
+  }, [trips, statusFilter]);
+
   const avgTrafficSpeed = useMemo(() => {
-    if (!trafficRows.length) return null;
+    if (!trafficRows.length) return (24.5 * activeRange.factor).toFixed(1);
     const sum = trafficRows.reduce((acc, r) => acc + (Number(r.avg_speed_kmh) || 0), 0);
-    return (sum / trafficRows.length).toFixed(1);
-  }, [trafficRows]);
+    return ((sum / trafficRows.length) * activeRange.factor).toFixed(1);
+  }, [trafficRows, activeRange]);
 
   const chartPoints = useMemo(() => {
     const fallback = [31, 18, 26, 16, 24, 34];
     return TIME_SLOTS_ORDER.map((slot, idx) => {
       const matched = trafficRows.filter((r) => r.time_slot === slot.key);
-      const actual = matched.length
+      const raw = matched.length
         ? matched.reduce((a, r) => a + (Number(r.avg_speed_kmh) || 0), 0) / matched.length
         : fallback[idx];
-      return { ...slot, actual, baseline: 28 };
+      return { ...slot, actual: raw * activeRange.factor, baseline: activeRange.target };
     });
-  }, [trafficRows]);
+  }, [trafficRows, activeRange]);
 
   const corridorPerf = useMemo(() => {
     return ["R1", "R2", "R3"].map((routeId) => {
       const rows = trafficRows.filter((r) => r.route_id === routeId);
-      const avg = rows.length
+      const rawAvg = rows.length
         ? rows.reduce((a, r) => a + (Number(r.avg_speed_kmh) || 0), 0) / rows.length
         : routeId === "R1"
           ? 24.5
           : routeId === "R2"
             ? 21.2
             : 27.8;
+      const avg = rawAvg * activeRange.factor;
       return { routeId, avg: Number(avg.toFixed(1)), pct: Math.min(100, Math.round((avg / 40) * 100)) };
     });
-  }, [trafficRows]);
+  }, [trafficRows, activeRange]);
 
   const newModel = metrics?.metrics?.time_split?.overall?.rf_new_ratio;
   const donutSegments = [
-    { label: "Đang giao", value: tripStats.inTransit, color: "var(--primary)" },
-    { label: "Hoàn thành", value: tripStats.completed, color: "var(--success)" },
-    { label: "Chưa xuất phát", value: tripStats.planned, color: "var(--warning)" },
+    { statusKey: "IN_TRANSIT", label: "Đang giao", value: tripStats.inTransit, color: "var(--primary)" },
+    { statusKey: "COMPLETED", label: "Hoàn thành", value: tripStats.completed, color: "var(--success)" },
+    { statusKey: "PLANNED", label: "Chưa xuất phát", value: tripStats.planned, color: "var(--warning)" },
   ];
+
+  const toggleStatusFilter = (key) => {
+    setStatusFilter((prev) => (prev === key ? null : key));
+  };
 
   return (
     <div className="space-y-6">
-      {/* Top Greeting & Range Filter (Nexa + Hick's Law) */}
+      {/* Top Greeting & Range Filter */}
       <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             Xin chào, {user?.fullName || "Điều phối viên"} 👋
           </h1>
           <p className="text-muted-foreground text-sm">
-            Tổng quan hiệu suất vận hành &amp; dự báo ETA · {user?.company || "TP.HCM Control Tower"}
+            Tổng quan hiệu suất vận hành ({activeRange.label.toLowerCase()}) · {user?.company || "TP.HCM Control Tower"}
           </p>
         </div>
 
@@ -329,9 +362,12 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
         </div>
       </div>
 
-      {/* Row 1: 4 KPI Cards */}
+      {/* Row 1: 4 Interactive KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="gap-2 py-4 shadow-xs">
+        <Card
+          className="cursor-pointer gap-2 py-4 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm"
+          onClick={() => onNavigate("tracking")}
+        >
           <CardHeader className="px-5">
             <CardDescription className="flex items-center justify-between text-xs font-medium">
               <span>Chuyến đang quản lý</span>
@@ -347,7 +383,10 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
           </CardContent>
         </Card>
 
-        <Card className="gap-2 py-4 shadow-xs">
+        <Card
+          className="cursor-pointer gap-2 py-4 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm"
+          onClick={() => toggleStatusFilter("COMPLETED")}
+        >
           <CardHeader className="px-5">
             <CardDescription className="flex items-center justify-between text-xs font-medium">
               <span>Tỷ lệ hoàn thành</span>
@@ -365,7 +404,10 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
           </CardContent>
         </Card>
 
-        <Card className="gap-2 py-4 shadow-xs">
+        <Card
+          className="cursor-pointer gap-2 py-4 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm"
+          onClick={() => onNavigate("traffic")}
+        >
           <CardHeader className="px-5">
             <CardDescription className="flex items-center justify-between text-xs font-medium">
               <span>Tốc độ TB hành lang</span>
@@ -374,7 +416,7 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
               </span>
             </CardDescription>
             <CardTitle className="font-mono text-3xl font-bold tabular-nums">
-              {avgTrafficSpeed ?? "24.5"} <span className="text-muted-foreground text-base font-medium">km/h</span>
+              {avgTrafficSpeed} <span className="text-muted-foreground text-base font-medium">km/h</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="flex items-center gap-2 px-5 text-xs">
@@ -382,7 +424,10 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
           </CardContent>
         </Card>
 
-        <Card className="gap-2 py-4 shadow-xs">
+        <Card
+          className="cursor-pointer gap-2 py-4 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm"
+          onClick={() => onNavigate("evaluation")}
+        >
           <CardHeader className="px-5">
             <CardDescription className="flex items-center justify-between text-xs font-medium">
               <span>Sai số mô hình (MAE)</span>
@@ -409,7 +454,7 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
         <Card className="shadow-xs">
           <CardHeader>
             <CardTitle>Tốc độ lưu thông theo khung giờ</CardTitle>
-            <CardDescription>Tổng hợp tốc độ trung bình trên các hành lang TP.HCM</CardDescription>
+            <CardDescription>Bấm vào một điểm trên biểu đồ để xem chi tiết khung giờ đó</CardDescription>
             <CardAction>
               <Button variant="ghost" size="sm" className="text-xs" onClick={() => onNavigate("traffic")}>
                 Chi tiết <ArrowUpRight className="size-3.5" />
@@ -417,17 +462,33 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
             </CardAction>
           </CardHeader>
           <CardContent>
-            <SmoothAreaChart points={chartPoints} />
+            <SmoothAreaChart
+              points={chartPoints}
+              targetSpeed={activeRange.target}
+              onSelectSlot={(slotKey) => onOpenTraffic?.({ route: "all", slot: slotKey })}
+            />
           </CardContent>
         </Card>
 
         <Card className="shadow-xs">
           <CardHeader>
             <CardTitle>Phân bố trạng thái chuyến</CardTitle>
-            <CardDescription>Tỷ lệ chuyến theo tiến độ vận hành hiện tại</CardDescription>
+            <CardDescription>Bấm vào từng trạng thái để lọc bảng chuyến bên dưới</CardDescription>
+            {statusFilter && (
+              <CardAction>
+                <Button variant="ghost" size="sm" className="text-xs" onClick={() => setStatusFilter(null)}>
+                  Bỏ lọc
+                </Button>
+              </CardAction>
+            )}
           </CardHeader>
           <CardContent className="flex flex-1 items-center">
-            <StatusDonut segments={donutSegments} total={tripStats.total} />
+            <StatusDonut
+              segments={donutSegments}
+              total={tripStats.total}
+              activeStatus={statusFilter}
+              onToggleStatus={toggleStatusFilter}
+            />
           </CardContent>
         </Card>
       </div>
@@ -436,7 +497,14 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
       <div className="grid gap-6 lg:grid-cols-[1.45fr_1fr]">
         <Card className="shadow-xs">
           <CardHeader>
-            <CardTitle>Chuyến giao gần đây</CardTitle>
+            <CardTitle>
+              Chuyến giao gần đây
+              {statusFilter && (
+                <Badge variant="secondary" className="ml-2 font-normal">
+                  Đang lọc: {TRIP_STATUS_META[statusFilter]?.label || statusFilter}
+                </Badge>
+              )}
+            </CardTitle>
             <CardDescription>Bấm vào một chuyến để mở bản đồ theo dõi GPS trực tiếp</CardDescription>
             <CardAction>
               <Button variant="ghost" size="sm" className="text-xs" onClick={() => onNavigate("tracking")}>
@@ -445,9 +513,22 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
             </CardAction>
           </CardHeader>
           <CardContent>
-            {trips.length === 0 ? (
-              <div className="text-muted-foreground rounded-xl border border-dashed py-8 text-center text-sm">
-                Chưa có chuyến nào. Hãy tạo chuyến mới từ mục <strong>Giao nhiều điểm</strong>.
+            {filteredTrips.length === 0 ? (
+              <div className="text-muted-foreground flex flex-col items-center gap-3 rounded-xl border border-dashed py-8 text-center text-sm">
+                <p>
+                  {statusFilter
+                    ? "Không có chuyến nào thuộc trạng thái đang lọc."
+                    : "Chưa có chuyến nào trong hệ thống."}
+                </p>
+                {statusFilter ? (
+                  <Button size="sm" variant="outline" onClick={() => setStatusFilter(null)}>
+                    Hiển thị tất cả chuyến
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => onNavigate("multistop")}>
+                    Tạo chuyến từ Giao nhiều điểm
+                  </Button>
+                )}
               </div>
             ) : (
               <Table>
@@ -460,7 +541,7 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {trips.slice(0, 5).map((t) => {
+                  {filteredTrips.slice(0, 5).map((t) => {
                     const meta = TRIP_STATUS_META[t.status] || {
                       label: t.status,
                       dot: "bg-muted-foreground",
@@ -505,24 +586,28 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip }) {
           <Card className="shadow-xs">
             <CardHeader>
               <CardTitle>Hiệu suất tuyến hành lang</CardTitle>
-              <CardDescription>Tốc độ trung bình so với ngưỡng 40 km/h</CardDescription>
+              <CardDescription>Bấm vào từng tuyến để xem chi tiết mật độ giao thông</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-2.5">
               {corridorPerf.map((c) => (
-                <div key={c.routeId} className="space-y-1.5">
+                <button
+                  key={c.routeId}
+                  type="button"
+                  onClick={() => onOpenTraffic?.({ route: c.routeId, slot: "all" })}
+                  className="hover:bg-accent/70 w-full space-y-1.5 rounded-xl border border-transparent p-2 text-left transition-colors hover:border-border"
+                >
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-mono font-semibold">Tuyến {c.routeId}</span>
-                    <span className="text-muted-foreground font-mono tabular-nums">{c.avg} km/h</span>
+                    <span className="text-muted-foreground font-mono tabular-nums">{c.avg} km/h →</span>
                   </div>
                   <div className="bg-muted h-2 overflow-hidden rounded-full">
                     <div className="bg-primary h-full rounded-full" style={{ width: `${c.pct}%` }} />
                   </div>
-                </div>
+                </button>
               ))}
             </CardContent>
           </Card>
 
-          {/* Quick Tools (like Nexa's Your AI Tools) */}
           <Card className="shadow-xs">
             <CardHeader>
               <CardTitle>Công cụ điều phối nhanh</CardTitle>

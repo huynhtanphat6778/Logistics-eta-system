@@ -1,12 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Bell,
+  Building2,
   ChartColumn,
+  CheckCheck,
   Clock,
   Gauge,
   Home,
   LogOut,
+  Mail,
   MapPinned,
   Moon,
   PanelLeftClose,
@@ -92,9 +95,24 @@ const NAV_GROUPS = [
 
 const ALL_PAGES = NAV_GROUPS.flatMap((g) => g.items);
 
-const NOTIFICATIONS = [
-  { id: 1, title: "Mô hình RF mới sẵn sàng", desc: "Hệ số kẹt xe × OSRM đang hoạt động", time: "Vừa xong" },
-  { id: 2, title: "Cảnh báo cao điểm chiều", desc: "Tuyến R2 lưu thông chậm tại Bình Thạnh", time: "15 phút trước" },
+const INITIAL_NOTIFICATIONS = [
+  {
+    id: 1,
+    title: "Mô hình RF mới sẵn sàng",
+    desc: "Hệ số kẹt xe × OSRM đang hoạt động",
+    time: "Vừa xong",
+    targetPage: "evaluation",
+    unread: true,
+  },
+  {
+    id: 2,
+    title: "Cảnh báo cao điểm chiều",
+    desc: "Xem mật độ tuyến R2 tại Bình Thạnh",
+    time: "15 phút trước",
+    targetPage: "traffic",
+    targetFilter: { route: "R2", slot: "cao_diem_chieu" },
+    unread: true,
+  },
 ];
 
 function useHcmcClock() {
@@ -115,12 +133,16 @@ function App() {
   const [page, setPage] = useState("home");
   const [collapsed, setCollapsed] = useState(false);
   const [showNotif, setShowNotif] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const [trafficFilter, setTrafficFilter] = useState(null);
   const [dark, setDark] = useState(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("logistics-theme") === "dark";
   });
   const [openTripId, setOpenTripId] = useState(null);
   const hcmcTime = useHcmcClock();
+  const headerRef = useRef(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -128,15 +150,49 @@ function App() {
     localStorage.setItem("logistics-theme", dark ? "dark" : "light");
   }, [dark]);
 
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (headerRef.current && !headerRef.current.contains(e.target)) {
+        setShowNotif(false);
+        setShowProfile(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
   const openTrip = (tripId) => {
     setOpenTripId(tripId);
     setPage("tracking");
   };
 
+  const openTraffic = ({ route = "all", slot = "all" } = {}) => {
+    setTrafficFilter({ route, slot, ts: Date.now() });
+    setPage("traffic");
+  };
+
   const handleLogout = () => {
     logoutUser();
     setUser(null);
+    setShowProfile(false);
+    setShowNotif(false);
     setPage("home");
+  };
+
+  const unreadCount = notifications.filter((n) => n.unread).length;
+
+  const handleNotifClick = (notif) => {
+    setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, unread: false } : n)));
+    setShowNotif(false);
+    if (notif.targetFilter) {
+      openTraffic(notif.targetFilter);
+    } else if (notif.targetPage) {
+      setPage(notif.targetPage);
+    }
+  };
+
+  const markAllRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
   };
 
   if (!user) {
@@ -157,16 +213,19 @@ function App() {
 
   return (
     <div className="bg-background text-foreground flex min-h-screen">
-      {/* Desktop Control Tower Sidebar (Grouped per Law of Proximity & Orbit CRM) */}
+      {/* Desktop Control Tower Sidebar */}
       <aside
         className={cn(
           "bg-card sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-all duration-200 lg:flex",
           collapsed ? "w-[74px]" : "w-[264px]"
         )}
       >
-        {/* Brand */}
         <div className="flex h-16 items-center justify-between border-b px-4">
-          <div className={cn("flex items-center gap-3 overflow-hidden", collapsed && "justify-center")}>
+          <button
+            type="button"
+            onClick={() => setPage("home")}
+            className={cn("flex items-center gap-3 overflow-hidden text-left", collapsed && "justify-center")}
+          >
             <div className="bg-primary text-primary-foreground flex size-9 shrink-0 items-center justify-center rounded-xl shadow-xs">
               <MapPinned className="size-5" />
             </div>
@@ -176,7 +235,7 @@ function App() {
                 <p className="text-muted-foreground truncate font-mono text-[10px]">CONTROL TOWER · HCMC</p>
               </div>
             )}
-          </div>
+          </button>
           {!collapsed && (
             <Button
               variant="ghost"
@@ -190,7 +249,6 @@ function App() {
           )}
         </div>
 
-        {/* Grouped Navigation */}
         <nav className="flex-1 space-y-5 overflow-y-auto p-3" aria-label="Điều hướng chức năng">
           {collapsed && (
             <Button
@@ -229,10 +287,7 @@ function App() {
                     )}
                   >
                     {active && (
-                      <span
-                        aria-hidden
-                        className="bg-primary absolute top-2 bottom-2 left-0 w-1 rounded-r-full"
-                      />
+                      <span aria-hidden className="bg-primary absolute top-2 bottom-2 left-0 w-1 rounded-r-full" />
                     )}
                     <Icon
                       className={cn(
@@ -255,7 +310,6 @@ function App() {
           ))}
         </nav>
 
-        {/* Bottom Sidebar Card (Nexa style) + Live Clock */}
         <div className="space-y-2.5 border-t p-3">
           {!collapsed && (
             <div className="bg-muted/60 space-y-2 rounded-xl border p-3">
@@ -297,12 +351,11 @@ function App() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Utility Header (Orbit CRM + Nexa) */}
-        <header className="bg-card/85 sticky top-0 z-30 border-b backdrop-blur-md">
+        <header ref={headerRef} className="bg-card/85 sticky top-0 z-30 border-b backdrop-blur-md">
           <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-2.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center justify-between gap-3">
               {/* Mobile Brand */}
-              <div className="flex items-center gap-2.5 lg:hidden">
+              <button type="button" onClick={() => setPage("home")} className="flex items-center gap-2.5 text-left lg:hidden">
                 <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-lg">
                   <MapPinned className="size-4" />
                 </div>
@@ -310,11 +363,17 @@ function App() {
                   <p className="text-sm font-bold tracking-tight">Logistics ETA</p>
                   <p className="text-muted-foreground font-mono text-[10px]">CONTROL TOWER</p>
                 </div>
-              </div>
+              </button>
 
               {/* Desktop Breadcrumb */}
               <div className="hidden items-center gap-2 text-sm lg:flex">
-                <span className="text-muted-foreground">Bảng điều khiển</span>
+                <button
+                  type="button"
+                  onClick={() => setPage("home")}
+                  className="text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Bảng điều khiển
+                </button>
                 <span className="text-muted-foreground/50">/</span>
                 <span className="font-semibold">{activePage.label}</span>
               </div>
@@ -358,40 +417,56 @@ function App() {
               })}
             </nav>
 
-            {/* Desktop Right Utility Controls (Bell, Theme, User Avatar & Logout) */}
+            {/* Desktop Right Utility Controls */}
             <div className="hidden items-center gap-2 lg:flex">
+              {/* Notifications */}
               <div className="relative">
                 <Button
                   variant="outline"
                   size="icon-sm"
-                  onClick={() => setShowNotif((v) => !v)}
+                  onClick={() => {
+                    setShowNotif((v) => !v);
+                    setShowProfile(false);
+                  }}
                   aria-label="Thông báo"
                   className="relative"
                 >
                   <Bell className="size-4" />
-                  <span className="bg-primary absolute -top-0.5 -right-0.5 size-2 rounded-full" />
+                  {unreadCount > 0 && (
+                    <span className="bg-primary absolute -top-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-card" />
+                  )}
                 </Button>
                 {showNotif && (
                   <div className="bg-popover text-popover-foreground absolute right-0 mt-2 w-80 rounded-xl border p-3 shadow-lg">
                     <div className="mb-2 flex items-center justify-between">
-                      <p className="text-xs font-semibold">Thông báo hệ thống</p>
-                      <button
-                        type="button"
-                        onClick={() => setShowNotif(false)}
-                        className="text-muted-foreground hover:text-foreground text-[11px]"
-                      >
-                        Đóng
-                      </button>
+                      <p className="text-xs font-semibold">Thông báo ({unreadCount} mới)</p>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllRead}
+                          className="text-primary flex items-center gap-1 text-[11px] font-medium hover:underline"
+                        >
+                          <CheckCheck className="size-3" /> Đánh dấu đã đọc
+                        </button>
+                      )}
                     </div>
                     <div className="space-y-2">
-                      {NOTIFICATIONS.map((n) => (
-                        <div key={n.id} className="bg-muted/50 rounded-lg p-2.5 text-xs">
+                      {notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => handleNotifClick(n)}
+                          className={cn(
+                            "w-full rounded-lg p-2.5 text-left text-xs transition-colors hover:bg-accent",
+                            n.unread ? "bg-primary/8 border border-primary/20" : "bg-muted/40"
+                          )}
+                        >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold">{n.title}</span>
                             <span className="text-muted-foreground text-[10px]">{n.time}</span>
                           </div>
                           <p className="text-muted-foreground mt-0.5">{n.desc}</p>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -409,24 +484,50 @@ function App() {
 
               <div className="bg-border mx-1 h-5 w-px" />
 
-              <div className="flex items-center gap-2.5">
-                <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-full font-mono text-xs font-bold">
-                  {user.avatarInitials}
-                </div>
-                <div className="leading-tight">
-                  <p className="text-xs font-semibold">{user.fullName}</p>
-                  <p className="text-muted-foreground text-[10px]">{user.role}</p>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={handleLogout}
-                  title="Đăng xuất"
-                  aria-label="Đăng xuất"
-                  className="text-muted-foreground hover:text-destructive ml-1"
+              {/* Clickable User Profile Popover */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfile((v) => !v);
+                    setShowNotif(false);
+                  }}
+                  className="hover:bg-muted flex items-center gap-2.5 rounded-xl px-2 py-1 text-left transition-colors"
                 >
-                  <LogOut className="size-4" />
-                </Button>
+                  <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-full font-mono text-xs font-bold">
+                    {user.avatarInitials}
+                  </div>
+                  <div className="leading-tight">
+                    <p className="text-xs font-semibold">{user.fullName}</p>
+                    <p className="text-muted-foreground text-[10px]">{user.role}</p>
+                  </div>
+                </button>
+
+                {showProfile && (
+                  <div className="bg-popover text-popover-foreground absolute right-0 mt-2 w-64 rounded-xl border p-3 shadow-lg">
+                    <div className="space-y-1.5 border-b pb-3">
+                      <p className="text-sm font-bold">{user.fullName}</p>
+                      <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                        <Mail className="size-3.5" /> {user.email}
+                      </p>
+                      <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                        <Building2 className="size-3.5" /> {user.company} · {user.role}
+                      </p>
+                    </div>
+                    <div className="pt-2.5">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        className="w-full justify-start"
+                        onClick={handleLogout}
+                      >
+                        <LogOut className="size-3.5" />
+                        Đăng xuất tài khoản
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -437,6 +538,8 @@ function App() {
             user={user}
             onNavigate={setPage}
             onOpenTrip={openTrip}
+            onOpenTraffic={openTraffic}
+            trafficFilter={trafficFilter}
             openTripId={openTripId}
           />
         </main>

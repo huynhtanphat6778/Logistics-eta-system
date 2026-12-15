@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 
 // Giá trị khớp với data/traffic_observations.csv mà API /traffic/summary đọc
 const ROUTE_OPTIONS = ["R1", "R2", "R3"];
@@ -30,18 +31,25 @@ function speedTone(speed) {
   return "bg-success";
 }
 
+function speedCategory(speed) {
+  if (speed < 15) return "jam";
+  if (speed < 25) return "slow";
+  return "free";
+}
+
 function speedStatus(speed) {
   if (speed < 15) return { label: "Ùn tắc", variant: "destructive" };
   if (speed < 25) return { label: "Chậm", variant: "warning" };
   return { label: "Thông thoáng", variant: "success" };
 }
 
-export default function TrafficDashboard() {
+export default function TrafficDashboard({ trafficFilter }) {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [route, setRoute] = useState(ALL);
-  const [slot, setSlot] = useState(ALL);
+  const [route, setRoute] = useState(trafficFilter?.route || ALL);
+  const [slot, setSlot] = useState(trafficFilter?.slot || ALL);
+  const [statusFilter, setStatusFilter] = useState(null); // "free" | "slow" | "jam" | null
 
   async function load(nextRoute = route, nextSlot = slot) {
     setLoading(true);
@@ -61,8 +69,12 @@ export default function TrafficDashboard() {
   }
 
   useEffect(() => {
-    load();
-  }, []);
+    const r = trafficFilter?.route || ALL;
+    const s = trafficFilter?.slot || ALL;
+    setRoute(r);
+    setSlot(s);
+    load(r, s);
+  }, [trafficFilter?.route, trafficFilter?.slot, trafficFilter?.ts]);
 
   const rows = result?.data || [];
   const max = Math.max(1, ...rows.map((x) => x.max_speed_kmh || 0));
@@ -71,6 +83,9 @@ export default function TrafficDashboard() {
   const slowCount = rows.filter((r) => r.avg_speed_kmh >= 15 && r.avg_speed_kmh < 25).length;
   const jamCount = rows.filter((r) => r.avg_speed_kmh < 15).length;
   const totalCount = Math.max(rows.length, 1);
+
+  const visibleRows = statusFilter ? rows.filter((r) => speedCategory(r.avg_speed_kmh) === statusFilter) : rows;
+  const toggleStatus = (cat) => setStatusFilter((prev) => (prev === cat ? null : cat));
 
   return (
     <div className="space-y-6">
@@ -175,17 +190,30 @@ export default function TrafficDashboard() {
               <Card className="py-4 shadow-xs">
                 <CardContent className="space-y-3 px-5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold uppercase tracking-wide">Phân bố tình trạng lưu thông</span>
-                    <div className="text-muted-foreground flex flex-wrap gap-3 font-mono">
-                      <span className="flex items-center gap-1.5">
-                        <span className="bg-success size-2 rounded-full" /> Thông thoáng: {freeCount}
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="bg-warning size-2 rounded-full" /> Chậm: {slowCount}
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="bg-destructive size-2 rounded-full" /> Ùn tắc: {jamCount}
-                      </span>
+                    <span className="font-semibold uppercase tracking-wide">
+                      Phân bố tình trạng lưu thông (bấm để lọc)
+                    </span>
+                    <div className="flex flex-wrap gap-2 font-mono">
+                      {[
+                        { key: "free", label: "Thông thoáng", count: freeCount, dot: "bg-success" },
+                        { key: "slow", label: "Chậm", count: slowCount, dot: "bg-warning" },
+                        { key: "jam", label: "Ùn tắc", count: jamCount, dot: "bg-destructive" },
+                      ].map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => toggleStatus(item.key)}
+                          className={cn(
+                            "flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition-colors",
+                            statusFilter === item.key
+                              ? "border-primary bg-primary/10 text-foreground font-semibold"
+                              : "border-transparent text-muted-foreground hover:bg-muted"
+                          )}
+                        >
+                          <span className={cn("size-2 rounded-full", item.dot)} />
+                          {item.label}: {item.count}
+                        </button>
+                      ))}
                     </div>
                   </div>
                   <div className="bg-muted flex h-2.5 w-full overflow-hidden rounded-full">
@@ -199,11 +227,18 @@ export default function TrafficDashboard() {
 
             <Card className="shadow-xs">
               <CardHeader>
-                <CardTitle>Tốc độ theo đoạn đường</CardTitle>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle>Tốc độ theo đoạn đường ({visibleRows.length})</CardTitle>
+                  {statusFilter && (
+                    <Button size="sm" variant="ghost" className="text-xs" onClick={() => setStatusFilter(null)}>
+                      Hiển thị tất cả
+                    </Button>
+                  )}
+                </div>
                 {result?.selection_reason && <CardDescription>{result.selection_reason}</CardDescription>}
               </CardHeader>
               <CardContent>
-                {rows.length === 0 ? (
+                {visibleRows.length === 0 ? (
                   <EmptyState icon={SearchX}>Không có dữ liệu phù hợp bộ lọc.</EmptyState>
                 ) : (
                   <Table>
@@ -219,7 +254,7 @@ export default function TrafficDashboard() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {rows.map((r, i) => {
+                      {visibleRows.map((r, i) => {
                         const st = speedStatus(r.avg_speed_kmh);
                         return (
                           <TableRow key={`${r.segment_id}-${r.time_slot}-${i}`}>

@@ -212,6 +212,24 @@ export default function LiveTrackingPage({ openTripId }) {
             Tự cập nhật trạng thái mỗi 10 giây
           </span>
         </CardContent>
+        {savedTrips.length > 0 && (
+          <CardContent className="flex flex-wrap items-center gap-1.5 border-t px-4 pt-3">
+            <span className="text-muted-foreground mr-1 text-xs">Chọn nhanh chuyến:</span>
+            {savedTrips.slice(0, 6).map((t) => (
+              <Button
+                key={t.trip_id}
+                type="button"
+                size="sm"
+                variant={tripId === t.trip_id ? "default" : "outline"}
+                disabled={!!replay}
+                onClick={() => setTripId(t.trip_id)}
+                className="h-7 px-2.5 font-mono text-xs"
+              >
+                {t.trip_id}
+              </Button>
+            ))}
+          </CardContent>
+        )}
       </Card>
 
       <ErrorAlert title="Không lấy được trạng thái chuyến">{error}</ErrorAlert>

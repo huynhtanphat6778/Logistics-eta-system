@@ -196,6 +196,8 @@ export default function RouteComparePage() {
   const [destination, setDestination] = useState(PRESETS[1]);
   // Điểm sẽ được đặt khi bấm lên bản đồ: "origin" | "destination" | null
   const [pickTarget, setPickTarget] = useState(null);
+  // Điểm sẽ được điền khi bấm nút mẫu
+  const [presetTarget, setPresetTarget] = useState("destination");
   const [departure, setDeparture] = useState("2026-10-30T08:00");
 
   // Dữ liệu thực tế nhận từ FastAPI
@@ -362,7 +364,31 @@ export default function RouteComparePage() {
                   />
 
                   <div className="grid gap-1.5">
-                    <p className="text-muted-foreground text-xs font-medium">Điểm mẫu tại TP.HCM:</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-muted-foreground text-xs font-medium">Điểm mẫu tại TP.HCM:</p>
+                      <div className="bg-muted flex rounded-md p-0.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setPresetTarget("origin")}
+                          className={cn(
+                            "rounded px-2 py-0.5 font-medium transition-colors",
+                            presetTarget === "origin" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
+                          )}
+                        >
+                          Điểm đi
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPresetTarget("destination")}
+                          className={cn(
+                            "rounded px-2 py-0.5 font-medium transition-colors",
+                            presetTarget === "destination" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
+                          )}
+                        >
+                          Điểm đến
+                        </button>
+                      </div>
+                    </div>
                     <div className="flex flex-wrap gap-1.5">
                       {PRESETS.map((place) => (
                         <Button
@@ -371,7 +397,7 @@ export default function RouteComparePage() {
                           variant="outline"
                           size="sm"
                           className="h-7 text-xs"
-                          onClick={() => (origin ? setDestination(place) : setOrigin(place))}
+                          onClick={() => (presetTarget === "origin" ? setOrigin(place) : setDestination(place))}
                         >
                           {place.name}
                         </Button>
