@@ -1,64 +1,100 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Bell,
   ChartColumn,
   Clock,
   Gauge,
+  Home,
+  LogOut,
   MapPinned,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Route,
+  Sparkles,
   Sun,
   Truck,
   Waypoints,
 } from "lucide-react";
 
+import AuthPage from "./pages/AuthPage";
+import HomeDashboardPage from "./pages/HomeDashboardPage";
 import RouteComparePage from "./pages/RouteComparePage";
 import TrafficDashboard from "./pages/TrafficDashboard";
 import MultiStopPage from "./pages/MultiStopPage";
 import LiveTrackingPage from "./pages/LiveTrackingPage";
 import ModelEvaluationPage from "./pages/ModelEvaluationPage";
+import { getCurrentUser, logoutUser } from "./services/authService";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import "./index.css";
 
-const PAGES = [
+const NAV_GROUPS = [
   {
-    id: "routes",
-    label: "So sánh tuyến",
-    subtitle: "Dự báo ETA & đề xuất",
-    icon: Route,
-    Component: RouteComparePage,
+    group: "Bảng điều khiển",
+    items: [
+      {
+        id: "home",
+        label: "Trang chủ",
+        subtitle: "Tổng quan vận hành",
+        icon: Home,
+        Component: HomeDashboardPage,
+      },
+    ],
   },
   {
-    id: "traffic",
-    label: "Giao thông",
-    subtitle: "Tốc độ & mật độ tuyến",
-    icon: Gauge,
-    Component: TrafficDashboard,
+    group: "Điều phối",
+    items: [
+      {
+        id: "routes",
+        label: "So sánh tuyến",
+        subtitle: "Dự báo ETA & đề xuất",
+        icon: Route,
+        Component: RouteComparePage,
+      },
+      {
+        id: "multistop",
+        label: "Giao nhiều điểm",
+        subtitle: "Tối ưu thứ tự VRP",
+        icon: Waypoints,
+        Component: MultiStopPage,
+      },
+      {
+        id: "tracking",
+        label: "Theo dõi chuyến",
+        subtitle: "GPS realtime & cảnh báo",
+        icon: Truck,
+        Component: LiveTrackingPage,
+      },
+    ],
   },
   {
-    id: "multistop",
-    label: "Giao nhiều điểm",
-    subtitle: "Tối ưu thứ tự VRP",
-    icon: Waypoints,
-    Component: MultiStopPage,
+    group: "Phân tích",
+    items: [
+      {
+        id: "traffic",
+        label: "Giao thông",
+        subtitle: "Tốc độ & mật độ tuyến",
+        icon: Gauge,
+        Component: TrafficDashboard,
+      },
+      {
+        id: "evaluation",
+        label: "Đánh giá mô hình",
+        subtitle: "MAE & Benchmark ML",
+        icon: ChartColumn,
+        Component: ModelEvaluationPage,
+      },
+    ],
   },
-  {
-    id: "tracking",
-    label: "Theo dõi chuyến",
-    subtitle: "GPS realtime & cảnh báo",
-    icon: Truck,
-    Component: LiveTrackingPage,
-  },
-  {
-    id: "evaluation",
-    label: "Đánh giá mô hình",
-    subtitle: "MAE & Benchmark ML",
-    icon: ChartColumn,
-    Component: ModelEvaluationPage,
-  },
+];
+
+const ALL_PAGES = NAV_GROUPS.flatMap((g) => g.items);
+
+const NOTIFICATIONS = [
+  { id: 1, title: "Mô hình RF mới sẵn sàng", desc: "Hệ số kẹt xe × OSRM đang hoạt động", time: "Vừa xong" },
+  { id: 2, title: "Cảnh báo cao điểm chiều", desc: "Tuyến R2 lưu thông chậm tại Bình Thạnh", time: "15 phút trước" },
 ];
 
 function useHcmcClock() {
@@ -75,13 +111,14 @@ function useHcmcClock() {
 }
 
 function App() {
-  const [page, setPage] = useState("routes");
+  const [user, setUser] = useState(() => getCurrentUser());
+  const [page, setPage] = useState("home");
   const [collapsed, setCollapsed] = useState(false);
+  const [showNotif, setShowNotif] = useState(false);
   const [dark, setDark] = useState(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("logistics-theme") === "dark";
   });
-  // Chuyến vừa tạo ở "Giao nhiều điểm" -> mở ngay ở "Theo dõi chuyến"
   const [openTripId, setOpenTripId] = useState(null);
   const hcmcTime = useHcmcClock();
 
@@ -96,12 +133,31 @@ function App() {
     setPage("tracking");
   };
 
-  const activePage = PAGES.find((p) => p.id === page) || PAGES[0];
+  const handleLogout = () => {
+    logoutUser();
+    setUser(null);
+    setPage("home");
+  };
+
+  if (!user) {
+    return (
+      <AuthPage
+        onAuthenticated={(authedUser) => {
+          setUser(authedUser);
+          setPage("home");
+        }}
+        dark={dark}
+        onToggleDark={() => setDark((d) => !d)}
+      />
+    );
+  }
+
+  const activePage = ALL_PAGES.find((p) => p.id === page) || ALL_PAGES[0];
   const ActiveComponent = activePage.Component;
 
   return (
     <div className="bg-background text-foreground flex min-h-screen">
-      {/* Desktop Control Tower Sidebar */}
+      {/* Desktop Control Tower Sidebar (Grouped per Law of Proximity & Orbit CRM) */}
       <aside
         className={cn(
           "bg-card sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-all duration-200 lg:flex",
@@ -117,7 +173,7 @@ function App() {
             {!collapsed && (
               <div className="min-w-0 leading-tight">
                 <p className="truncate text-sm font-bold tracking-tight">Logistics ETA</p>
-                <p className="text-muted-foreground truncate font-mono text-[11px]">CONTROL TOWER · HCMC</p>
+                <p className="text-muted-foreground truncate font-mono text-[10px]">CONTROL TOWER · HCMC</p>
               </div>
             )}
           </div>
@@ -134,65 +190,95 @@ function App() {
           )}
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 space-y-1.5 overflow-y-auto p-3" aria-label="Điều hướng chức năng">
+        {/* Grouped Navigation */}
+        <nav className="flex-1 space-y-5 overflow-y-auto p-3" aria-label="Điều hướng chức năng">
           {collapsed && (
             <Button
               variant="ghost"
               size="icon-sm"
               onClick={() => setCollapsed(false)}
               aria-label="Mở rộng thanh bên"
-              className="text-muted-foreground mb-2 w-full"
+              className="text-muted-foreground w-full"
             >
               <PanelLeftOpen className="size-4" />
             </Button>
           )}
-          {!collapsed && (
-            <p className="text-muted-foreground px-2.5 pb-1 font-mono text-[10px] font-semibold tracking-wider uppercase">
-              Điều phối & Giám sát
-            </p>
-          )}
-          {PAGES.map(({ id, label, subtitle, icon: Icon }) => {
-            const active = page === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setPage(id)}
-                title={collapsed ? label : undefined}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all",
-                  active
-                    ? "bg-primary/10 text-primary font-semibold"
-                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
-                  collapsed && "justify-center px-0"
-                )}
-              >
-                {active && (
-                  <span
-                    aria-hidden
-                    className="bg-primary absolute top-2 bottom-2 left-0 w-1 rounded-r-full"
-                  />
-                )}
-                <Icon className={cn("size-[18px] shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} />
-                {!collapsed && (
-                  <div className="min-w-0 flex-1 leading-tight">
-                    <p className="truncate text-sm">{label}</p>
-                    <p className={cn("truncate text-[11px]", active ? "text-primary/80" : "text-muted-foreground")}>
-                      {subtitle}
-                    </p>
-                  </div>
-                )}
-              </button>
-            );
-          })}
+
+          {NAV_GROUPS.map((section) => (
+            <div key={section.group} className="space-y-1">
+              {!collapsed && (
+                <p className="text-muted-foreground px-2.5 pb-1 font-mono text-[10px] font-semibold tracking-wider uppercase">
+                  {section.group}
+                </p>
+              )}
+              {section.items.map(({ id, label, subtitle, icon: Icon }) => {
+                const active = page === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setPage(id)}
+                    title={collapsed ? label : undefined}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all",
+                      active
+                        ? "bg-primary/10 text-primary font-semibold"
+                        : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                      collapsed && "justify-center px-0"
+                    )}
+                  >
+                    {active && (
+                      <span
+                        aria-hidden
+                        className="bg-primary absolute top-2 bottom-2 left-0 w-1 rounded-r-full"
+                      />
+                    )}
+                    <Icon
+                      className={cn(
+                        "size-[18px] shrink-0",
+                        active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+                      )}
+                    />
+                    {!collapsed && (
+                      <div className="min-w-0 flex-1 leading-tight">
+                        <p className="truncate text-sm">{label}</p>
+                        <p className={cn("truncate text-[11px]", active ? "text-primary/80" : "text-muted-foreground")}>
+                          {subtitle}
+                        </p>
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
-        {/* Sidebar Footer: Telemetry status + Clock + Theme */}
-        <div className="space-y-2 border-t p-3">
+        {/* Bottom Sidebar Card (Nexa style) + Live Clock */}
+        <div className="space-y-2.5 border-t p-3">
           {!collapsed && (
-            <div className="bg-muted/60 flex items-center justify-between rounded-lg px-3 py-2 text-xs">
+            <div className="bg-muted/60 space-y-2 rounded-xl border p-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 font-semibold">
+                  <Sparkles className="text-primary size-3.5" />
+                  ML Engine
+                </span>
+                <span className="bg-success/15 text-success rounded-full px-2 py-0.5 font-mono text-[10px] font-medium">
+                  ONLINE
+                </span>
+              </div>
+              <p className="text-muted-foreground text-[11px] leading-relaxed">
+                Random Forest + OSRM đang dự báo ETA theo thời gian thực.
+              </p>
+              <Button size="sm" variant="outline" className="h-7 w-full text-xs" onClick={() => setPage("evaluation")}>
+                Xem độ chính xác
+              </Button>
+            </div>
+          )}
+
+          {!collapsed && (
+            <div className="bg-muted/40 flex items-center justify-between rounded-lg px-3 py-1.5 text-xs">
               <span className="flex items-center gap-2 font-medium">
                 <span className="relative flex size-2">
                   <span className="bg-success absolute inline-flex size-full animate-ping rounded-full opacity-75" />
@@ -206,47 +292,35 @@ function App() {
               </span>
             </div>
           )}
-          <Button
-            variant="outline"
-            size={collapsed ? "icon" : "sm"}
-            className={cn("w-full", !collapsed && "justify-start gap-2")}
-            onClick={() => setDark((d) => !d)}
-            aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
-          >
-            {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-            {!collapsed && <span>{dark ? "Giao diện sáng" : "Giao diện tối"}</span>}
-          </Button>
         </div>
       </aside>
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Mobile/Tablet & Utility Header */}
+        {/* Top Utility Header (Orbit CRM + Nexa) */}
         <header className="bg-card/85 sticky top-0 z-30 border-b backdrop-blur-md">
-          <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-2.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center justify-between gap-3">
+              {/* Mobile Brand */}
               <div className="flex items-center gap-2.5 lg:hidden">
                 <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-lg">
                   <MapPinned className="size-4" />
                 </div>
                 <div className="leading-tight">
                   <p className="text-sm font-bold tracking-tight">Logistics ETA</p>
-                  <p className="text-muted-foreground font-mono text-[10px]">CONTROL TOWER · TP.HCM</p>
+                  <p className="text-muted-foreground font-mono text-[10px]">CONTROL TOWER</p>
                 </div>
               </div>
 
-              {/* Desktop active breadcrumb */}
+              {/* Desktop Breadcrumb */}
               <div className="hidden items-center gap-2 text-sm lg:flex">
-                <span className="text-muted-foreground">Trung tâm điều phối</span>
+                <span className="text-muted-foreground">Bảng điều khiển</span>
                 <span className="text-muted-foreground/50">/</span>
                 <span className="font-semibold">{activePage.label}</span>
               </div>
 
-              <div className="flex items-center gap-2 lg:hidden">
-                <span className="text-muted-foreground flex items-center gap-1 font-mono text-xs">
-                  <Clock className="size-3.5" />
-                  {hcmcTime}
-                </span>
+              {/* Mobile Right Actions */}
+              <div className="flex items-center gap-1.5 lg:hidden">
                 <Button
                   variant="outline"
                   size="icon-sm"
@@ -255,12 +329,15 @@ function App() {
                 >
                   {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
                 </Button>
+                <Button variant="outline" size="icon-sm" onClick={handleLogout} aria-label="Đăng xuất">
+                  <LogOut className="size-4" />
+                </Button>
               </div>
             </div>
 
-            {/* Mobile/Tablet horizontal navigation */}
+            {/* Mobile Horizontal Navigation */}
             <nav className="flex gap-1.5 overflow-x-auto pb-0.5 lg:hidden" aria-label="Điều hướng nhanh">
-              {PAGES.map(({ id, label, icon: Icon }) => {
+              {ALL_PAGES.map(({ id, label, icon: Icon }) => {
                 const active = page === id;
                 return (
                   <button
@@ -281,18 +358,87 @@ function App() {
               })}
             </nav>
 
-            {/* Desktop right utility */}
+            {/* Desktop Right Utility Controls (Bell, Theme, User Avatar & Logout) */}
             <div className="hidden items-center gap-2 lg:flex">
-              <span className="bg-muted text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px]">
-                <span className="bg-success size-1.5 rounded-full" />
-                OSRM + Random Forest ETA
-              </span>
+              <div className="relative">
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => setShowNotif((v) => !v)}
+                  aria-label="Thông báo"
+                  className="relative"
+                >
+                  <Bell className="size-4" />
+                  <span className="bg-primary absolute -top-0.5 -right-0.5 size-2 rounded-full" />
+                </Button>
+                {showNotif && (
+                  <div className="bg-popover text-popover-foreground absolute right-0 mt-2 w-80 rounded-xl border p-3 shadow-lg">
+                    <div className="mb-2 flex items-center justify-between">
+                      <p className="text-xs font-semibold">Thông báo hệ thống</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowNotif(false)}
+                        className="text-muted-foreground hover:text-foreground text-[11px]"
+                      >
+                        Đóng
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {NOTIFICATIONS.map((n) => (
+                        <div key={n.id} className="bg-muted/50 rounded-lg p-2.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold">{n.title}</span>
+                            <span className="text-muted-foreground text-[10px]">{n.time}</span>
+                          </div>
+                          <p className="text-muted-foreground mt-0.5">{n.desc}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <Button
+                variant="outline"
+                size="icon-sm"
+                onClick={() => setDark((d) => !d)}
+                aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+              >
+                {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+              </Button>
+
+              <div className="bg-border mx-1 h-5 w-px" />
+
+              <div className="flex items-center gap-2.5">
+                <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-full font-mono text-xs font-bold">
+                  {user.avatarInitials}
+                </div>
+                <div className="leading-tight">
+                  <p className="text-xs font-semibold">{user.fullName}</p>
+                  <p className="text-muted-foreground text-[10px]">{user.role}</p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={handleLogout}
+                  title="Đăng xuất"
+                  aria-label="Đăng xuất"
+                  className="text-muted-foreground hover:text-destructive ml-1"
+                >
+                  <LogOut className="size-4" />
+                </Button>
+              </div>
             </div>
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
-          <ActiveComponent onOpenTrip={openTrip} openTripId={openTripId} />
+          <ActiveComponent
+            user={user}
+            onNavigate={setPage}
+            onOpenTrip={openTrip}
+            openTripId={openTripId}
+          />
         </main>
       </div>
     </div>
