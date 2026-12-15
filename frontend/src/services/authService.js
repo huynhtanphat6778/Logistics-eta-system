@@ -45,7 +45,9 @@ export function loginDemo() {
 }
 
 export function loginUser({ email, password }) {
-  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const normalizedEmail = String(email || "")
+    .trim()
+    .toLowerCase();
   if (!normalizedEmail || !password) {
     throw new Error("Vui lòng nhập đầy đủ email và mật khẩu.");
   }
@@ -77,7 +79,9 @@ export function loginUser({ email, password }) {
 
 export function registerUser({ fullName, email, company, role, password }) {
   const cleanName = String(fullName || "").trim();
-  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const normalizedEmail = String(email || "")
+    .trim()
+    .toLowerCase();
   const cleanCompany = String(company || "").trim() || "Đội xe TP.HCM";
 
   if (!cleanName || !normalizedEmail || !password) {

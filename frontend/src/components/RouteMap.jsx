@@ -1,5 +1,4 @@
-
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { routeColor } from "@/lib/routeColors";
 import OpenGisMap from "@/components/map/OpenGisMap";
 import { isValidLatLng } from "@/config/mapConfig";
@@ -15,7 +14,7 @@ export default function RouteMap({
 }) {
   const routeFeatures = useMemo(() => {
     const validRoutes = routes.filter(
-      (r) => Array.isArray(r.geometry?.coordinates) && r.geometry.coordinates.length >= 2
+      (r) => Array.isArray(r.geometry?.coordinates) && r.geometry.coordinates.length >= 2,
     );
 
     const sorted = [...validRoutes].sort((a, b) => {
@@ -45,9 +44,7 @@ export default function RouteMap({
   }, [routes, recommendedRouteId, selectedRouteId]);
 
   const toPoint = (place) =>
-    place && isValidLatLng(Number(place.lat), Number(place.lng))
-      ? [Number(place.lng), Number(place.lat)]
-      : null;
+    place && isValidLatLng(Number(place.lat), Number(place.lng)) ? [Number(place.lng), Number(place.lat)] : null;
 
   const fitPoints = useMemo(() => {
     const fromRoutes = routeFeatures.flatMap((f) => f.geometry.coordinates);

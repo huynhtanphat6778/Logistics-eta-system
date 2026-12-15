@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -26,14 +26,7 @@ import PlacePicker from "../components/PlacePicker";
 import { ErrorAlert, Field, MapFrame, PageHeader } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { routeColor } from "@/lib/routeColors";
 
@@ -51,8 +44,7 @@ const STEPS = [
   { label: "Đề xuất", hint: "Tuyến tối ưu ETA" },
 ];
 
-const formatNumber = (value, digits = 1) =>
-  Number(value).toLocaleString("vi-VN", { maximumFractionDigits: digits });
+const formatNumber = (value, digits = 1) => Number(value).toLocaleString("vi-VN", { maximumFractionDigits: digits });
 
 function computeArrivalClock(departureStr, durationMin) {
   const start = Date.parse(departureStr);
@@ -80,7 +72,7 @@ function Steps({ screen }) {
               "flex items-center gap-3 rounded-lg px-3 py-2 transition-colors",
               active && "bg-primary/10 border-primary/25 border",
               done && "bg-success/8 border-success/20 border",
-              !active && !done && "opacity-65"
+              !active && !done && "opacity-65",
             )}
           >
             <span
@@ -88,7 +80,7 @@ function Steps({ screen }) {
                 "flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold",
                 active && "bg-primary text-primary-foreground",
                 done && "bg-success text-white",
-                !active && !done && "bg-muted text-muted-foreground"
+                !active && !done && "bg-muted text-muted-foreground",
               )}
             >
               {done ? <CheckCircle2 className="size-4" /> : String(step).padStart(2, "0")}
@@ -117,9 +109,7 @@ function MapPreview({
   className,
 }) {
   // Màn hình 3 chỉ hiển thị tuyến được đề xuất.
-  const visibleRoutes = onlyRecommended
-    ? routes.filter((route) => route.route_id === recommendedRouteId)
-    : routes;
+  const visibleRoutes = onlyRecommended ? routes.filter((route) => route.route_id === recommendedRouteId) : routes;
 
   return (
     <MapFrame className={cn("h-[440px] lg:h-full lg:min-h-[520px]", className)}>
@@ -145,9 +135,7 @@ function MapPreview({
       </div>
       <div className="pointer-events-none absolute bottom-3 left-3 z-[400]">
         <Badge variant="outline" className="bg-background/90 text-muted-foreground shadow-sm backdrop-blur-md">
-          {visibleRoutes.length > 0
-            ? "Tuyến đường OSRM · chưa có GPS realtime"
-            : "Bản đồ OpenGIS Việt Nam · sẵn sàng"}
+          {visibleRoutes.length > 0 ? "Tuyến đường OSRM · chưa có GPS realtime" : "Bản đồ OpenGIS Việt Nam · sẵn sàng"}
         </Badge>
       </div>
       {visibleRoutes.length > 1 && (
@@ -159,11 +147,7 @@ function MapPreview({
               <span key={route.route_id} className="flex items-center gap-2 font-medium">
                 <span
                   className="w-5 rounded-full"
-                  style={
-                    isBest
-                      ? { height: 4, background: color }
-                      : { height: 0, borderTop: `2px dashed ${color}` }
-                  }
+                  style={isBest ? { height: 4, background: color } : { height: 0, borderTop: `2px dashed ${color}` }}
                 />
                 <span>
                   Tuyến {route.route_id}
@@ -210,14 +194,6 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
   const [origin, setOrigin] = useState(PRESETS[0]);
   const [destination, setDestination] = useState(PRESETS[1]);
 
-  useEffect(() => {
-    if (!rerouteSeed) return;
-    if (rerouteSeed.origin) setOrigin(rerouteSeed.origin);
-    if (rerouteSeed.destination) setDestination(rerouteSeed.destination);
-    setRoutes([]);
-    setRecommendedRouteId(null);
-    setScreen(1);
-  }, [rerouteSeed?.ts]);
   // Điểm sẽ được đặt khi bấm lên bản đồ: "origin" | "destination" | null
   const [pickTarget, setPickTarget] = useState(null);
   // Điểm sẽ được điền khi bấm nút mẫu
@@ -229,6 +205,15 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
   const [routes, setRoutes] = useState([]);
   const [recommendedRouteId, setRecommendedRouteId] = useState(null);
   const [selectedRouteId, setSelectedRouteId] = useState(null);
+
+  useEffect(() => {
+    if (!rerouteSeed) return;
+    if (rerouteSeed.origin) setOrigin(rerouteSeed.origin);
+    if (rerouteSeed.destination) setDestination(rerouteSeed.destination);
+    setRoutes([]);
+    setRecommendedRouteId(null);
+    setScreen(1);
+  }, [rerouteSeed?.ts]);
   // Server Cache (ghi): so sánh tuyến & tạo chuyến (1-click dispatch) đều là 1 lượt gọi do
   // người dùng bấm, dùng useMutation thay vì useState thủ công cho loading/error.
   const compareRoutesMutation = useMutation({ mutationFn: compareRoutes });
@@ -240,8 +225,7 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
 
   // Backend trả prediction_source = "ml_random_forest" khi model ML dự báo được,
   // "osrm_fallback_not_ml" khi model chưa sẵn sàng.
-  const usesML =
-    routes.length > 0 && routes.every((route) => route.prediction_source === "ml_random_forest");
+  const usesML = routes.length > 0 && routes.every((route) => route.prediction_source === "ml_random_forest");
 
   const recommendedRoute = routes.find((route) => route.route_id === recommendedRouteId);
 
@@ -351,7 +335,7 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
     try {
       const startMs = Date.parse(departure) || Date.now();
       const deadlineIso = new Date(
-        Math.max(Date.now(), startMs) + (Number(recommendedRoute.predicted_duration_min || 30) + 10) * 60_000
+        Math.max(Date.now(), startMs) + (Number(recommendedRoute.predicted_duration_min || 30) + 10) * 60_000,
       ).toISOString();
       const trip = await createTripMutation.mutateAsync({
         vehicle_id: "TRUCK_01",
@@ -388,9 +372,7 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
             <Card className="self-start shadow-xs">
               <CardHeader>
                 <CardTitle>Thông số lộ trình</CardTitle>
-                <CardDescription>
-                  Tìm địa điểm theo tên hoặc bấm “Chọn trên bản đồ”.
-                </CardDescription>
+                <CardDescription>Tìm địa điểm theo tên hoặc bấm “Chọn trên bản đồ”.</CardDescription>
               </CardHeader>
               <CardContent>
                 <form id="trip-form" className="grid gap-4" onSubmit={handleSubmit}>
@@ -427,9 +409,7 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
                     onChange={setDestination}
                     markerClassName="bg-[#15803d]"
                     picking={pickTarget === "destination"}
-                    onTogglePick={() =>
-                      setPickTarget(pickTarget === "destination" ? null : "destination")
-                    }
+                    onTogglePick={() => setPickTarget(pickTarget === "destination" ? null : "destination")}
                   />
 
                   <div className="grid gap-1.5">
@@ -441,7 +421,7 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
                           onClick={() => setPresetTarget("origin")}
                           className={cn(
                             "rounded px-2 py-0.5 font-medium transition-colors",
-                            presetTarget === "origin" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
+                            presetTarget === "origin" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground",
                           )}
                         >
                           Điểm đi
@@ -451,7 +431,9 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
                           onClick={() => setPresetTarget("destination")}
                           className={cn(
                             "rounded px-2 py-0.5 font-medium transition-colors",
-                            presetTarget === "destination" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground"
+                            presetTarget === "destination"
+                              ? "bg-card text-foreground shadow-xs"
+                              : "text-muted-foreground",
                           )}
                         >
                           Điểm đến
@@ -638,7 +620,7 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
                       className={cn(
                         "hover:bg-accent/60 focus-visible:ring-ring/50 rounded-xl border p-4 text-left transition-all outline-none focus-visible:ring-[3px]",
                         isSelected && "border-primary ring-primary/20 ring-2",
-                        isBest && "bg-primary/5"
+                        isBest && "bg-primary/5",
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -672,9 +654,7 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
                               <Gauge className="size-3" />~{avgSpeed} km/h
                             </span>
                           )}
-                          {arrivalClock && (
-                            <span className="font-mono">· Đến {arrivalClock}</span>
-                          )}
+                          {arrivalClock && <span className="font-mono">· Đến {arrivalClock}</span>}
                         </div>
                         <span className="text-2xl font-bold tracking-tight tabular-nums">
                           {formatNumber(route.predicted_duration_min)}{" "}
@@ -820,7 +800,7 @@ export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
                     key={route.route_id}
                     className={cn(
                       "flex items-center justify-between rounded-xl border px-4 py-3 text-sm",
-                      isBest ? "border-success/40 bg-success/8 text-success font-medium" : "text-muted-foreground"
+                      isBest ? "border-success/40 bg-success/8 text-success font-medium" : "text-muted-foreground",
                     )}
                   >
                     <span>Tuyến {route.route_id}</span>

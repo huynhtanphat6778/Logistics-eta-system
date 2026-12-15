@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -49,7 +49,7 @@ const RISK = {
 };
 
 // Phát lại: mỗi điểm GPS mô phỏng gửi cách nhau bao lâu (thời gian thật)
-const REPLAY_INTERVAL_MS = { "Chậm": 1500, "Vừa": 800, "Nhanh": 300 };
+const REPLAY_INTERVAL_MS = { Chậm: 1500, Vừa: 800, Nhanh: 300 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function LiveTrackingPage({ openTripId, onReroute }) {
@@ -142,9 +142,7 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
         lat: Number(lat),
         lng: Number(lng),
         speed_kmh: Number(speed),
-        timestamp: new Date(
-          Math.max(Date.now(), (Date.parse(status?.last_timestamp || "") || 0) + 1000)
-        ).toISOString(),
+        timestamp: new Date(Math.max(Date.now(), (Date.parse(status?.last_timestamp || "") || 0) + 1000)).toISOString(),
       });
       setLastAction(data.message);
       setPingLog((prev) => [
@@ -161,7 +159,7 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
       ]);
       await refresh();
     } catch (e) {
-      setError(e.message);
+      setActionError(e.message);
     } finally {
       setBusy(false);
     }
@@ -170,7 +168,7 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
   async function simulateTrafficJam() {
     setSpeed("8");
     setBusy(true);
-    setError("");
+    setActionError("");
     try {
       const data = await ingestGps({
         trip_id: tripId,
@@ -178,9 +176,7 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
         lat: Number(lat),
         lng: Number(lng),
         speed_kmh: 8,
-        timestamp: new Date(
-          Math.max(Date.now(), (Date.parse(status?.last_timestamp || "") || 0) + 1000)
-        ).toISOString(),
+        timestamp: new Date(Math.max(Date.now(), (Date.parse(status?.last_timestamp || "") || 0) + 1000)).toISOString(),
       });
       setLastAction(`[Giả lập kẹt xe 8 km/h] ${data.message}`);
       setPingLog((prev) => [
@@ -292,7 +288,7 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
             "flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between",
             risk === "late"
               ? "border-destructive/40 bg-destructive/10 text-destructive"
-              : "border-warning/40 bg-warning/10 text-warning"
+              : "border-warning/40 bg-warning/10 text-warning",
           )}
         >
           <div className="flex items-start gap-3">
@@ -302,7 +298,8 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
                 {risk === "late" ? "Cảnh báo trễ hạn giao hàng" : "Cảnh báo có nguy cơ trễ hạn"}
               </p>
               <p className="text-foreground/80 text-xs">
-                Bạn có thể tìm tuyến đường thay thế từ vị trí hiện tại của xe tới điểm giao tiếp theo ({status.current_next_stop || "điểm kế"}).
+                Bạn có thể tìm tuyến đường thay thế từ vị trí hiện tại của xe tới điểm giao tiếp theo (
+                {status.current_next_stop || "điểm kế"}).
               </p>
             </div>
           </div>
@@ -348,9 +345,7 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
               label="ETA tới điểm tiếp theo"
               value={`${status.updated_eta_min} phút`}
               hint={
-                status.eta_to_last_stop_min != null
-                  ? `Tới điểm cuối: ${status.eta_to_last_stop_min} phút`
-                  : undefined
+                status.eta_to_last_stop_min != null ? `Tới điểm cuối: ${status.eta_to_last_stop_min} phút` : undefined
               }
               icon={Clock3}
             />
@@ -482,9 +477,7 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
 
                 {/* Vertical delivery timeline */}
                 <div className="space-y-2.5">
-                  <p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
-                    Chuỗi điểm giao
-                  </p>
+                  <p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Chuỗi điểm giao</p>
                   <ol className="relative space-y-2.5 pl-4 before:bg-border before:absolute before:top-2 before:bottom-2 before:left-[9px] before:w-px">
                     {completed.map((s) => (
                       <li key={`done-${s}`} className="relative flex items-center gap-2.5">
@@ -506,17 +499,17 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
                               "relative z-10 flex size-5 shrink-0 items-center justify-center rounded-full border",
                               isNext
                                 ? "border-primary bg-primary text-primary-foreground"
-                                : "border-border bg-background text-muted-foreground"
+                                : "border-border bg-background text-muted-foreground",
                             )}
                           >
                             <span className="size-1.5 rounded-full bg-current" />
                           </span>
-                          <span className={cn("font-mono text-xs", isNext ? "font-bold text-primary" : "text-foreground")}>
+                          <span
+                            className={cn("font-mono text-xs", isNext ? "font-bold text-primary" : "text-foreground")}
+                          >
                             {s}
                           </span>
-                          {isNext && (
-                            <Badge className="ml-auto text-[10px]">Đang tới</Badge>
-                          )}
+                          {isNext && <Badge className="ml-auto text-[10px]">Đang tới</Badge>}
                         </li>
                       );
                     })}
@@ -603,8 +596,24 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
           </CardHeader>
           <CardContent>
             <form id="gps-form" className="grid gap-4 sm:grid-cols-3" onSubmit={sendGps}>
-              <Field id="gps-lat" label="Latitude" type="number" step="any" value={lat} onChange={(e) => setLat(e.target.value)} required />
-              <Field id="gps-lng" label="Longitude" type="number" step="any" value={lng} onChange={(e) => setLng(e.target.value)} required />
+              <Field
+                id="gps-lat"
+                label="Latitude"
+                type="number"
+                step="any"
+                value={lat}
+                onChange={(e) => setLat(e.target.value)}
+                required
+              />
+              <Field
+                id="gps-lng"
+                label="Longitude"
+                type="number"
+                step="any"
+                value={lng}
+                onChange={(e) => setLng(e.target.value)}
+                required
+              />
               <Field
                 id="gps-speed"
                 label="Tốc độ (km/h)"

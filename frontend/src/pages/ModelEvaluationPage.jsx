@@ -1,4 +1,3 @@
-import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BrainCircuit, Database, FlaskConical, Info, RefreshCw, Target, Timer } from "lucide-react";
 
@@ -52,11 +51,18 @@ function MetricBars({ results, field, unit, max, lowerIsBetter = true, target })
               </span>
               <span className={cn("font-mono tabular-nums", key === best && "font-semibold")}>
                 {fmt(value, 1)} {unit}
-                {key === best && <Badge variant="success" className="ml-2 font-sans">Tốt nhất</Badge>}
+                {key === best && (
+                  <Badge variant="success" className="ml-2 font-sans">
+                    Tốt nhất
+                  </Badge>
+                )}
               </span>
             </div>
             <div className="bg-muted relative h-2.5 overflow-hidden rounded-full">
-              <div className={cn("h-full rounded-full transition-all duration-300", color)} style={{ width: `${width}%` }} />
+              <div
+                className={cn("h-full rounded-full transition-all duration-300", color)}
+                style={{ width: `${width}%` }}
+              />
               {target != null && (
                 <div
                   className="bg-foreground/80 absolute top-0 h-full w-0.5"
@@ -295,18 +301,15 @@ export default function ModelEvaluationPage() {
           <Card className="shadow-xs">
             <CardHeader>
               <CardTitle>MAE theo khung giờ (phút)</CardTitle>
-              <CardDescription>
-                Model sai nhiều nhất vào khung giờ nào. Tập test chia theo thời gian.
-              </CardDescription>
+              <CardDescription>Model sai nhiều nhất vào khung giờ nào. Tập test chia theo thời gian.</CardDescription>
             </CardHeader>
             <CardContent>
               {Object.keys(byTimeSlot).length ? (
-                <CompareTable
-                  firstColumn="Khung giờ"
-                  rows={Object.values(byTimeSlot).map((v) => [v.label, v])}
-                />
+                <CompareTable firstColumn="Khung giờ" rows={Object.values(byTimeSlot).map((v) => [v.label, v])} />
               ) : (
-                <EmptyState>Chưa có. Train lại bằng eta_model/training/train_route_eta_model.py để có bảng này.</EmptyState>
+                <EmptyState>
+                  Chưa có. Train lại bằng eta_model/training/train_route_eta_model.py để có bảng này.
+                </EmptyState>
               )}
             </CardContent>
           </Card>

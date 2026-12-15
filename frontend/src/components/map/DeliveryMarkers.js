@@ -6,7 +6,7 @@ export function syncDeliveryMarkers(
   map,
   markerRegistry,
   stops = [],
-  { depot = null, origin = null, destination = null, nextStopId = null, delayRisk = null } = {}
+  { depot = null, origin = null, destination = null, nextStopId = null, delayRisk = null } = {},
 ) {
   if (!map) return;
 
@@ -45,7 +45,7 @@ export function syncDeliveryMarkers(
       "#0f172a",
       "K",
       `<div style="font-size:12px;"><b>Kho xuất phát</b><br/>${Number(depot.lat).toFixed(5)}, ${Number(depot.lng).toFixed(5)}</div>`,
-      26
+      26,
     );
   }
 
@@ -55,7 +55,7 @@ export function syncDeliveryMarkers(
       "#1d4ed8",
       "A",
       `<div style="font-size:12px;"><b>Điểm xuất phát</b>${origin.name ? `: ${origin.name}` : ""}</div>`,
-      24
+      24,
     );
   }
 
@@ -65,7 +65,7 @@ export function syncDeliveryMarkers(
       "#15803d",
       "B",
       `<div style="font-size:12px;"><b>Điểm đến</b>${destination.name ? `: ${destination.name}` : ""}</div>`,
-      24
+      24,
     );
   }
 

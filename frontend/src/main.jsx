@@ -163,7 +163,9 @@ function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen(true);
-        listTrips().then((d) => setQuickTrips(Array.isArray(d) ? d : [])).catch(() => {});
+        listTrips()
+          .then((d) => setQuickTrips(Array.isArray(d) ? d : []))
+          .catch(() => {});
       } else if (e.key === "Escape") {
         setSearchOpen(false);
         setShowNotif(false);
@@ -233,7 +235,7 @@ function App() {
       <aside
         className={cn(
           "bg-card sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-all duration-200 lg:flex",
-          collapsed ? "w-[74px]" : "w-[264px]"
+          collapsed ? "w-[74px]" : "w-[264px]",
         )}
       >
         <div className="flex h-16 items-center justify-between border-b px-4">
@@ -299,7 +301,7 @@ function App() {
                       active
                         ? "bg-primary/10 text-primary font-semibold"
                         : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
-                      collapsed && "justify-center px-0"
+                      collapsed && "justify-center px-0",
                     )}
                   >
                     {active && (
@@ -308,7 +310,7 @@ function App() {
                     <Icon
                       className={cn(
                         "size-[18px] shrink-0",
-                        active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+                        active ? "text-primary" : "text-muted-foreground group-hover:text-foreground",
                       )}
                     />
                     {!collapsed && (
@@ -341,7 +343,12 @@ function App() {
               <p className="text-muted-foreground text-[11px] leading-relaxed">
                 Random Forest + OSRM đang dự báo ETA theo thời gian thực.
               </p>
-              <Button size="sm" variant="outline" className="h-7 w-full text-xs" onClick={() => setPageAction("evaluation")}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 w-full text-xs"
+                onClick={() => setPageAction("evaluation")}
+              >
                 Xem độ chính xác
               </Button>
             </div>
@@ -371,7 +378,11 @@ function App() {
           <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-2.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center justify-between gap-3">
               {/* Mobile Brand */}
-              <button type="button" onClick={() => setPageAction("home")} className="flex items-center gap-2.5 text-left lg:hidden">
+              <button
+                type="button"
+                onClick={() => setPageAction("home")}
+                className="flex items-center gap-2.5 text-left lg:hidden"
+              >
                 <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-lg">
                   <MapPinned className="size-4" />
                 </div>
@@ -423,7 +434,7 @@ function App() {
                       "flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
                       active
                         ? "border-primary bg-primary text-primary-foreground"
-                        : "bg-background text-muted-foreground hover:text-foreground"
+                        : "bg-background text-muted-foreground hover:text-foreground",
                     )}
                   >
                     <Icon className="size-3.5" />
@@ -443,7 +454,9 @@ function App() {
                     setSearchOpen((v) => !v);
                     setShowNotif(false);
                     setShowProfile(false);
-                    listTrips().then((d) => setQuickTrips(Array.isArray(d) ? d : [])).catch(() => {});
+                    listTrips()
+                      .then((d) => setQuickTrips(Array.isArray(d) ? d : []))
+                      .catch(() => {});
                   }}
                   className="bg-muted/60 hover:bg-muted text-muted-foreground flex h-8 w-52 items-center justify-between rounded-lg border px-2.5 text-xs transition-colors"
                 >
@@ -463,26 +476,26 @@ function App() {
                       className="bg-background mb-2 h-8 w-full rounded-lg border px-2.5 text-xs outline-none focus:ring-2 focus:ring-primary/30"
                     />
                     <div className="max-h-60 space-y-1 overflow-y-auto text-xs">
-                      {ALL_PAGES.filter((p) =>
-                        p.label.toLowerCase().includes(searchQuery.trim().toLowerCase())
-                      ).map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            setPageAction(p.id);
-                            setSearchOpen(false);
-                            setSearchQuery("");
-                          }}
-                          className="hover:bg-accent flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left"
-                        >
-                          <span className="flex items-center gap-2 font-medium">
-                            <p.icon className="text-primary size-3.5" />
-                            {p.label}
-                          </span>
-                          <span className="text-muted-foreground text-[10px]">Trang</span>
-                        </button>
-                      ))}
+                      {ALL_PAGES.filter((p) => p.label.toLowerCase().includes(searchQuery.trim().toLowerCase())).map(
+                        (p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              setPageAction(p.id);
+                              setSearchOpen(false);
+                              setSearchQuery("");
+                            }}
+                            className="hover:bg-accent flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left"
+                          >
+                            <span className="flex items-center gap-2 font-medium">
+                              <p.icon className="text-primary size-3.5" />
+                              {p.label}
+                            </span>
+                            <span className="text-muted-foreground text-[10px]">Trang</span>
+                          </button>
+                        ),
+                      )}
                       {["R1", "R2", "R3"]
                         .filter((r) => r.toLowerCase().includes(searchQuery.trim().toLowerCase()))
                         .map((r) => (
@@ -562,7 +575,7 @@ function App() {
                           onClick={() => handleNotifClick(n)}
                           className={cn(
                             "w-full rounded-lg p-2.5 text-left text-xs transition-colors hover:bg-accent",
-                            n.unread ? "bg-primary/8 border border-primary/20" : "bg-muted/40"
+                            n.unread ? "bg-primary/8 border border-primary/20" : "bg-muted/40",
                           )}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -661,5 +674,5 @@ createRoot(document.getElementById("root")).render(
         <App />
       </QueryClientProvider>
     </Provider>
-  </React.StrictMode>
+  </React.StrictMode>,
 );

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -126,7 +126,14 @@ function SmoothAreaChart({ points, targetSpeed, onSelectSlot }) {
           );
         })}
 
-        <path d={basePath} fill="none" stroke="var(--muted-foreground)" strokeOpacity="0.45" strokeWidth="1.75" strokeDasharray="4 4" />
+        <path
+          d={basePath}
+          fill="none"
+          stroke="var(--muted-foreground)"
+          strokeOpacity="0.45"
+          strokeWidth="1.75"
+          strokeDasharray="4 4"
+        />
         <path d={areaPath} fill="url(#etaAreaGrad)" />
         <path d={linePath} fill="none" stroke="var(--primary)" strokeWidth="2.5" strokeLinecap="round" />
 
@@ -155,7 +162,7 @@ function SmoothAreaChart({ points, targetSpeed, onSelectSlot }) {
                 textAnchor="middle"
                 className={cn(
                   "font-sans text-[10px] transition-colors",
-                  isHover ? "fill-primary font-semibold" : "fill-muted-foreground"
+                  isHover ? "fill-primary font-semibold" : "fill-muted-foreground",
                 )}
               >
                 {pt.label}
@@ -176,24 +183,24 @@ function StatusDonut({ segments, total, activeStatus, onToggleStatus }) {
   const circumference = 2 * Math.PI * radius;
   const safeTotal = Math.max(total, 1);
 
-  let offset = 0;
+  // Tính trước offset (vị trí bắt đầu) của từng lát cắt theo thứ tự, thay vì
+  // mutate 1 biến dùng chung trong lúc .map() render (dễ vỡ dưới React Strict/Concurrent).
+  const offsets = segments.reduce((acc, seg) => {
+    const prev = acc.length ? acc[acc.length - 1].next : 0;
+    const len = (seg.value / safeTotal) * circumference;
+    acc.push({ statusKey: seg.statusKey, offset: prev, next: prev + len });
+    return acc;
+  }, []);
+
   return (
     <div className="flex w-full flex-col items-center gap-6 sm:flex-row">
       <div className="relative flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
         <svg width={size} height={size} className="-rotate-90">
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke="var(--muted)"
-            strokeWidth={stroke}
-          />
+          <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--muted)" strokeWidth={stroke} />
           {segments.map((seg) => {
             const len = (seg.value / safeTotal) * circumference;
             const dashArray = `${len} ${circumference - len}`;
-            const dashOffset = -offset;
-            offset += len;
+            const dashOffset = -offsets.find((o) => o.statusKey === seg.statusKey).offset;
             if (seg.value === 0) return null;
             const dimmed = activeStatus && activeStatus !== seg.statusKey;
             return (
@@ -232,7 +239,7 @@ function StatusDonut({ segments, total, activeStatus, onToggleStatus }) {
               onClick={() => onToggleStatus(seg.statusKey)}
               className={cn(
                 "flex items-center justify-between gap-3 rounded-lg border px-2.5 py-1.5 text-left transition-colors",
-                isActive ? "border-primary bg-primary/10" : "border-transparent hover:bg-muted/70"
+                isActive ? "border-primary bg-primary/10" : "border-transparent hover:bg-muted/70",
               )}
             >
               <span className="flex items-center gap-2 text-xs font-medium">
@@ -259,9 +266,15 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
   const [metrics, setMetrics] = useState(null);
 
   useEffect(() => {
-    listTrips().then((d) => setTrips(Array.isArray(d) ? d : [])).catch(() => {});
-    getTrafficSummary({}).then((d) => setTrafficRows(d?.data || [])).catch(() => {});
-    getModelMetrics().then((d) => setMetrics(d)).catch(() => {});
+    listTrips()
+      .then((d) => setTrips(Array.isArray(d) ? d : []))
+      .catch(() => {});
+    getTrafficSummary({})
+      .then((d) => setTrafficRows(d?.data || []))
+      .catch(() => {});
+    getModelMetrics()
+      .then((d) => setMetrics(d))
+      .catch(() => {});
   }, []);
 
   const activeRange = RANGE_OPTIONS.find((r) => r.id === range) || RANGE_OPTIONS[1];
@@ -333,7 +346,7 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
       { order_id: "Cảng Cát Lái", lat: 10.7589, lng: 106.7946, status: "PLANNED" },
       { order_id: "KCN Tân Bình", lat: 10.8185, lng: 106.6588, status: "IN_TRANSIT" },
     ],
-    []
+    [],
   );
   const fleetFitPoints = useMemo(() => fleetStops.map((s) => [s.lng, s.lat]), [fleetStops]);
 
@@ -361,7 +374,7 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
                   "rounded-md px-3 py-1 text-xs font-medium transition-all",
                   range === opt.id
                     ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {opt.label}
@@ -407,9 +420,7 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
                 <CheckCircle2 className="size-4" />
               </span>
             </CardDescription>
-            <CardTitle className="font-mono text-3xl font-bold tabular-nums">
-              {tripStats.completionRate}%
-            </CardTitle>
+            <CardTitle className="font-mono text-3xl font-bold tabular-nums">{tripStats.completionRate}%</CardTitle>
           </CardHeader>
           <CardContent className="flex items-center gap-2 px-5 text-xs">
             <span className="text-success font-semibold">↑ {tripStats.completed} chuyến</span>
@@ -455,7 +466,9 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
           </CardHeader>
           <CardContent className="flex items-center gap-2 px-5 text-xs">
             <span className="text-success font-semibold">
-              {newModel?.within_10min_pct != null ? `${Number(newModel.within_10min_pct).toFixed(1)}% ≤ 10p` : "Random Forest"}
+              {newModel?.within_10min_pct != null
+                ? `${Number(newModel.within_10min_pct).toFixed(1)}% ≤ 10p`
+                : "Random Forest"}
             </span>
             <span className="text-muted-foreground">· Mục tiêu ≤ 10p</span>
           </CardContent>

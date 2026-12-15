@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { Protocol } from "pmtiles";
@@ -109,7 +109,7 @@ export default function OpenGisMap({
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-left");
     map.addControl(
       new maplibregl.AttributionControl({ compact: true, customAttribution: OPENGIS_ATTRIBUTION }),
-      "bottom-left"
+      "bottom-left",
     );
 
     map.on("style.load", () => {
@@ -125,7 +125,10 @@ export default function OpenGisMap({
       const sid = currentStyleIdRef.current;
       const errUrl = String(e?.error?.url || e?.sourceId || "");
       // Nếu vector tile (vietnam_all) bị lỗi CORS/mạng, tự động chuyển sang Raster Style của OpenGIS
-      if (!fallbackUsedRef.current[sid] && (errUrl.includes("vietnam_all") || errUrl.includes("styles") || !e?.sourceId || e?.sourceId === "vietnam")) {
+      if (
+        !fallbackUsedRef.current[sid] &&
+        (errUrl.includes("vietnam_all") || errUrl.includes("styles") || !e?.sourceId || e?.sourceId === "vietnam")
+      ) {
         fallbackUsedRef.current[sid] = true;
         const st = getMapStyleById(sid);
         map.setStyle(buildOpenGisRasterStyle(st));
@@ -180,7 +183,6 @@ export default function OpenGisMap({
   // Cập nhật các lớp GeoJSON & Marker khi dữ liệu thay đổi
   useEffect(() => {
     renderAllOverlays();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeFeatures, stops, depot, origin, destination, nextStopId, delayRisk, driverLocation, lastTimestamp]);
 
   // Tự động căn chỉnh khung nhìn theo khu vực các điểm giao hàng / tuyến đường
@@ -195,10 +197,7 @@ export default function OpenGisMap({
     if (valid.length === 1) {
       map.easeTo({ center: valid[0], zoom: Math.max(map.getZoom(), 14), duration: 400 });
     } else if (valid.length > 1) {
-      const bounds = valid.reduce(
-        (b, coord) => b.extend(coord),
-        new maplibregl.LngLatBounds(valid[0], valid[0])
-      );
+      const bounds = valid.reduce((b, coord) => b.extend(coord), new maplibregl.LngLatBounds(valid[0], valid[0]));
       map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 450 });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

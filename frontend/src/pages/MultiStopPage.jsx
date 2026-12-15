@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   CheckCircle2,
@@ -23,7 +23,15 @@ import MultiStopMap from "../components/MultiStopMap";
 import { EmptyState, ErrorAlert, Field, PageHeader, StatCard } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
@@ -75,7 +83,14 @@ function QuickAddressSearch({ placeholder = "Tìm địa chỉ TP.HCM để đi�
           placeholder={placeholder}
           className="h-8 text-xs"
         />
-        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={runSearch} disabled={searching}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 px-2.5 text-xs"
+          onClick={runSearch}
+          disabled={searching}
+        >
           {searching ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
         </Button>
       </div>
@@ -402,7 +417,7 @@ export default function MultiStopPage({ onOpenTrip }) {
                         <span
                           className={cn(
                             "relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold text-white",
-                            s.late ? "bg-destructive" : "bg-primary"
+                            s.late ? "bg-destructive" : "bg-primary",
                           )}
                         >
                           {i + 1}
