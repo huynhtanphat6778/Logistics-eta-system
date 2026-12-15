@@ -1,5 +1,16 @@
 import React, { useState } from "react";
-import { Clock3, Loader2, PackageOpen, Plus, Route as RouteIcon, Sparkles, Trash2, Truck, Warehouse } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock3,
+  Loader2,
+  PackageOpen,
+  Plus,
+  Route as RouteIcon,
+  Sparkles,
+  Trash2,
+  Truck,
+  Warehouse,
+} from "lucide-react";
 
 import { optimizeMultiStop } from "../services/multiStopApi";
 import { createTrip } from "../services/trackingApi";
@@ -9,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 
 const blank = () => ({
   order_id: `ORD_${Date.now().toString().slice(-5)}`,
@@ -17,6 +29,12 @@ const blank = () => ({
   service_s: 300,
   deadline_s: "",
 });
+
+const SAMPLE_STOPS = [
+  { order_id: "ORD_Q1", lat: "10.7769", lng: "106.7009", service_s: 300, deadline_s: "1800" },
+  { order_id: "ORD_BT", lat: "10.7948", lng: "106.7219", service_s: 300, deadline_s: "3000" },
+  { order_id: "ORD_Q3", lat: "10.7843", lng: "106.6880", service_s: 240, deadline_s: "" },
+];
 
 export default function MultiStopPage({ onOpenTrip }) {
   const [depot, setDepot] = useState({ lat: "10.7691", lng: "106.7064" });
@@ -91,22 +109,35 @@ export default function MultiStopPage({ onOpenTrip }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Tuần 3 · Tối ưu tuyến"
+        eyebrow="Tối ưu đa điểm · VRP"
         title="Giao hàng nhiều điểm"
-        description="Nhập kho xuất phát và các điểm giao để backend tối ưu thứ tự."
+        description="Nhập kho xuất phát và các điểm giao để tối ưu thứ tự và thời gian hoàn thành."
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setDepot({ lat: "10.7691", lng: "106.7064" });
+              setStops(SAMPLE_STOPS);
+            }}
+          >
+            Nạp mẫu 3 điểm TP.HCM
+          </Button>
+        }
       />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[420px_1fr]">
-        <Card>
+      <div className="grid items-start gap-6 lg:grid-cols-[430px_1fr]">
+        <Card className="shadow-xs">
           <CardHeader>
             <CardTitle>Thông tin chuyến giao</CardTitle>
             <CardDescription>Tọa độ theo độ thập phân (WGS84).</CardDescription>
           </CardHeader>
           <CardContent>
-            <form id="multistop-form" className="grid gap-6" onSubmit={submit}>
-              <div className="grid gap-3">
-                <p className="flex items-center gap-2 text-sm font-medium">
-                  <Warehouse className="text-muted-foreground size-4" /> Kho xuất phát
+            <form id="multistop-form" className="grid gap-5" onSubmit={submit}>
+              <div className="bg-primary/5 border-primary/20 grid gap-3 rounded-xl border p-4">
+                <p className="text-primary flex items-center gap-2 text-sm font-semibold">
+                  <Warehouse className="size-4" /> Kho xuất phát (Depot)
                 </p>
                 <div className="grid grid-cols-2 gap-3">
                   <Field
@@ -134,7 +165,7 @@ export default function MultiStopPage({ onOpenTrip }) {
 
               <div className="grid gap-3">
                 <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium">Điểm giao hàng ({stops.length})</p>
+                  <p className="text-sm font-semibold">Điểm giao hàng ({stops.length})</p>
                   <Button type="button" variant="outline" size="sm" onClick={() => setStops([...stops, blank()])}>
                     <Plus />
                     Thêm điểm
@@ -142,14 +173,16 @@ export default function MultiStopPage({ onOpenTrip }) {
                 </div>
 
                 {stops.map((s, i) => (
-                  <div key={s.order_id + i} className="bg-muted/40 grid gap-3 rounded-lg border p-4">
+                  <div key={s.order_id + i} className="bg-muted/40 grid gap-3 rounded-xl border p-4">
                     <div className="flex items-center justify-between">
-                      <Badge variant="secondary">Điểm {i + 1}</Badge>
+                      <Badge variant="secondary" className="font-mono">
+                        Điểm #{i + 1}
+                      </Badge>
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="text-destructive hover:text-destructive"
+                        className="text-destructive hover:text-destructive h-7 px-2 text-xs"
                         disabled={stops.length === 1}
                         onClick={() => setStops(stops.filter((_, n) => n !== i))}
                       >
@@ -229,29 +262,54 @@ export default function MultiStopPage({ onOpenTrip }) {
                 <StatCard label="Tổng thời gian" value={`${result.total_duration_min} phút`} icon={Clock3} />
               </div>
 
-              <Card>
+              <Card className="shadow-xs">
                 <CardHeader>
                   <CardTitle>Thứ tự giao tối ưu</CardTitle>
                   <CardDescription>
                     Nguồn: {result.source}. {result.selection_reason}
                   </CardDescription>
                   <CardAction>
-                    <Badge variant="outline">{(result.stops || []).length} điểm</Badge>
+                    <Badge variant="outline" className="font-mono">
+                      {(result.stops || []).length} điểm
+                    </Badge>
                   </CardAction>
                 </CardHeader>
                 <CardContent className="grid gap-6">
-                  <ol className="relative grid gap-3">
+                  {/* Visual vertical timeline from Depot -> Stops */}
+                  <ol className="relative space-y-3 pl-4 before:bg-border before:absolute before:top-3 before:bottom-3 before:left-[13px] before:w-px">
+                    <li className="relative flex items-center gap-3">
+                      <span className="bg-muted text-muted-foreground relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full border text-xs">
+                        <Warehouse className="size-3.5" />
+                      </span>
+                      <div className="bg-muted/50 flex flex-1 items-center justify-between rounded-lg border px-3.5 py-2 text-xs">
+                        <span className="font-semibold">Kho xuất phát (Depot)</span>
+                        <span className="text-muted-foreground font-mono">00:00</span>
+                      </div>
+                    </li>
                     {(result.stops || []).map((s, i) => (
-                      <li key={s.order_id} className="flex items-start gap-3">
-                        <span className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+                      <li key={s.order_id} className="relative flex items-center gap-3">
+                        <span
+                          className={cn(
+                            "relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold text-white",
+                            s.late ? "bg-destructive" : "bg-primary"
+                          )}
+                        >
                           {i + 1}
                         </span>
-                        <div className="flex flex-1 flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
-                          <span className="font-medium">{s.order_id}</span>
-                          <span className="text-muted-foreground text-sm tabular-nums">
-                            Đến {(s.arrival_s / 60).toFixed(1)} phút · Xong {(s.complete_s / 60).toFixed(1)} phút
+                        <div className="flex flex-1 flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-sm font-semibold">{s.order_id}</span>
+                            {s.late ? (
+                              <Badge variant="destructive">Trễ deadline</Badge>
+                            ) : (
+                              <Badge variant="success" className="hidden sm:inline-flex">
+                                <CheckCircle2 /> Đúng hạn
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="text-muted-foreground font-mono text-xs tabular-nums">
+                            Đến {(s.arrival_s / 60).toFixed(1)}p · Xong {(s.complete_s / 60).toFixed(1)}p
                           </span>
-                          {s.late && <Badge variant="destructive">Trễ deadline</Badge>}
                         </div>
                       </li>
                     ))}
@@ -259,7 +317,7 @@ export default function MultiStopPage({ onOpenTrip }) {
                   <MultiStopMap depot={depot} stops={result.stops || []} routeGeometry={result.geometry || null} />
                   <ErrorAlert title="Không tạo được chuyến">{tripError}</ErrorAlert>
                 </CardContent>
-                <CardFooter className="flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <CardFooter className="flex-col items-stretch gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-muted-foreground text-xs">
                     Lưu chuyến theo thứ tự trên rồi mở ở trang “Theo dõi chuyến” để gửi GPS hoặc phát lại.
                   </p>
@@ -271,13 +329,13 @@ export default function MultiStopPage({ onOpenTrip }) {
               </Card>
             </>
           ) : (
-            <Card>
+            <Card className="shadow-xs">
               <CardHeader>
                 <CardTitle>Kết quả tối ưu</CardTitle>
               </CardHeader>
               <CardContent>
                 <EmptyState icon={PackageOpen}>
-                  Chưa có kết quả. Nhập các điểm giao và chọn “Tối ưu thứ tự giao hàng”.
+                  Chưa có kết quả. Nhập các điểm giao hoặc bấm “Nạp mẫu 3 điểm TP.HCM”, sau đó chọn “Tối ưu thứ tự giao hàng”.
                 </EmptyState>
               </CardContent>
             </Card>

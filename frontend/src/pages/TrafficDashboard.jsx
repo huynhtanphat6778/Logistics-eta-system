@@ -22,13 +22,18 @@ const TIME_SLOT_OPTIONS = [
   ["dem", "Đêm"],
 ];
 const TIME_SLOT_LABEL = Object.fromEntries(TIME_SLOT_OPTIONS);
-// Radix Select không cho giá trị rỗng, nên dùng "all" cho "Tất cả"
 const ALL = "all";
 
 function speedTone(speed) {
   if (speed < 15) return "bg-destructive";
   if (speed < 25) return "bg-warning";
   return "bg-success";
+}
+
+function speedStatus(speed) {
+  if (speed < 15) return { label: "Ùn tắc", variant: "destructive" };
+  if (speed < 25) return { label: "Chậm", variant: "warning" };
+  return { label: "Thông thoáng", variant: "success" };
 }
 
 export default function TrafficDashboard() {
@@ -38,14 +43,14 @@ export default function TrafficDashboard() {
   const [route, setRoute] = useState(ALL);
   const [slot, setSlot] = useState(ALL);
 
-  async function load() {
+  async function load(nextRoute = route, nextSlot = slot) {
     setLoading(true);
     setError("");
     try {
       setResult(
         await getTrafficSummary({
-          route_id: route === ALL ? "" : route,
-          time_slot: slot === ALL ? "" : slot,
+          route_id: nextRoute === ALL ? "" : nextRoute,
+          time_slot: nextSlot === ALL ? "" : nextSlot,
         })
       );
     } catch (e) {
@@ -62,58 +67,84 @@ export default function TrafficDashboard() {
   const rows = result?.data || [];
   const max = Math.max(1, ...rows.map((x) => x.max_speed_kmh || 0));
 
+  const freeCount = rows.filter((r) => r.avg_speed_kmh >= 25).length;
+  const slowCount = rows.filter((r) => r.avg_speed_kmh >= 15 && r.avg_speed_kmh < 25).length;
+  const jamCount = rows.filter((r) => r.avg_speed_kmh < 15).length;
+  const totalCount = Math.max(rows.length, 1);
+
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Tuần 3 · Dữ liệu"
+        eyebrow="Giám sát mật độ · TP.HCM"
         title="Giao thông theo tuyến"
-        description="Tổng hợp tốc độ giao thông theo tuyến, đoạn đường và khung giờ."
+        description="Tổng hợp tốc độ lưu thông trung bình theo tuyến hành lang, đoạn đường và khung giờ."
         actions={
-          <Button variant="outline" onClick={load} disabled={loading}>
+          <Button variant="outline" onClick={() => load()} disabled={loading}>
             <RefreshCw className={loading ? "animate-spin" : ""} />
             Làm mới
           </Button>
         }
       />
 
-      <Card className="py-4">
-        <CardContent className="flex flex-col gap-4 px-4 sm:flex-row sm:items-end">
-          <div className="grid gap-2">
-            <Label>Mã tuyến</Label>
-            <Select value={route} onValueChange={setRoute}>
-              <SelectTrigger className="w-full sm:w-44" aria-label="Mã tuyến">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Tất cả tuyến</SelectItem>
-                {ROUTE_OPTIONS.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {r}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+      <Card className="py-4 shadow-xs">
+        <CardContent className="flex flex-col gap-4 px-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-medium">Mã tuyến</Label>
+              <Select value={route} onValueChange={setRoute}>
+                <SelectTrigger className="w-40" aria-label="Mã tuyến">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Tất cả tuyến</SelectItem>
+                  {ROUTE_OPTIONS.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      Tuyến {r}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-medium">Khung giờ</Label>
+              <Select value={slot} onValueChange={setSlot}>
+                <SelectTrigger className="w-48" aria-label="Khung giờ">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Tất cả khung giờ</SelectItem>
+                  {TIME_SLOT_OPTIONS.map(([v, l]) => (
+                    <SelectItem key={v} value={v}>
+                      {l}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button onClick={() => load()} disabled={loading}>
+              {loading ? <Loader2 className="animate-spin" /> : <Filter />}
+              Áp dụng lọc
+            </Button>
           </div>
-          <div className="grid gap-2">
-            <Label>Khung giờ</Label>
-            <Select value={slot} onValueChange={setSlot}>
-              <SelectTrigger className="w-full sm:w-52" aria-label="Khung giờ">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Tất cả khung giờ</SelectItem>
-                {TIME_SLOT_OPTIONS.map(([v, l]) => (
-                  <SelectItem key={v} value={v}>
-                    {l}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted-foreground mr-1 text-xs">Lọc nhanh:</span>
+            {[ALL, ...ROUTE_OPTIONS].map((r) => (
+              <Button
+                key={r}
+                type="button"
+                size="sm"
+                variant={route === r ? "default" : "outline"}
+                className="h-7 px-2.5 font-mono text-xs"
+                onClick={() => {
+                  setRoute(r);
+                  load(r, slot);
+                }}
+              >
+                {r === ALL ? "Tất cả" : r}
+              </Button>
+            ))}
           </div>
-          <Button onClick={load} disabled={loading}>
-            {loading ? <Loader2 className="animate-spin" /> : <Filter />}
-            Áp dụng lọc
-          </Button>
         </CardContent>
       </Card>
 
@@ -140,7 +171,33 @@ export default function TrafficDashboard() {
               <StatCard label="Số đoạn đường" value={rows.length} icon={Gauge} />
             </div>
 
-            <Card>
+            {rows.length > 0 && (
+              <Card className="py-4 shadow-xs">
+                <CardContent className="space-y-3 px-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold uppercase tracking-wide">Phân bố tình trạng lưu thông</span>
+                    <div className="text-muted-foreground flex flex-wrap gap-3 font-mono">
+                      <span className="flex items-center gap-1.5">
+                        <span className="bg-success size-2 rounded-full" /> Thông thoáng: {freeCount}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="bg-warning size-2 rounded-full" /> Chậm: {slowCount}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="bg-destructive size-2 rounded-full" /> Ùn tắc: {jamCount}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="bg-muted flex h-2.5 w-full overflow-hidden rounded-full">
+                    <div className="bg-success h-full" style={{ width: `${(freeCount / totalCount) * 100}%` }} />
+                    <div className="bg-warning h-full" style={{ width: `${(slowCount / totalCount) * 100}%` }} />
+                    <div className="bg-destructive h-full" style={{ width: `${(jamCount / totalCount) * 100}%` }} />
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            <Card className="shadow-xs">
               <CardHeader>
                 <CardTitle>Tốc độ theo đoạn đường</CardTitle>
                 {result?.selection_reason && <CardDescription>{result.selection_reason}</CardDescription>}
@@ -155,38 +212,51 @@ export default function TrafficDashboard() {
                         <TableHead>Đoạn đường</TableHead>
                         <TableHead>Tuyến</TableHead>
                         <TableHead>Khung giờ</TableHead>
+                        <TableHead>Tình trạng</TableHead>
                         <TableHead className="w-56">Tốc độ TB</TableHead>
                         <TableHead className="text-right">Min–Max</TableHead>
-                        <TableHead className="text-right">Số quan sát</TableHead>
+                        <TableHead className="text-right">Quan sát</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {rows.map((r, i) => (
-                        <TableRow key={`${r.segment_id}-${r.time_slot}-${i}`}>
-                          <TableCell className="font-medium">{r.segment_name || r.segment_id || "—"}</TableCell>
-                          <TableCell>
-                            <Badge variant="outline">{r.route_id}</Badge>
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {TIME_SLOT_LABEL[r.time_slot] || r.time_slot || "—"}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-3">
-                              <span className="w-20 font-semibold tabular-nums">{r.avg_speed_kmh} km/h</span>
-                              <div className="bg-muted h-2 flex-1 overflow-hidden rounded-full">
-                                <div
-                                  className={`h-full rounded-full ${speedTone(r.avg_speed_kmh)}`}
-                                  style={{ width: `${Math.min(100, (r.avg_speed_kmh / max) * 100)}%` }}
-                                />
+                      {rows.map((r, i) => {
+                        const st = speedStatus(r.avg_speed_kmh);
+                        return (
+                          <TableRow key={`${r.segment_id}-${r.time_slot}-${i}`}>
+                            <TableCell className="font-medium">{r.segment_name || r.segment_id || "—"}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="font-mono">
+                                {r.route_id}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {TIME_SLOT_LABEL[r.time_slot] || r.time_slot || "—"}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={st.variant}>{st.label}</Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-3">
+                                <span className="w-20 font-mono text-xs font-semibold tabular-nums">
+                                  {r.avg_speed_kmh} km/h
+                                </span>
+                                <div className="bg-muted h-2 flex-1 overflow-hidden rounded-full">
+                                  <div
+                                    className={`h-full rounded-full ${speedTone(r.avg_speed_kmh)}`}
+                                    style={{ width: `${Math.min(100, (r.avg_speed_kmh / max) * 100)}%` }}
+                                  />
+                                </div>
                               </div>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {r.min_speed_kmh}–{r.max_speed_kmh}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">{r.observation_count}</TableCell>
-                        </TableRow>
-                      ))}
+                            </TableCell>
+                            <TableCell className="text-right font-mono text-xs tabular-nums">
+                              {r.min_speed_kmh}–{r.max_speed_kmh}
+                            </TableCell>
+                            <TableCell className="text-right font-mono text-xs tabular-nums">
+                              {r.observation_count}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
                     </TableBody>
                   </Table>
                 )}

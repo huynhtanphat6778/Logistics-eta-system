@@ -2,11 +2,13 @@ import React, { useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpDown,
   BrainCircuit,
   CalendarClock,
   CheckCircle2,
   Clock3,
   Flag,
+  Gauge,
   Loader2,
   MapPin,
   RotateCcw,
@@ -31,41 +33,66 @@ import {
 import { cn } from "@/lib/utils";
 import { routeColor } from "@/lib/routeColors";
 
-// Điểm mẫu để demo nhanh. Có thể tìm địa điểm bất kỳ hoặc bấm lên bản đồ.
+// Điểm mẫu điều phối tại TP.HCM để demo nhanh. Có thể tìm địa điểm bất kỳ hoặc bấm lên bản đồ.
 const PRESETS = [
   { name: "Chợ Bến Thành, Quận 1", lat: 10.773233, lng: 106.697935 },
   { name: "Landmark 81, Bình Thạnh", lat: 10.79482, lng: 106.72195 },
+  { name: "Cảng Cát Lái, TP. Thủ Đức", lat: 10.7589, lng: 106.7946 },
+  { name: "Sân bay Tân Sơn Nhất", lat: 10.8185, lng: 106.6588 },
 ];
 
-const STEPS = ["Nhập chuyến đi", "So sánh tuyến", "Đề xuất"];
+const STEPS = [
+  { label: "Nhập chuyến đi", hint: "Điểm đi, đến & giờ chạy" },
+  { label: "So sánh tuyến", hint: "OSRM & dự báo ML" },
+  { label: "Đề xuất", hint: "Tuyến tối ưu ETA" },
+];
 
-const formatNumber = (value) => Number(value).toLocaleString("vi-VN");
+const formatNumber = (value, digits = 1) =>
+  Number(value).toLocaleString("vi-VN", { maximumFractionDigits: digits });
+
+function computeArrivalClock(departureStr, durationMin) {
+  const start = Date.parse(departureStr);
+  if (Number.isNaN(start) || durationMin == null) return null;
+  const arrival = new Date(start + Number(durationMin) * 60_000);
+  return arrival.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+}
+
+function toLocalDatetimeInput(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 function Steps({ screen }) {
   return (
-    <ol className="flex flex-wrap items-center gap-2 text-sm">
-      {STEPS.map((name, index) => {
+    <ol className="bg-card grid gap-2 rounded-xl border p-3 shadow-xs sm:grid-cols-3 sm:gap-4">
+      {STEPS.map((item, index) => {
         const step = index + 1;
         const done = screen > step;
         const active = screen === step;
         return (
-          <li key={name} className="flex items-center gap-2">
+          <li
+            key={item.label}
+            className={cn(
+              "flex items-center gap-3 rounded-lg px-3 py-2 transition-colors",
+              active && "bg-primary/10 border-primary/25 border",
+              done && "bg-success/8 border-success/20 border",
+              !active && !done && "opacity-65"
+            )}
+          >
             <span
               className={cn(
-                "flex items-center gap-2 rounded-full border px-3 py-1 font-medium whitespace-nowrap transition-colors",
-                active && "border-primary bg-primary text-primary-foreground",
-                done && "border-primary/30 bg-primary/5 text-primary",
-                !active && !done && "text-muted-foreground"
+                "flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold",
+                active && "bg-primary text-primary-foreground",
+                done && "bg-success text-white",
+                !active && !done && "bg-muted text-muted-foreground"
               )}
             >
-              {done ? (
-                <CheckCircle2 className="size-4" />
-              ) : (
-                <span className="font-mono text-xs">{String(step).padStart(2, "0")}</span>
-              )}
-              {name}
+              {done ? <CheckCircle2 className="size-4" /> : String(step).padStart(2, "0")}
             </span>
-            {step < STEPS.length && <span aria-hidden className="bg-border hidden h-px w-6 sm:block" />}
+            <div className="min-w-0 leading-tight">
+              <p className={cn("truncate text-sm font-semibold", active && "text-primary")}>{item.label}</p>
+              <p className="text-muted-foreground truncate text-xs">{item.hint}</p>
+            </div>
           </li>
         );
       })}
@@ -91,7 +118,7 @@ function MapPreview({
     : routes;
 
   return (
-    <MapFrame className={cn("h-[420px] lg:h-full lg:min-h-[480px]", className)}>
+    <MapFrame className={cn("h-[440px] lg:h-full lg:min-h-[520px]", className)}>
       <RouteMap
         routes={visibleRoutes}
         recommendedRouteId={recommendedRouteId}
@@ -103,29 +130,29 @@ function MapPreview({
       />
       {pickHint && (
         <div className="pointer-events-none absolute inset-x-0 top-14 z-[400] flex justify-center">
-          <Badge className="shadow-md">{pickHint}</Badge>
+          <Badge className="px-3 py-1 shadow-md">{pickHint}</Badge>
         </div>
       )}
-      <div className="pointer-events-none absolute top-3 left-14 z-[400] flex flex-wrap gap-2">
-        <Badge variant="outline" className="bg-background/90 shadow-sm backdrop-blur">
-          <MapPin />
-          Khu vực tìm đường tại TP.HCM
+      <div className="pointer-events-none absolute top-3 left-3 z-[400] flex flex-wrap gap-2">
+        <Badge variant="outline" className="bg-background/90 shadow-sm backdrop-blur-md">
+          <MapPin className="text-primary" />
+          Khu vực TP.HCM
         </Badge>
       </div>
       <div className="pointer-events-none absolute bottom-3 left-3 z-[400]">
-        <Badge variant="outline" className="bg-background/90 text-muted-foreground shadow-sm backdrop-blur">
+        <Badge variant="outline" className="bg-background/90 text-muted-foreground shadow-sm backdrop-blur-md">
           {visibleRoutes.length > 0
-            ? "Tuyến đường từ OSRM · chưa có GPS realtime"
-            : "Bản đồ OpenGIS Việt Nam · chưa tìm tuyến"}
+            ? "Tuyến đường OSRM · chưa có GPS realtime"
+            : "Bản đồ OpenGIS Việt Nam · sẵn sàng"}
         </Badge>
       </div>
       {visibleRoutes.length > 1 && (
-        <div className="bg-background/90 absolute top-3 right-3 z-[400] flex flex-col gap-1 rounded-md border px-3 py-2 text-xs shadow-sm backdrop-blur">
+        <div className="bg-background/90 absolute top-3 right-3 z-[400] flex flex-col gap-1.5 rounded-lg border px-3 py-2.5 text-xs shadow-sm backdrop-blur-md">
           {visibleRoutes.map((route) => {
             const color = routeColor(route.route_id, routes, recommendedRouteId);
             const isBest = route.route_id === recommendedRouteId;
             return (
-              <span key={route.route_id} className="flex items-center gap-2">
+              <span key={route.route_id} className="flex items-center gap-2 font-medium">
                 <span
                   className="w-5 rounded-full"
                   style={
@@ -134,8 +161,10 @@ function MapPreview({
                       : { height: 0, borderTop: `2px dashed ${color}` }
                   }
                 />
-                Tuyến {route.route_id}
-                {isBest ? " (đề xuất)" : ""}
+                <span>
+                  Tuyến {route.route_id}
+                  {isBest ? " (Đề xuất)" : ""}
+                </span>
               </span>
             );
           })}
@@ -182,6 +211,19 @@ export default function RouteComparePage() {
     routes.length > 0 && routes.every((route) => route.prediction_source === "ml_random_forest");
 
   const recommendedRoute = routes.find((route) => route.route_id === recommendedRouteId);
+
+  function swapPlaces() {
+    setOrigin(destination);
+    setDestination(origin);
+    setPickTarget(null);
+  }
+
+  function applyTimePreset(hour, minute) {
+    const base = departure ? new Date(departure) : new Date();
+    const valid = Number.isNaN(base.getTime()) ? new Date() : base;
+    valid.setHours(hour, minute, 0, 0);
+    setDeparture(toLocalDatetimeInput(valid));
+  }
 
   // Bấm bản đồ: đặt điểm ngay theo tọa độ, rồi hỏi backend tên địa điểm
   async function handleMapClick({ lat, lng }) {
@@ -266,21 +308,21 @@ export default function RouteComparePage() {
       {screen === 1 && (
         <>
           <PageHeader
-            eyebrow="Tuần 1-2 · Lập kế hoạch"
+            eyebrow="Điều phối tuyến · OSRM + ML"
             title="Lập kế hoạch chuyến đi"
-            description="Nhập thông tin chuyến hàng để tìm tuyến đường phù hợp."
+            description="Chọn điểm xuất phát, điểm đến và giờ khởi hành để dự báo ETA từng tuyến."
           />
 
-          <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
-            <Card className="self-start">
+          <div className="grid gap-6 lg:grid-cols-[400px_1fr]">
+            <Card className="self-start shadow-xs">
               <CardHeader>
-                <CardTitle>Thông tin chuyến đi</CardTitle>
+                <CardTitle>Thông số lộ trình</CardTitle>
                 <CardDescription>
                   Tìm địa điểm theo tên hoặc bấm “Chọn trên bản đồ”.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <form id="trip-form" className="grid gap-5" onSubmit={handleSubmit}>
+                <form id="trip-form" className="grid gap-4" onSubmit={handleSubmit}>
                   <PlacePicker
                     id="origin"
                     label="Điểm xuất phát"
@@ -290,6 +332,23 @@ export default function RouteComparePage() {
                     picking={pickTarget === "origin"}
                     onTogglePick={() => setPickTarget(pickTarget === "origin" ? null : "origin")}
                   />
+
+                  <div className="flex items-center gap-2">
+                    <div className="bg-border h-px flex-1" />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 gap-1.5 rounded-full px-3 text-xs"
+                      onClick={swapPlaces}
+                      title="Đảo điểm xuất phát và điểm đến"
+                    >
+                      <ArrowUpDown className="size-3.5" />
+                      Đảo chiều
+                    </Button>
+                    <div className="bg-border h-px flex-1" />
+                  </div>
+
                   <PlacePicker
                     id="destination"
                     label="Điểm đến"
@@ -301,8 +360,9 @@ export default function RouteComparePage() {
                       setPickTarget(pickTarget === "destination" ? null : "destination")
                     }
                   />
-                  <div className="grid gap-2">
-                    <p className="text-muted-foreground text-xs">Điểm mẫu (bấm để điền nhanh):</p>
+
+                  <div className="grid gap-1.5">
+                    <p className="text-muted-foreground text-xs font-medium">Điểm mẫu tại TP.HCM:</p>
                     <div className="flex flex-wrap gap-1.5">
                       {PRESETS.map((place) => (
                         <Button
@@ -318,14 +378,46 @@ export default function RouteComparePage() {
                       ))}
                     </div>
                   </div>
-                  <Field
-                    id="departure"
-                    label="Thời gian khởi hành"
-                    type="datetime-local"
-                    value={departure}
-                    onChange={(e) => setDeparture(e.target.value)}
-                    hint="ETA được dự báo theo giờ khởi hành này."
-                  />
+
+                  <div className="grid gap-2">
+                    <Field
+                      id="departure"
+                      label="Thời gian khởi hành"
+                      type="datetime-local"
+                      value={departure}
+                      onChange={(e) => setDeparture(e.target.value)}
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => setDeparture(toLocalDatetimeInput(new Date()))}
+                      >
+                        Hiện tại
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => applyTimePreset(8, 0)}
+                      >
+                        Cao điểm sáng (08:00)
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => applyTimePreset(17, 30)}
+                      >
+                        Cao điểm chiều (17:30)
+                      </Button>
+                    </div>
+                  </div>
+
                   <ErrorAlert title="Chưa tìm được tuyến">{message}</ErrorAlert>
                 </form>
               </CardContent>
@@ -367,16 +459,16 @@ export default function RouteComparePage() {
       {screen === 2 && (
         <>
           <PageHeader
-            eyebrow="Bước 2 · So sánh"
-            title="So sánh tuyến đường"
+            eyebrow="So sánh tuyến · OSRM & Random Forest"
+            title="So sánh các tuyến ứng viên"
             description={
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>
+                <span className="text-foreground font-medium">
                   {origin?.name} → {destination?.name}
                 </span>
                 <span className="text-muted-foreground/60">·</span>
-                <span className="inline-flex items-center gap-1">
-                  <CalendarClock className="size-4" />
+                <span className="inline-flex items-center gap-1 font-mono text-xs">
+                  <CalendarClock className="size-3.5" />
                   {departure.replace("T", " ")}
                 </span>
               </span>
@@ -389,7 +481,7 @@ export default function RouteComparePage() {
             }
           />
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+          <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
             <MapPreview
               routes={routes}
               recommendedRouteId={recommendedRouteId}
@@ -397,7 +489,7 @@ export default function RouteComparePage() {
               onSelectRoute={setSelectedRouteId}
             />
 
-            <Card>
+            <Card className="shadow-xs">
               <CardHeader>
                 <CardTitle>Các tuyến ứng viên ({routes.length})</CardTitle>
                 <CardDescription>
@@ -410,6 +502,15 @@ export default function RouteComparePage() {
                 {routes.map((route) => {
                   const isBest = route.route_id === recommendedRouteId;
                   const isSelected = route.route_id === selectedRouteId;
+                  const deltaMin = recommendedRoute
+                    ? route.predicted_duration_min - recommendedRoute.predicted_duration_min
+                    : 0;
+                  const arrivalClock = computeArrivalClock(departure, route.predicted_duration_min);
+                  const avgSpeed =
+                    route.predicted_duration_min > 0
+                      ? (route.distance_km / (route.predicted_duration_min / 60)).toFixed(0)
+                      : null;
+
                   return (
                     <button
                       key={route.route_id}
@@ -417,49 +518,66 @@ export default function RouteComparePage() {
                       onClick={() => setSelectedRouteId(route.route_id)}
                       aria-pressed={isSelected}
                       className={cn(
-                        "hover:bg-accent/60 focus-visible:ring-ring/50 rounded-lg border p-4 text-left transition-all outline-none focus-visible:ring-[3px]",
+                        "hover:bg-accent/60 focus-visible:ring-ring/50 rounded-xl border p-4 text-left transition-all outline-none focus-visible:ring-[3px]",
                         isSelected && "border-primary ring-primary/20 ring-2",
                         isBest && "bg-primary/5"
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 font-medium">
+                        <span className="flex items-center gap-2 font-semibold">
                           <span
                             className="size-3 rounded-full"
                             style={{ background: routeColor(route.route_id, routes, recommendedRouteId) }}
                           />
                           Tuyến {route.route_id}
                         </span>
-                        <span className="flex gap-1">
+                        <span className="flex flex-wrap justify-end gap-1">
                           {route.candidate_type === "via_point" && (
                             <Badge variant="outline" title="Tuyến OSRM đi qua một điểm trung gian để có thêm lựa chọn">
                               Tuyến vòng
                             </Badge>
                           )}
+                          {!isBest && deltaMin > 0.1 && (
+                            <Badge variant="warning" className="font-mono">
+                              +{formatNumber(deltaMin)} phút
+                            </Badge>
+                          )}
                           {isBest && <Badge>Đề xuất</Badge>}
                         </span>
                       </div>
-                      <div className="mt-3 flex items-end justify-between">
-                        <span className="text-muted-foreground text-sm">{formatNumber(route.distance_km)} km</span>
-                        <span className="text-xl font-semibold tabular-nums">
+
+                      <div className="mt-3 flex items-end justify-between gap-2">
+                        <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-medium text-foreground">{formatNumber(route.distance_km)} km</span>
+                          {avgSpeed && (
+                            <span className="inline-flex items-center gap-1 font-mono">
+                              <Gauge className="size-3" />~{avgSpeed} km/h
+                            </span>
+                          )}
+                          {arrivalClock && (
+                            <span className="font-mono">· Đến {arrivalClock}</span>
+                          )}
+                        </div>
+                        <span className="text-2xl font-bold tracking-tight tabular-nums">
                           {formatNumber(route.predicted_duration_min)}{" "}
-                          <span className="text-muted-foreground text-sm font-normal">phút</span>
+                          <span className="text-muted-foreground text-xs font-normal">phút</span>
                         </span>
                       </div>
+
                       {usesML && (
-                        <p className="text-muted-foreground mt-1 text-right text-xs">
-                          OSRM: {formatNumber(route.osrm_duration_min)} phút
+                        <p className="text-muted-foreground mt-1.5 text-right font-mono text-[11px]">
+                          OSRM cơ sở: {formatNumber(route.osrm_duration_min)} phút
                         </p>
                       )}
                     </button>
                   );
                 })}
 
-                <div className="bg-muted/60 text-muted-foreground flex items-start gap-2 rounded-lg p-3 text-xs">
+                <div className="bg-muted/60 text-muted-foreground flex items-start gap-2 rounded-xl border p-3 text-xs">
                   <SourceBadge usesML={usesML} />
                   <span>
                     {usesML
-                      ? "Tuyến thực tế từ OSRM. Thời gian là dự báo của mô hình ML (Random Forest) theo giờ khởi hành đã chọn."
+                      ? "Tuyến thực tế từ OSRM. Thời gian là dự báo của mô hình ML (Random Forest) theo giờ khởi hành."
                       : "Tuyến thực tế từ OSRM. Mô hình ML chưa sẵn sàng nên thời gian là ước tính OSRM."}
                   </span>
                 </div>
@@ -480,7 +598,7 @@ export default function RouteComparePage() {
       {screen === 3 && recommendedRoute && (
         <>
           <PageHeader
-            eyebrow="Bước 3 · Đề xuất"
+            eyebrow="Đề xuất điều phối · Tuyến tối ưu"
             title="Tuyến đường được đề xuất"
             description={
               usesML
@@ -501,14 +619,16 @@ export default function RouteComparePage() {
             }
           />
 
-          <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
-            <Card className="self-start">
+          <div className="grid gap-6 lg:grid-cols-[400px_1fr]">
+            <Card className="border-primary/25 self-start shadow-xs">
               <CardHeader>
                 <Badge variant="success" className="mb-2">
                   <CheckCircle2 />
                   {usesML ? "Tuyến nhanh nhất theo dự báo ML" : "Tuyến nhanh nhất theo OSRM"}
                 </Badge>
-                <CardDescription>Tuyến {recommendedRoute.route_id}</CardDescription>
+                <CardDescription className="font-mono text-xs uppercase">
+                  Tuyến {recommendedRoute.route_id}
+                </CardDescription>
                 <CardTitle className="text-primary text-5xl font-bold tracking-tight tabular-nums">
                   {formatNumber(recommendedRoute.predicted_duration_min)}
                   <span className="text-muted-foreground ml-2 text-xl font-medium">phút</span>
@@ -520,15 +640,23 @@ export default function RouteComparePage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <dl className="bg-muted/60 grid grid-cols-2 gap-4 rounded-lg p-4 text-sm">
+                <dl className="bg-muted/60 grid grid-cols-2 gap-4 rounded-xl border p-4 text-sm">
                   <div className="space-y-1">
-                    <dt className="text-muted-foreground flex items-center gap-1">
+                    <dt className="text-muted-foreground flex items-center gap-1 text-xs">
                       <RouteIcon className="size-3.5" /> Quãng đường
                     </dt>
-                    <dd className="font-semibold">{formatNumber(recommendedRoute.distance_km)} km</dd>
+                    <dd className="font-semibold tabular-nums">{formatNumber(recommendedRoute.distance_km)} km</dd>
                   </div>
                   <div className="space-y-1">
-                    <dt className="text-muted-foreground flex items-center gap-1">
+                    <dt className="text-muted-foreground flex items-center gap-1 text-xs">
+                      <Clock3 className="size-3.5" /> Dự kiến đến
+                    </dt>
+                    <dd className="font-mono font-semibold tabular-nums">
+                      {computeArrivalClock(departure, recommendedRoute.predicted_duration_min) || "—"}
+                    </dd>
+                  </div>
+                  <div className="col-span-2 space-y-1 border-t pt-3">
+                    <dt className="text-muted-foreground flex items-center gap-1 text-xs">
                       <Flag className="size-3.5" /> Điểm đến
                     </dt>
                     <dd className="font-semibold">{destination?.name}</dd>
@@ -541,26 +669,27 @@ export default function RouteComparePage() {
               routes={routes}
               recommendedRouteId={recommendedRouteId}
               selectedRouteId={recommendedRouteId}
+              onlyRecommended
             />
           </div>
 
-          <Card className="gap-4">
+          <Card className="gap-4 shadow-xs">
             <CardHeader>
-              <CardTitle>So sánh nhanh</CardTitle>
+              <CardTitle>So sánh nhanh các tuyến</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <CardContent className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {routes.map((route) => {
                 const isBest = route.route_id === recommendedRouteId;
                 return (
                   <div
                     key={route.route_id}
                     className={cn(
-                      "flex items-center justify-between rounded-lg border px-4 py-3 text-sm",
-                      isBest ? "border-success/40 bg-success/5 text-success" : "text-muted-foreground"
+                      "flex items-center justify-between rounded-xl border px-4 py-3 text-sm",
+                      isBest ? "border-success/40 bg-success/8 text-success font-medium" : "text-muted-foreground"
                     )}
                   >
-                    <span className="font-medium">Tuyến {route.route_id}</span>
-                    <span className="tabular-nums">
+                    <span>Tuyến {route.route_id}</span>
+                    <span className="font-mono tabular-nums">
                       {formatNumber(route.predicted_duration_min)} phút · {formatNumber(route.distance_km)} km
                     </span>
                   </div>

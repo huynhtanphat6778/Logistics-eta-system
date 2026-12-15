@@ -9,34 +9,50 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-// Tiêu đề trang: nhãn tuần, tên trang, mô tả và nút hành động bên phải
+// Tiêu đề trang: nhãn nghiệp vụ, tên trang, mô tả và nút hành động bên phải
 export function PageHeader({ eyebrow, title, description, actions }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="space-y-1.5">
         {eyebrow && (
-          <Badge variant="secondary" className="font-mono text-[11px] tracking-wide uppercase">
+          <Badge
+            variant="secondary"
+            className="text-primary bg-primary/10 border-primary/15 font-mono text-[11px] font-medium tracking-wider uppercase"
+          >
             {eyebrow}
           </Badge>
         )}
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-        {description && <p className="text-muted-foreground text-sm sm:text-base">{description}</p>}
+        <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">{title}</h1>
+        {description && <p className="text-muted-foreground max-w-2xl text-sm sm:text-[15px]">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
     </div>
   );
 }
 
-// Ô số liệu (KPI)
-export function StatCard({ label, value, hint, icon: Icon, valueClassName }) {
+// Ô số liệu (KPI) chuẩn Control Tower
+export function StatCard({ label, value, hint, icon: Icon, valueClassName, tone = "default" }) {
+  const iconTone = {
+    default: "bg-primary/10 text-primary",
+    success: "bg-success/12 text-success",
+    warning: "bg-warning/15 text-warning",
+    destructive: "bg-destructive/12 text-destructive",
+  }[tone];
+
   return (
-    <Card className="gap-2 py-5">
+    <Card className="gap-2 py-4 shadow-xs transition-shadow hover:shadow-sm">
       <CardHeader className="px-5">
-        <CardDescription className="flex items-center justify-between gap-2">
-          {label}
-          {Icon && <Icon className="text-muted-foreground size-4" />}
+        <CardDescription className="flex items-center justify-between gap-2 text-xs font-medium tracking-wide uppercase">
+          <span>{label}</span>
+          {Icon && (
+            <span className={cn("flex size-7 items-center justify-center rounded-lg", iconTone)}>
+              <Icon className="size-3.5" />
+            </span>
+          )}
         </CardDescription>
-        <CardTitle className={cn("text-2xl font-semibold tabular-nums", valueClassName)}>{value}</CardTitle>
+        <CardTitle className={cn("mt-1 text-2xl font-bold tracking-tight tabular-nums", valueClassName)}>
+          {value}
+        </CardTitle>
       </CardHeader>
       {hint && <CardContent className="text-muted-foreground px-5 text-xs">{hint}</CardContent>}
     </Card>
@@ -46,8 +62,10 @@ export function StatCard({ label, value, hint, icon: Icon, valueClassName }) {
 // Ô nhập có nhãn
 export function Field({ id, label, hint, className, ...inputProps }) {
   return (
-    <div className={cn("grid gap-2", className)}>
-      <Label htmlFor={id}>{label}</Label>
+    <div className={cn("grid gap-1.5", className)}>
+      <Label htmlFor={id} className="text-xs font-medium">
+        {label}
+      </Label>
       <Input id={id} {...inputProps} />
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
     </div>
@@ -77,16 +95,27 @@ export function SuccessAlert({ children }) {
 
 export function EmptyState({ icon: Icon, children }) {
   return (
-    <div className="text-muted-foreground flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center text-sm">
-      {Icon && <Icon className="size-6" />}
-      {children}
+    <div className="bg-logistics-grid text-muted-foreground flex flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed px-6 py-12 text-center text-sm">
+      {Icon && (
+        <div className="bg-background flex size-11 items-center justify-center rounded-full border shadow-xs">
+          <Icon className="text-muted-foreground size-5" />
+        </div>
+      )}
+      <p className="max-w-sm">{children}</p>
     </div>
   );
 }
 
-// Khung chứa bản đồ Leaflet với chiều cao cố định
+// Khung chứa bản đồ với chiều cao cố định & bo góc hiện đại
 export function MapFrame({ className, children }) {
   return (
-    <div className={cn("bg-muted relative h-[360px] overflow-hidden rounded-lg border", className)}>{children}</div>
+    <div
+      className={cn(
+        "bg-muted relative h-[380px] overflow-hidden rounded-xl border shadow-xs",
+        className
+      )}
+    >
+      {children}
+    </div>
   );
 }

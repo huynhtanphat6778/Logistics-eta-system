@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   BrainCircuit,
+  CheckCircle2,
   CircleDot,
   Clock3,
   Loader2,
@@ -12,6 +13,7 @@ import {
   Route as RouteIcon,
   Send,
   Square,
+  Truck,
 } from "lucide-react";
 
 import { getTripReplay, getTripStatus, ingestGps, listTrips, resetTrip } from "../services/trackingApi";
@@ -40,9 +42,9 @@ const ETA_SOURCE = {
 
 // Giá trị delay_risk từ backend (realtime_eta_service.py)
 const RISK = {
-  on_time: { label: "Đúng giờ", className: "text-success" },
-  at_risk: { label: "Có nguy cơ trễ", className: "text-warning" },
-  late: { label: "Trễ", className: "text-destructive" },
+  on_time: { label: "Đúng giờ", className: "text-success", tone: "success" },
+  at_risk: { label: "Có nguy cơ trễ", className: "text-warning", tone: "warning" },
+  late: { label: "Trễ", className: "text-destructive", tone: "destructive" },
 };
 
 // Phát lại: mỗi điểm GPS mô phỏng gửi cách nhau bao lâu (thời gian thật)
@@ -91,7 +93,6 @@ export default function LiveTrackingPage({ openTripId }) {
   }, []);
 
   // Phát lại chuyến: đặt lại chuyến, lấy điểm dọc đường dự kiến và gửi lần lượt vào /gps/ingest.
-  // Thời gian GPS là giờ mô phỏng: bắt đầu từ bây giờ, tăng theo quãng đường / tốc độ ở ô "Tốc độ".
   async function startReplay() {
     setError("");
     setLastAction("");
@@ -137,7 +138,6 @@ export default function LiveTrackingPage({ openTripId }) {
         lat: Number(lat),
         lng: Number(lng),
         speed_kmh: Number(speed),
-        // Sau khi phát lại, giờ GPS cuối là giờ mô phỏng (có thể muộn hơn bây giờ)
         timestamp: new Date(
           Math.max(Date.now(), (Date.parse(status?.last_timestamp || "") || 0) + 1000)
         ).toISOString(),
@@ -154,13 +154,15 @@ export default function LiveTrackingPage({ openTripId }) {
   const risk = (status?.delay_risk || "").toLowerCase();
   const completed = status?.completed_stops || [];
   const remaining = status?.remaining_stops || [];
+  const totalStops = completed.length + remaining.length;
+  const progressPct = totalStops > 0 ? Math.round((completed.length / totalStops) * 100) : 0;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Tuần 4 · Thời gian thực"
+        eyebrow="Trung tâm điều hành · Realtime"
         title="Theo dõi chuyến giao"
-        description="Theo dõi trạng thái chuyến, gửi GPS và cập nhật ETA."
+        description="Giám sát vị trí phương tiện, tiến độ giao hàng và cảnh báo rủi ro trễ theo thời gian thực."
         actions={
           <Button variant="outline" onClick={refresh}>
             <RefreshCw />
@@ -169,29 +171,40 @@ export default function LiveTrackingPage({ openTripId }) {
         }
       />
 
-      <Card className="py-4">
+      <Card className="py-4 shadow-xs">
         <CardContent className="flex flex-col gap-3 px-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="grid gap-2">
-            <Label htmlFor="trip-id">Mã chuyến đi</Label>
-            <Input
-              id="trip-id"
-              className="sm:w-56"
-              value={tripId}
-              list="saved-trips"
-              disabled={!!replay}
-              onChange={(e) => setTripId(e.target.value)}
-              onFocus={() => listTrips().then(setSavedTrips).catch(() => {})}
-              placeholder="TRIP_101"
-            />
-            <datalist id="saved-trips">
-              {savedTrips.map((t) => (
-                <option key={t.trip_id} value={t.trip_id}>
-                  {`${TRIP_STATUS[t.status] || t.status} · ${t.stops_completed}/${t.stops_total} điểm`}
-                </option>
-              ))}
-            </datalist>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="trip-id" className="text-xs font-medium">
+                Mã chuyến đi
+              </Label>
+              <Input
+                id="trip-id"
+                className="font-mono sm:w-56"
+                value={tripId}
+                list="saved-trips"
+                disabled={!!replay}
+                onChange={(e) => setTripId(e.target.value)}
+                onFocus={() => listTrips().then(setSavedTrips).catch(() => {})}
+                placeholder="TRIP_101"
+              />
+              <datalist id="saved-trips">
+                {savedTrips.map((t) => (
+                  <option key={t.trip_id} value={t.trip_id}>
+                    {`${TRIP_STATUS[t.status] || t.status} · ${t.stops_completed}/${t.stops_total} điểm`}
+                  </option>
+                ))}
+              </datalist>
+            </div>
+            {status?.vehicle_id && (
+              <Badge variant="outline" className="h-9 gap-1.5 px-3 font-mono text-xs">
+                <Truck className="text-primary size-3.5" />
+                {status.vehicle_id}
+              </Badge>
+            )}
           </div>
-          <span className="text-muted-foreground flex items-center gap-2 text-sm">
+
+          <span className="text-muted-foreground flex items-center gap-2 text-xs sm:text-sm">
             <span className="relative flex size-2">
               <span className="bg-success absolute inline-flex size-full animate-ping rounded-full opacity-75" />
               <span className="bg-success relative inline-flex size-2 rounded-full" />
@@ -224,7 +237,7 @@ export default function LiveTrackingPage({ openTripId }) {
               icon={Clock3}
             />
             <StatCard
-              label="Quãng đường tới điểm tiếp theo"
+              label="Quãng đường tiếp theo"
               value={`${status.remaining_distance_km} km`}
               hint={
                 status.remaining_total_distance_km != null
@@ -237,16 +250,17 @@ export default function LiveTrackingPage({ openTripId }) {
               label="Rủi ro trễ"
               value={RISK[risk]?.label || status.delay_risk}
               icon={AlertTriangle}
+              tone={RISK[risk]?.tone || "default"}
               valueClassName={cn("text-lg", RISK[risk]?.className)}
             />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-            <Card>
+          <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+            <Card className="shadow-xs">
               <CardHeader>
-                <CardTitle>Vị trí phương tiện</CardTitle>
+                <CardTitle>Bản đồ vị trí phương tiện</CardTitle>
                 <CardDescription className="flex flex-wrap items-center gap-2">
-                  <span>
+                  <span className="font-mono text-xs">
                     Xe {status.vehicle_id} · Cập nhật: {status.last_timestamp || "Chưa có"}
                   </span>
                   {ETA_SOURCE[status.eta_source] && (
@@ -284,7 +298,7 @@ export default function LiveTrackingPage({ openTripId }) {
                   remainingGeometry={status.remaining_geometry}
                   plannedGeometry={status.planned_geometry}
                 />
-                <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
                   <span className="flex items-center gap-1.5">
                     <span className="size-2.5 rounded-full bg-[#0f172a]" /> Xe
                   </span>
@@ -314,53 +328,84 @@ export default function LiveTrackingPage({ openTripId }) {
                 </div>
                 {!status.remaining_geometry && (
                   <p className="text-muted-foreground mt-2 text-xs">
-                    Gửi một tín hiệu GPS để tính đường còn lại và ETA mới.
+                    Gửi một tín hiệu GPS hoặc bấm “Phát lại chuyến” để tính đường còn lại và ETA mới.
                   </p>
                 )}
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="shadow-xs">
               <CardHeader>
-                <CardTitle>Tiến độ giao hàng</CardTitle>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle>Tiến độ giao hàng</CardTitle>
+                  <Badge variant="secondary" className="font-mono">
+                    {progressPct}%
+                  </Badge>
+                </div>
                 <CardDescription>
-                  Đã giao {completed.length}/{completed.length + remaining.length} điểm
+                  Đã giao {completed.length}/{totalStops} điểm
                 </CardDescription>
+                <div className="bg-muted mt-2 h-2 w-full overflow-hidden rounded-full">
+                  <div
+                    className="bg-success h-full rounded-full transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
               </CardHeader>
               <CardContent className="grid gap-5 text-sm">
-                <div className="bg-primary/5 border-primary/20 rounded-lg border p-3">
-                  <p className="text-muted-foreground flex items-center gap-1 text-xs">
-                    <Navigation className="size-3.5" /> Điểm tiếp theo
+                <div className="bg-primary/8 border-primary/25 rounded-xl border p-3.5">
+                  <p className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
+                    <Navigation className="text-primary size-3.5" /> Điểm giao tiếp theo
                   </p>
-                  <p className="text-primary mt-1 text-lg font-semibold">{status.current_next_stop || "—"}</p>
+                  <p className="text-primary mt-1 font-mono text-lg font-bold">
+                    {status.current_next_stop || "Đã hoàn thành"}
+                  </p>
                 </div>
-                <div className="grid gap-2">
-                  <p className="text-muted-foreground text-xs">Đã hoàn thành</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {completed.length ? (
-                      completed.map((s) => (
-                        <Badge key={s} variant="success">
-                          {s}
+
+                {/* Vertical delivery timeline */}
+                <div className="space-y-2.5">
+                  <p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+                    Chuỗi điểm giao
+                  </p>
+                  <ol className="relative space-y-2.5 pl-4 before:bg-border before:absolute before:top-2 before:bottom-2 before:left-[9px] before:w-px">
+                    {completed.map((s) => (
+                      <li key={`done-${s}`} className="relative flex items-center gap-2.5">
+                        <span className="bg-success relative z-10 flex size-5 shrink-0 items-center justify-center rounded-full text-white">
+                          <CheckCircle2 className="size-3" />
+                        </span>
+                        <span className="text-muted-foreground font-mono text-xs line-through">{s}</span>
+                        <Badge variant="success" className="ml-auto text-[10px]">
+                          Đã giao
                         </Badge>
-                      ))
-                    ) : (
-                      <span className="text-muted-foreground">Chưa có</span>
+                      </li>
+                    ))}
+                    {remaining.map((s) => {
+                      const isNext = s === status.current_next_stop;
+                      return (
+                        <li key={`rem-${s}`} className="relative flex items-center gap-2.5">
+                          <span
+                            className={cn(
+                              "relative z-10 flex size-5 shrink-0 items-center justify-center rounded-full border",
+                              isNext
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-background text-muted-foreground"
+                            )}
+                          >
+                            <span className="size-1.5 rounded-full bg-current" />
+                          </span>
+                          <span className={cn("font-mono text-xs", isNext ? "font-bold text-primary" : "text-foreground")}>
+                            {s}
+                          </span>
+                          {isNext && (
+                            <Badge className="ml-auto text-[10px]">Đang tới</Badge>
+                          )}
+                        </li>
+                      );
+                    })}
+                    {totalStops === 0 && (
+                      <li className="text-muted-foreground text-xs">Chưa có danh sách điểm giao.</li>
                     )}
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <p className="text-muted-foreground text-xs">Còn lại</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {remaining.length ? (
-                      remaining.map((s) => (
-                        <Badge key={s} variant="outline">
-                          {s}
-                        </Badge>
-                      ))
-                    ) : (
-                      <span className="text-muted-foreground">Không còn điểm giao</span>
-                    )}
-                  </div>
+                  </ol>
                 </div>
               </CardContent>
             </Card>
@@ -368,85 +413,103 @@ export default function LiveTrackingPage({ openTripId }) {
         </>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2">
-            <Play className="size-4" /> Phát lại chuyến
-            <Badge variant="warning">Mô phỏng</Badge>
-          </CardTitle>
-          <CardDescription>
-            Xe giả chạy dọc đường dự kiến từ kho qua các điểm giao, gửi GPS lên backend để xem ETA và rủi ro trễ
-            thay đổi. Chuyến được đặt lại về lúc xuất phát trước khi phát. Đây không phải dữ liệu GPS thật.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="grid gap-2">
-            <Label>Tốc độ phát lại</Label>
-            <div className="flex gap-1">
-              {Object.keys(REPLAY_INTERVAL_MS).map((name) => (
-                <Button
-                  key={name}
-                  type="button"
-                  size="sm"
-                  variant={replaySpeed === name ? "default" : "outline"}
-                  disabled={!!replay}
-                  onClick={() => setReplaySpeed(name)}
-                >
-                  {name}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="shadow-xs">
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              <Play className="text-primary size-4" /> Phát lại chuyến
+              <Badge variant="warning">Mô phỏng</Badge>
+            </CardTitle>
+            <CardDescription>
+              Xe giả chạy dọc đường dự kiến từ kho qua các điểm giao, gửi GPS lên backend để quan sát ETA và rủi ro trễ
+              thay đổi theo thời gian thực.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-medium">Tốc độ phát lại</Label>
+                <div className="flex gap-1.5">
+                  {Object.keys(REPLAY_INTERVAL_MS).map((name) => (
+                    <Button
+                      key={name}
+                      type="button"
+                      size="sm"
+                      variant={replaySpeed === name ? "default" : "outline"}
+                      disabled={!!replay}
+                      onClick={() => setReplaySpeed(name)}
+                    >
+                      {name}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              {replay ? (
+                <Button variant="destructive" onClick={() => (stopReplay.current = true)}>
+                  <Square />
+                  Dừng ({replay.done}/{replay.total})
                 </Button>
-              ))}
+              ) : (
+                <Button onClick={startReplay} disabled={busy || !status}>
+                  <Play />
+                  Phát lại chuyến {tripId}
+                </Button>
+              )}
             </div>
-          </div>
-          {replay ? (
-            <Button variant="destructive" onClick={() => (stopReplay.current = true)}>
-              <Square />
-              Dừng ({replay.done}/{replay.total})
-            </Button>
-          ) : (
-            <Button onClick={startReplay} disabled={busy || !status}>
-              <Play />
-              Phát lại chuyến {tripId}
-            </Button>
-          )}
-          <p className="text-muted-foreground text-xs sm:flex-1">
-            Xe chạy theo tốc độ ở ô “Tốc độ (km/h)” bên dưới; giờ GPS là giờ mô phỏng bắt đầu từ bây giờ.
-          </p>
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <MapPin className="size-4" /> Gửi tín hiệu GPS
-          </CardTitle>
-          <CardDescription>Mô phỏng thiết bị gửi vị trí lên API GPS ingest.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form id="gps-form" className="grid gap-4 sm:grid-cols-3" onSubmit={sendGps}>
-            <Field id="gps-lat" label="Latitude" type="number" step="any" value={lat} onChange={(e) => setLat(e.target.value)} required />
-            <Field id="gps-lng" label="Longitude" type="number" step="any" value={lng} onChange={(e) => setLng(e.target.value)} required />
-            <Field
-              id="gps-speed"
-              label="Tốc độ (km/h)"
-              type="number"
-              min="0"
-              step="any"
-              value={speed}
-              onChange={(e) => setSpeed(e.target.value)}
-              required
-            />
-          </form>
-        </CardContent>
-        <CardFooter className="flex-col items-stretch gap-4 sm:flex-row sm:items-center">
-          <Button type="submit" form="gps-form" disabled={busy || !!replay}>
-            {busy ? <Loader2 className="animate-spin" /> : <Send />}
-            {busy ? "Đang gửi GPS…" : "Gửi GPS và tính lại ETA"}
-          </Button>
-          <div className="flex-1">
-            <SuccessAlert>{lastAction}</SuccessAlert>
-          </div>
-        </CardFooter>
-      </Card>
+            {replay && (
+              <div className="space-y-1.5">
+                <div className="text-muted-foreground flex justify-between font-mono text-xs">
+                  <span>Đang mô phỏng GPS…</span>
+                  <span>
+                    {replay.done}/{replay.total} điểm
+                  </span>
+                </div>
+                <div className="bg-muted h-2 overflow-hidden rounded-full">
+                  <div
+                    className="bg-primary h-full rounded-full transition-all"
+                    style={{ width: `${Math.round((replay.done / Math.max(replay.total, 1)) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-xs">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <MapPin className="text-primary size-4" /> Gửi tín hiệu GPS thủ công
+            </CardTitle>
+            <CardDescription>Mô phỏng thiết bị gửi tọa độ trực tiếp lên API GPS ingest.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form id="gps-form" className="grid gap-4 sm:grid-cols-3" onSubmit={sendGps}>
+              <Field id="gps-lat" label="Latitude" type="number" step="any" value={lat} onChange={(e) => setLat(e.target.value)} required />
+              <Field id="gps-lng" label="Longitude" type="number" step="any" value={lng} onChange={(e) => setLng(e.target.value)} required />
+              <Field
+                id="gps-speed"
+                label="Tốc độ (km/h)"
+                type="number"
+                min="0"
+                step="any"
+                value={speed}
+                onChange={(e) => setSpeed(e.target.value)}
+                required
+              />
+            </form>
+          </CardContent>
+          <CardFooter className="flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+            <Button type="submit" form="gps-form" disabled={busy || !!replay}>
+              {busy ? <Loader2 className="animate-spin" /> : <Send />}
+              {busy ? "Đang gửi GPS…" : "Gửi GPS & tính ETA"}
+            </Button>
+            <div className="flex-1">
+              <SuccessAlert>{lastAction}</SuccessAlert>
+            </div>
+          </CardFooter>
+        </Card>
+      </div>
     </div>
   );
 }

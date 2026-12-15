@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-// Mục tiêu đề tài (mục 4): MAE <= 10 phút, >= 70% dự báo sai lệch <= 10 phút
+// Mục tiêu đề tài: MAE <= 10 phút, >= 70% dự báo sai lệch <= 10 phút
 const TARGET_MAE = 10;
 const TARGET_WITHIN = 70;
 
@@ -39,7 +39,7 @@ function bestKey(results, field, lowerIsBetter = true) {
 function MetricBars({ results, field, unit, max, lowerIsBetter = true, target }) {
   const best = bestKey(results, field, lowerIsBetter);
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-3.5">
       {MODELS.map(({ key, label, hint, color }) => {
         const value = results?.[key]?.[field];
         const width = value == null ? 0 : Math.min(100, (value / max) * 100);
@@ -49,16 +49,16 @@ function MetricBars({ results, field, unit, max, lowerIsBetter = true, target })
               <span className="font-medium">
                 {label} <span className="text-muted-foreground text-xs font-normal">· {hint}</span>
               </span>
-              <span className={cn("tabular-nums", key === best && "font-semibold")}>
+              <span className={cn("font-mono tabular-nums", key === best && "font-semibold")}>
                 {fmt(value, 1)} {unit}
-                {key === best && <Badge variant="success" className="ml-2">Tốt nhất</Badge>}
+                {key === best && <Badge variant="success" className="ml-2 font-sans">Tốt nhất</Badge>}
               </span>
             </div>
             <div className="bg-muted relative h-2.5 overflow-hidden rounded-full">
-              <div className={cn("h-full rounded-full", color)} style={{ width: `${width}%` }} />
+              <div className={cn("h-full rounded-full transition-all duration-300", color)} style={{ width: `${width}%` }} />
               {target != null && (
                 <div
-                  className="bg-foreground/70 absolute top-0 h-full w-0.5"
+                  className="bg-foreground/80 absolute top-0 h-full w-0.5"
                   style={{ left: `${Math.min(100, (target / max) * 100)}%` }}
                   title={`Mục tiêu: ${target} ${unit}`}
                 />
@@ -94,12 +94,12 @@ function CompareTable({ rows, firstColumn }) {
               {MODELS.map((m) => (
                 <TableCell
                   key={m.key}
-                  className={cn("text-right tabular-nums", m.key === best && "text-success font-semibold")}
+                  className={cn("text-right font-mono tabular-nums", m.key === best && "text-success font-semibold")}
                 >
                   {fmt(res?.[m.key]?.mae_min)}
                 </TableCell>
               ))}
-              <TableCell className="text-muted-foreground text-right tabular-nums">
+              <TableCell className="text-muted-foreground text-right font-mono tabular-nums">
                 {res?.rf_new_ratio?.n ?? "—"}
               </TableCell>
             </TableRow>
@@ -140,10 +140,13 @@ export default function ModelEvaluationPage() {
   const benchmark = data?.latest_benchmark;
   const hasMeasured = Boolean(bySource.measured);
 
+  const maePass = newModel?.mae_min != null && newModel.mae_min <= TARGET_MAE;
+  const withinPass = newModel?.within_10min_pct != null && newModel.within_10min_pct >= TARGET_WITHIN;
+
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Tuần 7 · Đánh giá"
+        eyebrow="Hiệu năng mô hình · Random Forest"
         title="Đánh giá mô hình dự báo ETA"
         description="So sánh Baseline với Random Forest theo MAE và tỷ lệ dự báo sai lệch không quá 10 phút."
         actions={
@@ -171,16 +174,18 @@ export default function ModelEvaluationPage() {
             <StatCard
               label="MAE model đang dùng"
               value={`${fmt(newModel?.mae_min)} phút`}
-              hint={`Mục tiêu ≤ ${TARGET_MAE} phút`}
+              hint={`Mục tiêu ≤ ${TARGET_MAE} phút · ${maePass ? "Đạt chuẩn" : "Chưa đạt"}`}
               icon={Target}
-              valueClassName={newModel?.mae_min <= TARGET_MAE ? "text-success" : "text-destructive"}
+              tone={maePass ? "success" : "destructive"}
+              valueClassName={maePass ? "text-success" : "text-destructive"}
             />
             <StatCard
               label="Sai lệch ≤ 10 phút"
               value={`${fmt(newModel?.within_10min_pct, 1)}%`}
-              hint={`Mục tiêu ≥ ${TARGET_WITHIN}%`}
+              hint={`Mục tiêu ≥ ${TARGET_WITHIN}% · ${withinPass ? "Đạt chuẩn" : "Chưa đạt"}`}
               icon={FlaskConical}
-              valueClassName={newModel?.within_10min_pct >= TARGET_WITHIN ? "text-success" : "text-destructive"}
+              tone={withinPass ? "success" : "destructive"}
+              valueClassName={withinPass ? "text-success" : "text-destructive"}
             />
             <StatCard
               label="Dữ liệu huấn luyện"
@@ -191,13 +196,13 @@ export default function ModelEvaluationPage() {
               icon={Database}
             />
             <StatCard
-              label="Model"
+              label="Phiên bản Model"
               value={data.version || "—"}
               hint={`Train lúc ${data.trained_at ? new Date(data.trained_at).toLocaleString("vi-VN") : "—"}${
                 data.model_loaded ? "" : " · CHƯA NẠP ĐƯỢC"
               }`}
               icon={BrainCircuit}
-              valueClassName="text-base font-medium"
+              valueClassName="text-base font-mono font-semibold"
             />
           </div>
 
@@ -219,11 +224,11 @@ export default function ModelEvaluationPage() {
           </Alert>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <Card>
+            <Card className="shadow-xs">
               <CardHeader>
                 <CardTitle>Sai số trung bình (MAE)</CardTitle>
                 <CardDescription>
-                  Tập test chia theo thời gian, {overall?.rf_new_ratio?.n ?? 0} chuyến. Vạch đen là mục tiêu{" "}
+                  Tập test chia theo thời gian, {overall?.rf_new_ratio?.n ?? 0} chuyến. Vạch đứng là mục tiêu{" "}
                   {TARGET_MAE} phút. Thấp hơn là tốt hơn.
                 </CardDescription>
               </CardHeader>
@@ -238,10 +243,10 @@ export default function ModelEvaluationPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="shadow-xs">
               <CardHeader>
                 <CardTitle>Tỷ lệ dự báo sai lệch ≤ 10 phút</CardTitle>
-                <CardDescription>Vạch đen là mục tiêu {TARGET_WITHIN}%. Cao hơn là tốt hơn.</CardDescription>
+                <CardDescription>Vạch đứng là mục tiêu {TARGET_WITHIN}%. Cao hơn là tốt hơn.</CardDescription>
               </CardHeader>
               <CardContent>
                 <MetricBars
@@ -257,7 +262,7 @@ export default function ModelEvaluationPage() {
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <Card>
+            <Card className="shadow-xs">
               <CardHeader>
                 <CardTitle>MAE theo nguồn dữ liệu (phút)</CardTitle>
                 <CardDescription>Dữ liệu TomTom chỉ dùng để train nên không có trong bảng này.</CardDescription>
@@ -274,7 +279,7 @@ export default function ModelEvaluationPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="shadow-xs">
               <CardHeader>
                 <CardTitle>Tuyến chưa từng thấy (MAE, phút)</CardTitle>
                 <CardDescription>
@@ -294,7 +299,7 @@ export default function ModelEvaluationPage() {
             </Card>
           </div>
 
-          <Card>
+          <Card className="shadow-xs">
             <CardHeader>
               <CardTitle>MAE theo khung giờ (phút)</CardTitle>
               <CardDescription>
@@ -313,10 +318,10 @@ export default function ModelEvaluationPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="shadow-xs">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Timer className="size-4" /> Thời gian phản hồi API
+                <Timer className="text-primary size-4" /> Thời gian phản hồi API
               </CardTitle>
               <CardDescription>
                 {benchmark
@@ -339,13 +344,13 @@ export default function ModelEvaluationPage() {
                   <TableBody>
                     {Object.entries(benchmark.results || {}).map(([name, r]) => (
                       <TableRow key={name}>
-                        <TableCell className="font-medium">{name}</TableCell>
-                        <TableCell className="text-right tabular-nums">
+                        <TableCell className="font-mono text-xs font-medium">{name}</TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
                           {r.ok}/{r.n}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">{fmt(r.mean_ms, 0)} ms</TableCell>
-                        <TableCell className="text-right tabular-nums">{fmt(r.p50_ms, 0)} ms</TableCell>
-                        <TableCell className="text-right tabular-nums">{fmt(r.p95_ms, 0)} ms</TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">{fmt(r.mean_ms, 0)} ms</TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">{fmt(r.p50_ms, 0)} ms</TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">{fmt(r.p95_ms, 0)} ms</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
