@@ -59,6 +59,10 @@ def main():
     args = parse_args()
     if args.offline:
         os.environ["OSRM_BASE_URL"] = "http://127.0.0.1:9"
+        # Cổng chết nên không trả lời: rút ngắn timeout mỗi lần gọi để không phải chờ timeout mặc định
+        # (15s/10s) trên từng điểm GPS lấy mẫu — một số môi trường (vd. Windows CI runner) không từ
+        # chối kết nối tới cổng đóng ngay lập tức như Linux, nên script có thể chạy rất lâu nếu không rút.
+        os.environ.setdefault("OSRM_TIMEOUT_S", "2")
     os.environ.setdefault("OSRM_CACHE_TTL_S", "0")
     sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "backend" / "src"), str(ROOT)]
     import logging

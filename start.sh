@@ -27,8 +27,8 @@ need() { command -v "$1" >/dev/null 2>&1 || { echo "[LỖI] Chưa cài $1. $2"; 
 # ---------- 1. Python + thư viện backend ----------
 if [ "$USE_VENV" = 1 ]; then
   if [ ! -x .venv/bin/python ]; then
-    PY_SYS=$(command -v python3.12 || command -v python3 || true)
-    [ -n "$PY_SYS" ] || { echo "[LỖI] Chưa cài Python 3.12 (https://www.python.org/downloads/)"; exit 1; }
+    PY_SYS=$(command -v python3.14 || command -v python3 || true)
+    [ -n "$PY_SYS" ] || { echo "[LỖI] Chưa cài Python 3.14 (https://www.python.org/downloads/)"; exit 1; }
     echo "[1/4] Tạo môi trường Python .venv bằng $PY_SYS ..."
     "$PY_SYS" -m venv .venv
   fi
