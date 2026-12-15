@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Database, Filter, Gauge, Loader2, RefreshCw, Rows3, SearchX } from "lucide-react";
+import { Database, Download, Filter, Gauge, Loader2, RefreshCw, Rows3, SearchX } from "lucide-react";
 
 import { getTrafficSummary } from "../services/trafficApi";
 import { EmptyState, ErrorAlert, PageHeader, StatCard } from "@/components/common";
@@ -87,6 +87,29 @@ export default function TrafficDashboard({ trafficFilter }) {
   const visibleRows = statusFilter ? rows.filter((r) => speedCategory(r.avg_speed_kmh) === statusFilter) : rows;
   const toggleStatus = (cat) => setStatusFilter((prev) => (prev === cat ? null : cat));
 
+  function exportCsv() {
+    if (!visibleRows.length) return;
+    const headers = ["Doan duong", "Tuyen", "Khung gio", "Tinh trang", "Toc do TB (km/h)", "Min", "Max", "Quan sat"];
+    const lines = visibleRows.map((r) => [
+      `"${String(r.segment_name || r.segment_id || "").replace(/"/g, '""')}"`,
+      r.route_id || "",
+      TIME_SLOT_LABEL[r.time_slot] || r.time_slot || "",
+      speedStatus(r.avg_speed_kmh).label,
+      r.avg_speed_kmh ?? "",
+      r.min_speed_kmh ?? "",
+      r.max_speed_kmh ?? "",
+      r.observation_count ?? "",
+    ]);
+    const csv = "\uFEFF" + [headers.join(","), ...lines.map((l) => l.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `traffic-${route}-${slot}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -94,10 +117,16 @@ export default function TrafficDashboard({ trafficFilter }) {
         title="Giao thông theo tuyến"
         description="Tổng hợp tốc độ lưu thông trung bình theo tuyến hành lang, đoạn đường và khung giờ."
         actions={
-          <Button variant="outline" onClick={() => load()} disabled={loading}>
-            <RefreshCw className={loading ? "animate-spin" : ""} />
-            Làm mới
-          </Button>
+          <>
+            <Button variant="outline" onClick={exportCsv} disabled={loading || visibleRows.length === 0}>
+              <Download />
+              Xuất CSV
+            </Button>
+            <Button variant="outline" onClick={() => load()} disabled={loading}>
+              <RefreshCw className={loading ? "animate-spin" : ""} />
+              Làm mới
+            </Button>
+          </>
         }
       />
 

@@ -6,6 +6,7 @@ import {
   PackageOpen,
   Plus,
   Route as RouteIcon,
+  Search,
   Sparkles,
   Trash2,
   Truck,
@@ -13,12 +14,14 @@ import {
 } from "lucide-react";
 
 import { optimizeMultiStop } from "../services/multiStopApi";
+import { searchPlaces } from "../services/geocodeApi";
 import { createTrip } from "../services/trackingApi";
 import MultiStopMap from "../components/MultiStopMap";
 import { EmptyState, ErrorAlert, Field, PageHeader, StatCard } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +38,66 @@ const SAMPLE_STOPS = [
   { order_id: "ORD_BT", lat: "10.7948", lng: "106.7219", service_s: 300, deadline_s: "3000" },
   { order_id: "ORD_Q3", lat: "10.7843", lng: "106.6880", service_s: 240, deadline_s: "" },
 ];
+
+function QuickAddressSearch({ placeholder = "Tìm địa chỉ TP.HCM để điền tọa độ…", onSelect }) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+
+  async function runSearch() {
+    if (query.trim().length < 3) return;
+    setSearching(true);
+    try {
+      const data = await searchPlaces(query.trim());
+      setResults(data?.results || []);
+    } catch {
+      setResults([]);
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex gap-1.5">
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              runSearch();
+            }
+          }}
+          placeholder={placeholder}
+          className="h-8 text-xs"
+        />
+        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={runSearch} disabled={searching}>
+          {searching ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
+        </Button>
+      </div>
+      {results.length > 0 && (
+        <div className="bg-popover max-h-36 overflow-y-auto rounded-lg border p-1 text-xs shadow-sm">
+          {results.map((r, idx) => (
+            <button
+              key={`${r.lat}-${r.lng}-${idx}`}
+              type="button"
+              onClick={() => {
+                onSelect({ lat: String(r.lat), lng: String(r.lng) });
+                setResults([]);
+                setQuery(r.name || "");
+              }}
+              className="hover:bg-accent block w-full truncate rounded-md px-2 py-1.5 text-left"
+              title={r.display_name || r.name}
+            >
+              {r.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function MultiStopPage({ onOpenTrip }) {
   const [depot, setDepot] = useState({ lat: "10.7691", lng: "106.7064" });
@@ -139,6 +202,10 @@ export default function MultiStopPage({ onOpenTrip }) {
                 <p className="text-primary flex items-center gap-2 text-sm font-semibold">
                   <Warehouse className="size-4" /> Kho xuất phát (Depot)
                 </p>
+                <QuickAddressSearch
+                  placeholder="Tìm địa chỉ kho (VD: Chợ Bến Thành)…"
+                  onSelect={(coords) => setDepot(coords)}
+                />
                 <div className="grid grid-cols-2 gap-3">
                   <Field
                     id="depot-lat"
@@ -196,6 +263,12 @@ export default function MultiStopPage({ onOpenTrip }) {
                       value={s.order_id}
                       onChange={(e) => update(i, "order_id", e.target.value)}
                       required
+                    />
+                    <QuickAddressSearch
+                      placeholder="Tìm địa chỉ điểm giao để điền tọa độ…"
+                      onSelect={(coords) =>
+                        setStops((old) => old.map((item, n) => (n === i ? { ...item, ...coords } : item)))
+                      }
                     />
                     <div className="grid grid-cols-2 gap-3">
                       <Field

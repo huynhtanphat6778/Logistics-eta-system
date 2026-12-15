@@ -64,6 +64,7 @@ export default function LiveTrackingPage({ openTripId }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [lastAction, setLastAction] = useState("");
+  const [pingLog, setPingLog] = useState([]);
 
   async function refresh() {
     try {
@@ -143,6 +144,54 @@ export default function LiveTrackingPage({ openTripId }) {
         ).toISOString(),
       });
       setLastAction(data.message);
+      setPingLog((prev) => [
+        {
+          id: Date.now(),
+          time: new Date().toLocaleTimeString("vi-VN"),
+          lat: Number(lat).toFixed(4),
+          lng: Number(lng).toFixed(4),
+          speed: Number(speed),
+          eta: data.updated_eta_min,
+          risk: data.delay_risk,
+        },
+        ...prev.slice(0, 4),
+      ]);
+      await refresh();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function simulateTrafficJam() {
+    setSpeed("8");
+    setBusy(true);
+    setError("");
+    try {
+      const data = await ingestGps({
+        trip_id: tripId,
+        device_id: status?.vehicle_id || "TRUCK_01",
+        lat: Number(lat),
+        lng: Number(lng),
+        speed_kmh: 8,
+        timestamp: new Date(
+          Math.max(Date.now(), (Date.parse(status?.last_timestamp || "") || 0) + 1000)
+        ).toISOString(),
+      });
+      setLastAction(`[Giả lập kẹt xe 8 km/h] ${data.message}`);
+      setPingLog((prev) => [
+        {
+          id: Date.now(),
+          time: new Date().toLocaleTimeString("vi-VN"),
+          lat: Number(lat).toFixed(4),
+          lng: Number(lng).toFixed(4),
+          speed: 8,
+          eta: data.updated_eta_min,
+          risk: data.delay_risk,
+        },
+        ...prev.slice(0, 4),
+      ]);
       await refresh();
     } catch (e) {
       setError(e.message);
@@ -517,14 +566,43 @@ export default function LiveTrackingPage({ openTripId }) {
               />
             </form>
           </CardContent>
-          <CardFooter className="flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-            <Button type="submit" form="gps-form" disabled={busy || !!replay}>
-              {busy ? <Loader2 className="animate-spin" /> : <Send />}
-              {busy ? "Đang gửi GPS…" : "Gửi GPS & tính ETA"}
-            </Button>
-            <div className="flex-1">
-              <SuccessAlert>{lastAction}</SuccessAlert>
+          <CardFooter className="flex-col items-stretch gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" form="gps-form" disabled={busy || !!replay}>
+                {busy ? <Loader2 className="animate-spin" /> : <Send />}
+                {busy ? "Đang gửi GPS…" : "Gửi GPS & tính ETA"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy || !!replay}
+                onClick={simulateTrafficJam}
+                className="border-warning/40 text-warning hover:bg-warning/10"
+              >
+                <AlertTriangle className="size-4" />
+                Giả lập kẹt xe (8 km/h)
+              </Button>
             </div>
+            <SuccessAlert>{lastAction}</SuccessAlert>
+            {pingLog.length > 0 && (
+              <div className="bg-muted/40 space-y-1.5 rounded-xl border p-3">
+                <p className="text-muted-foreground font-mono text-[11px] font-semibold uppercase">
+                  Nhật ký GPS vừa gửi ({pingLog.length})
+                </p>
+                <div className="space-y-1">
+                  {pingLog.map((item) => (
+                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-mono text-muted-foreground">
+                        {item.time} · ({item.lat}, {item.lng})
+                      </span>
+                      <span className="font-mono font-semibold">
+                        {item.speed} km/h → ETA {item.eta ?? "—"}p
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </CardFooter>
         </Card>
       </div>
