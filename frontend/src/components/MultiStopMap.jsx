@@ -3,7 +3,7 @@ import { MapFrame } from "@/components/common";
 import OpenGisMap from "@/components/map/OpenGisMap";
 import { isValidLatLng } from "@/config/mapConfig";
 
-export default function MultiStopMap({ depot, stops = [], routeGeometry = null }) {
+export default function MultiStopMap({ depot, stops = [], routeGeometry = null, onMapClick = null, className = "" }) {
   const routeFeatures = useMemo(() => {
     if (routeGeometry?.coordinates?.length > 1) {
       return [
@@ -40,12 +40,13 @@ export default function MultiStopMap({ depot, stops = [], routeGeometry = null }
   }, [depot, stops, routeGeometry]);
 
   return (
-    <MapFrame>
+    <MapFrame className={className}>
       <OpenGisMap
         routeFeatures={routeFeatures}
         depot={depot}
         stops={stops}
         fitPoints={fitPoints}
+        onMapClick={onMapClick}
         controlsPosition="top-right"
       />
     </MapFrame>

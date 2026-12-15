@@ -3,9 +3,11 @@ import { useMutation } from "@tanstack/react-query";
 import {
   CheckCircle2,
   Clock3,
+  Crosshair,
   Loader2,
   PackageOpen,
   Plus,
+  Printer,
   Route as RouteIcon,
   Search,
   Sparkles,
@@ -112,6 +114,20 @@ export default function MultiStopPage({ onOpenTrip }) {
   const loading = optimizeMutation.isPending;
   const creating = createTripMutation.isPending;
 
+  // Chế độ bấm bản đồ: "depot" | number (index điểm giao) | null
+  const [pickTarget, setPickTarget] = useState(null);
+
+  function handleMapClick({ lat, lng }) {
+    if (pickTarget === null) return;
+    const coords = { lat: lat.toFixed(5), lng: lng.toFixed(5) };
+    if (pickTarget === "depot") {
+      setDepot(coords);
+    } else if (typeof pickTarget === "number") {
+      setStops((old) => old.map((item, n) => (n === pickTarget ? { ...item, ...coords } : item)));
+    }
+    setPickTarget(null);
+  }
+
   // Tạo chuyến theo thứ tự đã tối ưu; deadline (giây từ lúc xuất phát) đổi thành giờ thật tính từ bây giờ
   async function startTrip() {
     setTripError("");
@@ -197,9 +213,21 @@ export default function MultiStopPage({ onOpenTrip }) {
           <CardContent>
             <form id="multistop-form" className="grid gap-5" onSubmit={submit}>
               <div className="bg-primary/5 border-primary/20 grid gap-3 rounded-xl border p-4">
-                <p className="text-primary flex items-center gap-2 text-sm font-semibold">
-                  <Warehouse className="size-4" /> Kho xuất phát (Depot)
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-primary flex items-center gap-2 text-sm font-semibold">
+                    <Warehouse className="size-4" /> Kho xuất phát (Depot)
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={pickTarget === "depot" ? "default" : "ghost"}
+                    className="h-7 text-xs"
+                    onClick={() => setPickTarget(pickTarget === "depot" ? null : "depot")}
+                  >
+                    <Crosshair className="size-3.5" />
+                    {pickTarget === "depot" ? "Bấm lên bản đồ…" : "Chọn trên bản đồ"}
+                  </Button>
+                </div>
                 <QuickAddressSearch
                   placeholder="Tìm địa chỉ kho (VD: Chợ Bến Thành)…"
                   onSelect={(coords) => setDepot(coords)}
@@ -239,21 +267,33 @@ export default function MultiStopPage({ onOpenTrip }) {
 
                 {stops.map((s, i) => (
                   <div key={s.order_id + i} className="bg-muted/40 grid gap-3 rounded-xl border p-4">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <Badge variant="secondary" className="font-mono">
                         Điểm #{i + 1}
                       </Badge>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive h-7 px-2 text-xs"
-                        disabled={stops.length === 1}
-                        onClick={() => setStops(stops.filter((_, n) => n !== i))}
-                      >
-                        <Trash2 />
-                        Xóa
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={pickTarget === i ? "default" : "ghost"}
+                          className="h-7 px-2 text-xs"
+                          onClick={() => setPickTarget(pickTarget === i ? null : i)}
+                        >
+                          <Crosshair className="size-3.5" />
+                          {pickTarget === i ? "Bấm bản đồ…" : "Bản đồ"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive h-7 px-2 text-xs"
+                          disabled={stops.length === 1}
+                          onClick={() => setStops(stops.filter((_, n) => n !== i))}
+                        >
+                          <Trash2 />
+                          Xóa
+                        </Button>
+                      </div>
                     </div>
                     <Field
                       id={`order-${i}`}
@@ -385,28 +425,51 @@ export default function MultiStopPage({ onOpenTrip }) {
                       </li>
                     ))}
                   </ol>
-                  <MultiStopMap depot={depot} stops={result.stops || []} routeGeometry={result.geometry || null} />
+                  <MultiStopMap
+                    depot={depot}
+                    stops={result.stops || []}
+                    routeGeometry={result.geometry || null}
+                    onMapClick={pickTarget !== null ? handleMapClick : undefined}
+                    className={pickTarget !== null ? "cursor-crosshair ring-primary/30 ring-2" : undefined}
+                  />
                   <ErrorAlert title="Không tạo được chuyến">{tripError}</ErrorAlert>
                 </CardContent>
-                <CardFooter className="flex-col items-stretch gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <CardFooter className="no-print flex-col items-stretch gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-muted-foreground text-xs">
                     Lưu chuyến theo thứ tự trên rồi mở ở trang “Theo dõi chuyến” để gửi GPS hoặc phát lại.
                   </p>
-                  <Button onClick={startTrip} disabled={creating || !(result.stops || []).length}>
-                    {creating ? <Loader2 className="animate-spin" /> : <Truck />}
-                    {creating ? "Đang tạo chuyến…" : "Tạo chuyến và theo dõi"}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" onClick={() => window.print()}>
+                      <Printer className="size-4" />
+                      In lệnh điều xe
+                    </Button>
+                    <Button onClick={startTrip} disabled={creating || !(result.stops || []).length}>
+                      {creating ? <Loader2 className="animate-spin" /> : <Truck />}
+                      {creating ? "Đang tạo chuyến…" : "Tạo chuyến và theo dõi"}
+                    </Button>
+                  </div>
                 </CardFooter>
               </Card>
             </>
           ) : (
             <Card className="shadow-xs">
               <CardHeader>
-                <CardTitle>Kết quả tối ưu</CardTitle>
+                <CardTitle>Bản đồ điểm giao hàng</CardTitle>
+                <CardDescription>
+                  {pickTarget !== null
+                    ? "Đang bật chế độ chọn tọa độ: bấm lên bản đồ để đặt vị trí."
+                    : "Bấm “Chọn trên bản đồ” ở kho hoặc từng điểm giao để đặt tọa độ nhanh."}
+                </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-4">
+                <MultiStopMap
+                  depot={depot}
+                  stops={stops.map((s) => ({ ...s, lat: Number(s.lat), lng: Number(s.lng) }))}
+                  onMapClick={pickTarget !== null ? handleMapClick : undefined}
+                  className={pickTarget !== null ? "cursor-crosshair ring-primary/30 ring-2" : undefined}
+                />
                 <EmptyState icon={PackageOpen}>
-                  Chưa có kết quả. Nhập các điểm giao hoặc bấm “Nạp mẫu 3 điểm TP.HCM”, sau đó chọn “Tối ưu thứ tự giao hàng”.
+                  Sau khi chọn xong các điểm, bấm “Tối ưu thứ tự giao hàng” để tính lộ trình VRP.
                 </EmptyState>
               </CardContent>
             </Card>

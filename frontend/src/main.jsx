@@ -141,6 +141,7 @@ function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [quickTrips, setQuickTrips] = useState([]);
+  const [rerouteSeed, setRerouteSeed] = useState(null);
   const hcmcTime = useHcmcClock();
   const headerRef = useRef(null);
 
@@ -180,6 +181,11 @@ function App() {
   const setPageAction = (id) => dispatch(setPage(id));
   const openTrip = (tripId) => dispatch(openTripAction(tripId));
   const openTraffic = (payload) => dispatch(openTrafficAction(payload));
+
+  const handleReroute = ({ origin, destination }) => {
+    setRerouteSeed({ origin, destination, ts: Date.now() });
+    setPage("routes");
+  };
 
   const handleLogout = () => {
     logoutUser();
@@ -637,6 +643,8 @@ function App() {
             onNavigate={setPageAction}
             onOpenTrip={openTrip}
             onOpenTraffic={openTraffic}
+            onReroute={handleReroute}
+            rerouteSeed={rerouteSeed}
             trafficFilter={trafficFilter}
             openTripId={openTripId}
           />

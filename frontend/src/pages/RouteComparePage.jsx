@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   Gauge,
   Loader2,
   MapPin,
+  Printer,
   RotateCcw,
   Route as RouteIcon,
   Truck,
@@ -202,12 +203,21 @@ function readRecentRoutes() {
   }
 }
 
-export default function RouteComparePage({ onOpenTrip }) {
+export default function RouteComparePage({ onOpenTrip, rerouteSeed }) {
   const [screen, setScreen] = useState(1);
 
   // Địa điểm: { name, lat, lng, display_name? }
   const [origin, setOrigin] = useState(PRESETS[0]);
   const [destination, setDestination] = useState(PRESETS[1]);
+
+  useEffect(() => {
+    if (!rerouteSeed) return;
+    if (rerouteSeed.origin) setOrigin(rerouteSeed.origin);
+    if (rerouteSeed.destination) setDestination(rerouteSeed.destination);
+    setRoutes([]);
+    setRecommendedRouteId(null);
+    setScreen(1);
+  }, [rerouteSeed?.ts]);
   // Điểm sẽ được đặt khi bấm lên bản đồ: "origin" | "destination" | null
   const [pickTarget, setPickTarget] = useState(null);
   // Điểm sẽ được điền khi bấm nút mẫu
@@ -715,11 +725,15 @@ export default function RouteComparePage({ onOpenTrip }) {
             }
             actions={
               <>
-                <Button variant="outline" onClick={() => setScreen(2)}>
+                <Button variant="outline" onClick={() => setScreen(2)} className="no-print">
                   <ArrowLeft />
                   Quay lại so sánh
                 </Button>
-                <Button onClick={startOver}>
+                <Button variant="outline" onClick={() => window.print()} className="no-print">
+                  <Printer className="size-4" />
+                  In lệnh điều xe
+                </Button>
+                <Button onClick={startOver} className="no-print">
                   <RotateCcw />
                   Tạo chuyến đi mới
                 </Button>

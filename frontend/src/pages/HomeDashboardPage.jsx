@@ -14,6 +14,8 @@ import {
 import { listTrips } from "@/services/trackingApi";
 import { getTrafficSummary } from "@/services/trafficApi";
 import { getModelMetrics } from "@/services/modelApi";
+import { MapFrame } from "@/components/common";
+import OpenGisMap from "@/components/map/OpenGisMap";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -323,6 +325,17 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
   const toggleStatusFilter = (key) => {
     setStatusFilter((prev) => (prev === key ? null : key));
   };
+
+  const fleetStops = useMemo(
+    () => [
+      { order_id: "Kho Trung tâm Q1", lat: 10.7732, lng: 106.6979, status: "COMPLETED" },
+      { order_id: "Hub Bình Thạnh", lat: 10.7948, lng: 106.7219, status: "IN_TRANSIT" },
+      { order_id: "Cảng Cát Lái", lat: 10.7589, lng: 106.7946, status: "PLANNED" },
+      { order_id: "KCN Tân Bình", lat: 10.8185, lng: 106.6588, status: "IN_TRANSIT" },
+    ],
+    []
+  );
+  const fleetFitPoints = useMemo(() => fleetStops.map((s) => [s.lng, s.lat]), [fleetStops]);
 
   return (
     <div className="space-y-6">
@@ -650,6 +663,24 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
           </Card>
         </div>
       </div>
+
+      {/* Row 4: Fleet Overview Map */}
+      <Card className="shadow-xs">
+        <CardHeader>
+          <CardTitle>Bản đồ tổng quan mạng lưới TP.HCM</CardTitle>
+          <CardDescription>Các điểm trung chuyển chính và hành lang giao hàng đang giám sát</CardDescription>
+          <CardAction>
+            <Button variant="outline" size="sm" onClick={() => onNavigate("tracking")}>
+              Mở Theo dõi GPS <ArrowRight className="size-3.5" />
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          <MapFrame className="h-[320px]">
+            <OpenGisMap stops={fleetStops} fitPoints={fleetFitPoints} controlsPosition="bottom-right" />
+          </MapFrame>
+        </CardContent>
+      </Card>
     </div>
   );
 }
