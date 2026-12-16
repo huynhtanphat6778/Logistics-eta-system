@@ -730,3 +730,93 @@ def test_list_exceptions_scopes_to_owning_shipper(client, world):
     assert len(mine) == 1 and mine[0]["category"] == "GPS_LOST"
     allx = client.get(f"{API}/exceptions", headers=world["nv1"]).json()
     assert len(allx) == 2
+
+
+# ------------------------------------------------------------- P2: mô phỏng what-if (simulation)
+def _euclid_matrices(client, origin, geo_stops):
+    """Ma trận giả cho test mô phỏng: thời gian/khoảng cách tỉ lệ thuận với khoảng cách toạ độ
+    thật (không cố định như _REOPT_T) -> phù hợp để kiểm tra remove/add ảnh hưởng tới tổng thời
+    gian theo đúng hướng (bỏ một điểm xa thì nhanh hơn, thêm một điểm thì chậm đi)."""
+    import math
+    pts = [origin] + [(g.lat, g.lon) for g in geo_stops]
+
+    def d(a, b):
+        return math.hypot(a[0] - b[0], a[1] - b[1]) * 111_000
+
+    dist = [[d(pts[i], pts[j]) for j in range(len(pts))] for i in range(len(pts))]
+    time_ = [[v / 10.0 for v in row] for row in dist]  # 10 m/s ~ 36 km/h
+    return time_, dist
+
+
+def test_simulate_vehicle_delay_can_turn_an_on_time_stop_late(client, world, monkeypatch):
+    """Dùng lại ma trận cố định _REOPT_T (0=xe,1=A,2=B,3=C; A->B=900, B deadline sát ETA chưa trễ)
+    -> trễ xe thêm 1 phút đẩy B từ đúng giờ sang trễ, GIỮ NGUYÊN thứ tự (đây là mô phỏng thông
+    tin, không đảo thứ tự)."""
+    from logistics_ext.services import simulation as simulation_service
+    monkeypatch.setattr(simulation_service, "matrices_from_osrm", _fake_matrices)
+    a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(100_000), name="A")
+    b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(1_050), name="B")
+    c = confirmed(client, world, user="kh1", lat=10.773, lng=106.703, deadline=iso(100_000), name="C")
+    rid = make_route(client, world, [a, b, c], optimize=False)["route_id"]
+    assert client.post(f"{API}/routes/{rid}/start", headers=world["ship1"]).status_code == 200
+
+    r = client.post(f"{API}/routes/{rid}/simulate", headers=world["ship1"],
+                    json={"scenario": "vehicle_delay", "vehicle_delay_min": 1})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["baseline"]["late_count"] == 0
+    assert body["result"]["late_count"] == 1
+    assert body["delta"]["late_count"] == 1
+    assert body["delta"]["time_s"] == pytest.approx(0.0)  # trễ xe không đổi tổng thời gian di chuyển
+    assert body["result"]["sequence"] == body["baseline"]["sequence"] == [a["order_code"], b["order_code"], c["order_code"]]
+
+    # chỉ mô phỏng: không ghi gì vào tuyến hay tạo đề xuất reopt nào
+    assert client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json() == []
+    route_after = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()
+    ordered = [s["order_code"] for s in sorted(route_after["stops"], key=lambda s: s["seq"])]
+    assert ordered == [a["order_code"], b["order_code"], c["order_code"]]
+
+
+def test_simulate_remove_order_reduces_total_time_and_excludes_it(client, world, monkeypatch):
+    from logistics_ext.services import simulation as simulation_service
+    monkeypatch.setattr(simulation_service, "matrices_from_osrm", _euclid_matrices)
+    a = confirmed(client, world, user="kh1", lat=10.7800, lng=106.7020, deadline=iso(100_000), name="A")
+    b = confirmed(client, world, user="kh2", lat=10.8200, lng=106.7400, deadline=iso(100_000), name="B")  # điểm xa, gây vòng
+    rid = make_route(client, world, [a, b], optimize=False)["route_id"]
+
+    r = client.post(f"{API}/routes/{rid}/simulate", headers=world["nv1"],
+                    json={"scenario": "remove_order", "remove_order_id": b["order_id"]})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["result"]["sequence"] == [a["order_code"]]
+    assert body["result"]["total_time_s"] < body["baseline"]["total_time_s"]
+    assert body["delta"]["time_s"] < 0
+
+
+def test_simulate_add_order_finds_best_insertion(client, world, monkeypatch):
+    from logistics_ext.services import simulation as simulation_service
+    monkeypatch.setattr(simulation_service, "matrices_from_osrm", _euclid_matrices)
+    a = confirmed(client, world, lat=10.7800, lng=106.7020, deadline=iso(100_000), name="A")
+    rid = make_route(client, world, [a], optimize=False)["route_id"]
+
+    r = client.post(f"{API}/routes/{rid}/simulate", headers=world["nv1"],
+                    json={"scenario": "add_order", "add_order": {"lat": 10.7810, "lng": 106.7030}})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["feasible"] is True
+    assert "__NEW__" in body["result"]["sequence"]
+    assert len(body["result"]["sequence"]) == 2
+    assert body["result"]["total_time_s"] > body["baseline"]["total_time_s"]
+
+
+def test_simulate_rejects_bad_input_and_foreign_route(client, world):
+    a = confirmed(client, world, lat=10.779, lng=106.702)
+    b = confirmed(client, world, user="kh2", lat=10.783, lng=106.705)
+    rid = make_route(client, world, [a, b])["route_id"]
+
+    assert client.post(f"{API}/routes/{rid}/simulate", headers=world["ship2"],
+                       json={"scenario": "vehicle_delay", "vehicle_delay_min": 5}).status_code == 403
+    assert client.post(f"{API}/routes/{rid}/simulate", headers=world["ship1"],
+                       json={"scenario": "nope"}).status_code == 422
+    assert client.post(f"{API}/routes/{rid}/simulate", headers=world["ship1"],
+                       json={"scenario": "remove_order", "remove_order_id": 999999}).status_code == 404
