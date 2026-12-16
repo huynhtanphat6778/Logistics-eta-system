@@ -99,12 +99,26 @@ def evaluate_and_maybe_suggest(db: ExtDB, route: Dict[str, Any]) -> Optional[Dic
     if not res.adopted:
         return None
 
-    suggestion_id = db.execute(
-        "INSERT INTO reopt_suggestions(route_id, trigger, current_sequence, proposed_sequence, improvement_s, "
-        "reason, created_at) VALUES (?,?,?,?,?,?,?)",
-        (route["route_id"], ",".join(decision.triggers), json.dumps(current_order, ensure_ascii=False),
-         json.dumps(res.chosen.sequence, ensure_ascii=False), res.improvement, res.reason, now_iso())
-    ).lastrowid
+    # Tránh chồng đề xuất: nếu tuyến đang có đề xuất PENDING (nhân viên chưa kịp duyệt trong
+    # min_interval_s và tuyến vẫn trễ), cập nhật ngay đề xuất đó thay vì chèn thêm bản ghi mới —
+    # mỗi tuyến chỉ có tối đa 1 đề xuất đang chờ tại một thời điểm.
+    existing = db.one("SELECT suggestion_id FROM reopt_suggestions WHERE route_id = ? AND status = 'PENDING'",
+                      (route["route_id"],))
+    if existing:
+        suggestion_id = existing["suggestion_id"]
+        db.execute(
+            "UPDATE reopt_suggestions SET trigger = ?, current_sequence = ?, proposed_sequence = ?, "
+            "improvement_s = ?, reason = ?, created_at = ? WHERE suggestion_id = ?",
+            (",".join(decision.triggers), json.dumps(current_order, ensure_ascii=False),
+             json.dumps(res.chosen.sequence, ensure_ascii=False), res.improvement, res.reason, now_iso(),
+             suggestion_id))
+    else:
+        suggestion_id = db.execute(
+            "INSERT INTO reopt_suggestions(route_id, trigger, current_sequence, proposed_sequence, improvement_s, "
+            "reason, created_at) VALUES (?,?,?,?,?,?,?)",
+            (route["route_id"], ",".join(decision.triggers), json.dumps(current_order, ensure_ascii=False),
+             json.dumps(res.chosen.sequence, ensure_ascii=False), res.improvement, res.reason, now_iso())
+        ).lastrowid
     notify_staff(db, "REOPT_SUGGESTED", "Có đề xuất tính lại thứ tự giao",
                 f"Tuyến #{route['route_id']}: {res.reason}")
     return get_suggestion(db, suggestion_id)

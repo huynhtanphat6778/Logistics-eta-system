@@ -532,6 +532,31 @@ def test_gps_ping_creates_reopt_suggestion_when_current_order_runs_late(client, 
     assert again.status_code == 409
 
 
+def test_reopt_does_not_pile_up_duplicate_pending_suggestions(client, world, monkeypatch):
+    """Nếu nhân viên chưa kịp duyệt, lần đánh giá sau (min_interval_s đã qua) phải CẬP NHẬT đề
+    xuất PENDING sẵn có, không được chèn thêm bản ghi mới chồng lên nhau."""
+    import dataclasses
+
+    from logistics_ext.core.db import get_db
+    from logistics_ext.services import reopt as reopt_service
+    from logistics_ext.services.routes import get_route
+
+    rid, a, b, c = _setup_reopt_route(client, world, monkeypatch)
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
+    first = client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json()
+    assert len(first) == 1
+
+    # mô phỏng ping thứ hai sau khi đã qua min_interval_s (bỏ qua chặn tần suất để kiểm tra
+    # đúng hành vi "không trùng lặp" mà không cần chờ thật 5 phút); ReoptConfig là frozen dataclass
+    monkeypatch.setattr(reopt_service, "REOPT_CFG", dataclasses.replace(reopt_service.REOPT_CFG, min_interval_s=0.0))
+    db = get_db()
+    reopt_service.evaluate_and_maybe_suggest(db, get_route(db, rid))
+
+    again = client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json()
+    assert len(again) == 1
+    assert again[0]["suggestion_id"] == first[0]["suggestion_id"]
+
+
 def test_reopt_suggestion_can_be_rejected_and_keeps_original_order(client, world, monkeypatch):
     rid, a, b, c = _setup_reopt_route(client, world, monkeypatch)
     client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
