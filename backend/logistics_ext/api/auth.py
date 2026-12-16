@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request
 
 from ..core.db import ExtDB
 from ..core.ratelimit import login_limiter
-from ..schemas.auth import CustomerUpdateIn, LoginIn, RegisterIn, StaffUserIn
+from ..schemas.auth import CustomerUpdateIn, LoginIn, RegisterIn, ShipperUpdateIn, StaffUserIn
 from ..services import accounts
 from .deps import STAFF, current_user, db_dep, guard, require
 
@@ -61,10 +61,32 @@ def update_me(body: CustomerUpdateIn, user=Depends(require("customer")), db: Ext
     return guard(accounts.update_customer, db, user["user_id"], **body.model_dump())
 
 
-@router.get("/shippers", summary="Nhân viên xem danh sách shipper")
-def list_shippers(user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    return db.all("SELECT s.shipper_id, s.vehicle_id, s.status, u.full_name, u.phone FROM shippers s "
-                  "JOIN users u ON u.user_id = s.user_id WHERE u.is_active = 1 ORDER BY s.shipper_id")
+@router.get("/shippers", summary="Nhân viên xem danh sách shipper (mặc định chỉ tài khoản đang hoạt động)")
+def list_shippers(include_locked: bool = False, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
+    where = "" if include_locked else "WHERE u.is_active = 1"
+    return db.all(
+        f"SELECT s.shipper_id, s.vehicle_id, s.status, u.full_name, u.phone, u.is_active FROM shippers s "
+        f"JOIN users u ON u.user_id = s.user_id {where} ORDER BY s.shipper_id")
+
+
+@router.put("/shippers/{shipper_id}", summary="Nhân viên sửa hồ sơ shipper")
+def update_shipper(shipper_id: int, body: ShipperUpdateIn, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
+    return guard(accounts.update_shipper_profile, db, shipper_id, **body.model_dump())
+
+
+@router.post("/shippers/{shipper_id}/lock", summary="Khoá tài khoản shipper đang hoạt động (nghỉ việc/vi phạm)")
+def lock_shipper(shipper_id: int, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
+    return guard(accounts.set_shipper_locked, db, shipper_id, True)
+
+
+@router.post("/shippers/{shipper_id}/unlock", summary="Mở khoá lại tài khoản shipper")
+def unlock_shipper(shipper_id: int, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
+    return guard(accounts.set_shipper_locked, db, shipper_id, False)
+
+
+@router.get("/shippers/{shipper_id}/workload", summary="Tuyến đang chạy + thống kê của một shipper")
+def shipper_workload(shipper_id: int, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
+    return guard(accounts.shipper_workload, db, shipper_id)
 
 
 @router.get("/shippers/pending", summary="Nhân viên xem danh sách shipper tự đăng ký, đang chờ duyệt")

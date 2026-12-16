@@ -10,3 +10,5 @@ export const MultiStopPage = lazy(() => import("./MultiStopPage"));
 export const LiveTrackingPage = lazy(() => import("./LiveTrackingPage"));
 export const ModelEvaluationPage = lazy(() => import("./ModelEvaluationPage"));
 export const ShipperApprovalPage = lazy(() => import("./ShipperApprovalPage"));
+export const ShipperManagementPage = lazy(() => import("./ShipperManagementPage"));
+export const VehicleManagementPage = lazy(() => import("./VehicleManagementPage"));

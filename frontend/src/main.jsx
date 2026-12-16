@@ -5,6 +5,7 @@ import { QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tan
 import {
   Bell,
   Building2,
+  Car,
   ChartColumn,
   CheckCheck,
   Clock,
@@ -23,6 +24,7 @@ import {
   Truck,
   User,
   UserCheck,
+  Users,
   Waypoints,
 } from "lucide-react";
 
@@ -37,7 +39,9 @@ import {
   MultiStopPage,
   RouteComparePage,
   ShipperApprovalPage,
+  ShipperManagementPage,
   TrafficDashboard,
+  VehicleManagementPage,
 } from "./pages/lazyPages";
 import { logoutUser } from "./services/authService";
 import {
@@ -132,6 +136,20 @@ const ADMIN_NAV_GROUP = {
       subtitle: "Tài khoản shipper chờ duyệt",
       icon: UserCheck,
       Component: ShipperApprovalPage,
+    },
+    {
+      id: "shipper-management",
+      label: "Quản lý shipper",
+      subtitle: "Hồ sơ, khoá/mở khoá, khối lượng việc",
+      icon: Users,
+      Component: ShipperManagementPage,
+    },
+    {
+      id: "vehicle-management",
+      label: "Quản lý phương tiện",
+      subtitle: "Đội xe, bảo trì, gán cho shipper",
+      icon: Car,
+      Component: VehicleManagementPage,
     },
   ],
 };
