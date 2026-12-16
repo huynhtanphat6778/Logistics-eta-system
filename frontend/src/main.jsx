@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Provider, useDispatch, useSelector } from "react-redux";
 import { QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Ban,
   Bell,
   Building2,
   Car,
@@ -20,6 +21,7 @@ import {
   Route,
   Search,
   Sparkles,
+  Split,
   Sun,
   Truck,
   User,
@@ -37,6 +39,8 @@ import {
   LiveTrackingPage,
   ModelEvaluationPage,
   MultiStopPage,
+  MultiVehicleRoutingPage,
+  RestrictedZonesPage,
   RouteComparePage,
   ShipperApprovalPage,
   ShipperManagementPage,
@@ -150,6 +154,20 @@ const ADMIN_NAV_GROUP = {
       subtitle: "Đội xe, bảo trì, gán cho shipper",
       icon: Car,
       Component: VehicleManagementPage,
+    },
+    {
+      id: "restricted-zones",
+      label: "Khu vực cấm theo loại xe",
+      subtitle: "Chọn tuyến theo biển báo",
+      icon: Ban,
+      Component: RestrictedZonesPage,
+    },
+    {
+      id: "multi-vehicle-routing",
+      label: "Phân tuyến đa xe (VRP)",
+      subtitle: "Chia đơn cho nhiều shipper cùng lúc",
+      icon: Split,
+      Component: MultiVehicleRoutingPage,
     },
   ],
 };
