@@ -26,39 +26,14 @@
 - **Response:** `200 OK` (`status: "ready"`) khi cả `model_loaded` và `osrm_reachable` là `true`; ngược lại trả `503 Service Unavailable` (`status: "degraded"`).
 
 ## 3. Các API Định tuyến & Dự báo ETA (Routes & ETA)
-- 3.1. *POST /api/v1/routes/predict* (Legacy - Tuần 2)
-- **Mục đích:** Dự báo thời gian di chuyển (ETA) cho một tuyến đơn lẻ.
-- **Ràng buộc:** `origin`/`destination` có `lat` trong `[-90, 90]`, `lng` trong `[-180, 180]`, hữu hạn; `departure_time` (nếu gửi) phải đúng định dạng ISO 8601 (sai → **422**).
 
-**Request Body mẫu:**
-```json
-{
-  "origin": {
-    "lat": 10.7769,
-    "lng": 106.7009
-  },
-  "destination": {
-    "lat": 10.8021,
-    "lng": 106.6438
-  },
-  "departure_time": "2026-10-20T08:30:00Z"
-}
-```
-- 3.2. *POST /api/v1/routes/update-eta* (Legacy - Tuần 2)
-- **Mục đích:** Cập nhật lại ETA theo vị trí GPS gửi về.
+*POST /api/v1/routes/predict*, *POST /api/v1/routes/update-eta* (Legacy - Tuần 2) và *POST
+/api/v1/routes/compare-ml* (Tuần 3) đã **gỡ bỏ** (audit hệ thống 12/2026, nhóm đã thống nhất):
+dùng dữ liệu minh họa/model cũ, bị trùng chức năng với *POST /api/v1/routes/compare* (mục 3.1)
+và *POST /api/v1/gps/ingest* + *GET /api/v1/trips/{trip_id}/status* (ETA realtime thật), không
+còn nơi nào gọi trước khi gỡ.
 
-**Request Body mẫu:**
-```json
-{
-  "trip_id": "TRIP_101",
-  "current_location": {
-    "lat": 10.785,
-    "lng": 106.691
-  },
-  "timestamp": "2026-10-20T08:42:00Z"
-}
-```
-- 3.3. *POST /api/v1/routes/compare* (Tuyến thật từ OSRM - frontend React đang dùng)
+- 3.1. *POST /api/v1/routes/compare* (Tuyến thật từ OSRM - frontend React đang dùng)
 - **Mục đích:** Lấy các tuyến thực tế từ OSRM, dự báo ETA từng tuyến bằng model ML (`ml/models/route_eta_model.joblib`: ETA = thời gian OSRM × hệ số kẹt xe theo giờ khởi hành), rồi chọn tuyến có ETA thấp nhất bằng thuật toán của Người 4 (`backend/src/route_selector.py`). Nếu model lỗi hoặc thiếu file, API tự dùng thời gian OSRM.
 - `departure_time` có múi giờ (vd. `...Z` từ `toISOString()`) được đổi về giờ Việt Nam trước khi dự báo.
 
@@ -87,47 +62,7 @@
 
 `geometry` sử dụng GeoJSON LineString với tọa độ theo thứ tự [longitude, latitude].
 
-- 3.4. *POST /api/v1/routes/compare-ml* (Tích hợp ML Random Forest - Tuần 3)
-- **ĐÃ NGỪNG KHUYẾN NGHỊ (deprecated):** dùng tuyến giả lập và model cũ theo `route_id`. Website dùng `POST /api/v1/routes/compare` (mục 3.3), đã có tuyến OSRM thật và ETA từ model mới.
-- **Mục đích:** So sánh các tuyến đường ứng viên, tích hợp mô hình Machine Learning Random Forest để dự báo ETA và đề xuất tuyến tối ưu. (Trước đây cùng đường dẫn `/routes/compare`; đã tách ra để không đè API OSRM mà frontend đang dùng.)
-
-**Request Body mẫu:**
-```json
-{
-  "origin": {
-    "lat": 10.773233,
-    "lng": 106.697935
-  },
-  "destination": {
-    "lat": 10.79482,
-    "lng": 106.72195
-  },
-  "departure_time": "2026-10-30T08:00:00Z"
-}
-```
-
-**Response 200 OK mẫu:**
-```json
-{
-  "recommended_route_id": "ROUTE_A",
-  "routes": [
-    {
-      "route_id": "ROUTE_A",
-      "distance_km": 7.5,
-      "predicted_eta_min": 18.2,
-      "source": "ML_RANDOM_FOREST"
-    },
-    {
-      "route_id": "ROUTE_B",
-      "distance_km": 8.25,
-      "predicted_eta_min": 21.5,
-      "source": "ML_RANDOM_FOREST"
-    }
-  ],
-  "selection_reason": "Chọn ROUTE_A vì thời gian di chuyển ngắn nhất (18.2 phút) từ nguồn ML_RANDOM_FOREST."
-}
-```
-- 3.5. *POST /api/v1/routes/multistop* (Tối ưu giao hàng đa điểm - Tuần 3)
+- 3.2. *POST /api/v1/routes/multistop* (Tối ưu giao hàng đa điểm - Tuần 3)
 - **Mục đích:** Nhận 1 kho (depot) và nhiều điểm giao (delivery_points), gọi OSRM Table API để lập lịch trình giao hàng tối ưu chuỗi điểm dừng. Tự động kích hoạt Fallback Haversine khi OSRM lỗi (`OsrmError`).
 - **Ràng buộc đầu vào (trả 422 nếu vi phạm):** tối đa `MAX_STOPS = 5` điểm giao (`1..5`), `order_id` không rỗng và không trùng lặp, tọa độ hợp lệ (`lat` trong `[-90, 90]`, `lng` trong `[-180, 180]`), `service_s`, `deadline_s`, `start_time_s` là số hữu hạn không âm (từ chối `NaN`/`Infinity`). Lỗi nhập liệu từ optimizer (`OptimizerInputError`) trả **422**; lỗi không lường trước trả **500**.
 
@@ -211,7 +146,7 @@
 - 5.1. *POST /api/v1/gps/ingest*
 - **Mục đích:** Tiếp nhận tín hiệu GPS telemetry theo thời gian thực từ thiết bị/script giả lập (Người 2), lưu vết vị trí/điểm hoàn thành (Người 4), tính toán lại ETA còn lại qua ML/OSRM (Người 3) và phát cảnh báo rủi ro trễ deadline.
 - **Cách tính ETA & nhận diện điểm giao:** OSRM tính đường còn lại từ vị trí xe qua các điểm chưa giao theo thứ tự; model `ml/models/route_eta_model.joblib` dự báo ETA tới điểm tiếp theo (`updated_eta_min`) và tới điểm cuối (`eta_to_last_stop_min`) theo giờ của `timestamp`. `source`: `ML_ROUTE_ETA` (dự báo ML), `OSRM_NO_ML` (model chưa sẵn sàng) hoặc `FALLBACK_HAVERSINE` (không gọi được OSRM). `speed_kmh` mặc định là `null` (giới hạn `0..200` km/h): chỉ khi `0 <= speed_kmh < 10` được gửi tường minh và còn > 0,3 km mới cảnh báo kẹt xe và cộng 4 phút; khi `null` thì không cảnh báo. Điểm giao được đánh dấu `COMPLETED` theo đúng thứ tự danh sách khi khoảng cách tới đoạn thẳng nối ping trước và ping hiện tại (hoặc tới ping đầu tiên) ≤ 150 m.
-- **Giải thích ETA (`eta_explanation`):** Các endpoint `/api/v1/gps/ingest`, `/api/v1/trips/{trip_id}/status`, và `/api/v1/routes/predict` trả thêm trường tùy chọn `eta_explanation`:
+- **Giải thích ETA (`eta_explanation`):** Các endpoint `/api/v1/gps/ingest` và `/api/v1/trips/{trip_id}/status` trả thêm trường tùy chọn `eta_explanation`:
   - `source`: `"ml"` hoặc `"osrm_fallback"`
   - `confidence`: `"high"` | `"medium"` | `"low"` (`"low"` khi OSRM lỗi dùng fallback; `"medium"` khi thiếu ML dùng OSRM, hoặc ngoài vùng dữ liệu huấn luyện, hoặc `ratio` bị chặn ở biên; `"high"` cho trường hợp còn lại)
   - `ratio_clamped`: `true`/`false`

@@ -104,14 +104,16 @@ trong backend làm việc này (`pytest.ini` cũng khai báo `pythonpath = . src
 Gộp về một bản là việc nên làm sau demo, cần Người 4 và người phụ trách API thống nhất vì hai
 bản `route_selector.py` khác nhau về cách xử lý dự phòng.
 
-## API cũ (giữ để không phá tài liệu các tuần trước)
+## API cũ
 
-Các API sau được đánh dấu `deprecated` (gạch ngang trong `/docs`); frontend không gọi tới:
+`POST /routes/predict`, `POST /routes/update-eta` (model `rf_model_pipeline.joblib`, tuần 2) và
+`POST /routes/compare-ml` (tuần 3) đã **gỡ bỏ** (audit hệ thống 12/2026, nhóm đã thống nhất): từng
+đánh dấu `deprecated`, không còn nơi nào gọi, đã có bản thay thế thật `POST /routes/compare`.
+
+API dưới đây vẫn giữ (đánh dấu `deprecated`, gạch ngang trong `/docs`; frontend không gọi tới):
 
 | API | Thay bằng |
 |---|---|
-| `POST /routes/predict`, `POST /routes/update-eta` (model `rf_model_pipeline.joblib`, tuần 2) | `POST /routes/compare` |
-| `POST /routes/compare-ml` (tuần 3) | `POST /routes/compare` |
 | `POST /gps/track` (stub tuần 3) | `POST /gps/ingest` |
 
 ## Chạy và kiểm thử
