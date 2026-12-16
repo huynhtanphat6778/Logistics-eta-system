@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from ..core.db import ExtDB, now_iso
 from ..core.errors import ExtError
+from . import audit
 from . import reopt as reopt_service
 from .notifications import notify_staff
 from .routes import get_route
@@ -66,6 +67,8 @@ def report_exception(db: ExtDB, user: Dict[str, Any], route_id: int, *, category
         label = _LABELS[category]
         text = f"Tuyến #{route_id}: {label}" + (f" — {note}" if note else "")
         notify_staff(db, "EXCEPTION_REPORTED", f"Sự cố: {label}", text, order_id)
+        audit.record(db, user["user_id"], "EXCEPTION_REPORTED", "exception", exception_id,
+                    f"Tuyến #{route_id}: {label}")
 
         if category == "VEHICLE_BREAKDOWN":
             # route["vehicle_id"] là mã xe tự khai (shippers.vehicle_id), không phải xe thật của
@@ -96,6 +99,7 @@ def resolve_exception(db: ExtDB, user: Dict[str, Any], exception_id: int) -> Dic
     with db.tx():
         db.execute("UPDATE exceptions SET status = 'RESOLVED', resolved_at = ?, resolved_by = ? "
                   "WHERE exception_id = ?", (now_iso(), user["user_id"], exception_id))
+        audit.record(db, user["user_id"], "EXCEPTION_RESOLVED", "exception", exception_id)
     return _row_or_404(db, exception_id)
 
 

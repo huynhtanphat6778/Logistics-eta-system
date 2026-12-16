@@ -186,6 +186,15 @@ CREATE TABLE IF NOT EXISTS reopt_suggestions (
   decided_at TEXT,
   decided_by INTEGER REFERENCES users(user_id)
 );
+CREATE TABLE IF NOT EXISTS audit_log (
+  audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_user_id INTEGER REFERENCES users(user_id),
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id INTEGER,
+  detail TEXT,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS exceptions (
   exception_id INTEGER PRIMARY KEY AUTOINCREMENT,
   route_id INTEGER NOT NULL REFERENCES routes(route_id) ON DELETE CASCADE,
@@ -210,6 +219,8 @@ CREATE INDEX IF NOT EXISTS idx_alert_order ON delay_alerts(order_id, status);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(recipient_user_id, is_read);
 CREATE INDEX IF NOT EXISTS idx_reopt_route ON reopt_suggestions(route_id, status);
 CREATE INDEX IF NOT EXISTS idx_exceptions_route ON exceptions(route_id, status);
+CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor_user_id, created_at);
 """
 
 ROLES = ("admin", "staff", "shipper", "customer")

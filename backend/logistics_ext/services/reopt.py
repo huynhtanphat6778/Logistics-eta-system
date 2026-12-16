@@ -45,6 +45,7 @@ from ..adapters import legacy_eta as legacy
 from ..core import config
 from ..core.db import ExtDB, now_iso
 from ..core.errors import ExtError
+from . import audit
 from .notifications import notify_staff
 
 logger = logging.getLogger("logistics_ext")
@@ -199,6 +200,8 @@ def decide_suggestion(db: ExtDB, user_id: int, route_id: int, suggestion_id: int
             _apply_sequence(db, route_id, json.loads(s["proposed_sequence"]))
         db.execute("UPDATE reopt_suggestions SET status = ?, decided_at = ?, decided_by = ? WHERE suggestion_id = ?",
                    ("APPROVED" if approve else "REJECTED", now_iso(), user_id, suggestion_id))
+        audit.record(db, user_id, "REOPT_APPROVED" if approve else "REOPT_REJECTED",
+                    "reopt_suggestion", suggestion_id, f"Tuyến #{route_id}")
     return _parse(db.one("SELECT * FROM reopt_suggestions WHERE suggestion_id = ?", (suggestion_id,)))
 
 

@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from ..adapters import legacy_eta as legacy
 from ..core.db import ExtDB, now_iso
 from ..core.errors import ExtError
+from . import audit
 from .alerts import resolve_alerts
 from .lifecycle import set_order_status
 from .notifications import notify, notify_staff, order_customer_user
@@ -107,6 +108,8 @@ def create_route(db: ExtDB, staff_user_id: int, *, shipper_id: int, order_ids: L
             db.execute("UPDATE shippers SET status = 'BUSY' WHERE shipper_id = ?", (shipper_id,))
             notify(db, shipper["user_id"], "ASSIGNMENT", "Bạn được phân công tuyến mới",
                     f"Tuyến #{route_id} gồm {len(orders)} điểm giao.")
+            audit.record(db, staff_user_id, "ROUTE_CREATED", "route", route_id,
+                        f"Gán cho {shipper['full_name']} ({len(orders)} điểm, optimize={optimize})")
     except BaseException:
         if trip_id:  # không để chuyến mồ côi trong hệ thống ETA cũ
             legacy.delete_trip(trip_id)
