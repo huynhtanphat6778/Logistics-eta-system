@@ -24,6 +24,7 @@ from math import asin, cos, radians, sin, sqrt
 from typing import Any, Dict, List, Optional
 
 from eta_model.inference.route_eta_model import (
+    get_model_uncertainty_min,
     get_route_uncertainty_min,
     inspect_eta_prediction,
     predict_route_etas,
@@ -44,6 +45,15 @@ VN_TZ = timezone(timedelta(hours=7))
 SOURCE_ML = "ML_ROUTE_ETA"
 SOURCE_OSRM = "OSRM_NO_ML"
 SOURCE_FALLBACK = "FALLBACK_HAVERSINE"
+
+# Hệ số nhân sai số MAE tổng quát của model (xem get_model_uncertainty_min) theo từng mức
+# confidence, để ra khoảng ETA dự kiến (eta_range_min). Đây là giả định minh hoạ (chưa có đủ dữ
+# liệu lịch sử theo từng mức out-of-domain/osrm-fallback để tính multiplier "đúng" bằng thống kê)
+# — ghi rõ theo Implementation Rule 16, không phải số đo thực nghiệm. high: model dự báo trong
+# vùng huấn luyện, dùng thẳng MAE đo được. medium: ratio bị kẹp biên / ngoài vùng huấn luyện /
+# không có model (dùng thời gian OSRM thô) -> sai số thực tế thường lớn hơn MAE đo trên tập ML
+# bình thường, nhân rộng hơn. low: không có OSRM, ước lượng đường chim bay -> sai số lớn nhất.
+CONFIDENCE_SPREAD_MULTIPLIER = {"high": 1.0, "medium": 2.5, "low": 4.0}
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -224,6 +234,18 @@ def calculate_realtime_eta_and_risk(
     uncertainty_min = get_route_uncertainty_min(route_id)
     if uncertainty_min is not None:
         eta_explanation["uncertainty_min"] = uncertainty_min
+
+    # Khoảng ETA số (audit 12/2026): bổ sung cho nhãn confidence low/medium/high ở trên — dùng
+    # MAE tổng quát của model (đo trên toàn bộ tập holdout, không gắn route cụ thể, xem
+    # get_model_uncertainty_min) nhân hệ số theo mức confidence hiện tại. None nếu thiếu file
+    # metrics (model chưa train) -> bỏ qua trường này thay vì bịa số.
+    model_mae_min = get_model_uncertainty_min()
+    if model_mae_min is not None:
+        spread = model_mae_min * CONFIDENCE_SPREAD_MULTIPLIER.get(confidence, 1.0)
+        eta_explanation["eta_range_min"] = [
+            round(max(0.0, eta_next - spread), 1),
+            round(eta_next + spread, 1),
+        ]
 
     return {
         "remaining_distance_km": round(remaining_km, 2),

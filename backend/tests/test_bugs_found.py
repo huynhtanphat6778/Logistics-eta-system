@@ -577,6 +577,73 @@ def test_part_b_eta_explanation_all_confidence_levels_and_uncertainty():
     assert exp_low["uncertainty_min"] is not None and exp_low["uncertainty_min"] > 5.0
 
 
+def test_part_b_eta_explanation_numeric_range_scales_with_confidence():
+    """Audit 12/2026: bên cạnh nhãn confidence low/medium/high, eta_explanation giờ có thêm
+    eta_range_min (khoảng ETA số, phút) từ MAE tổng quát của model (metrics.time_split.overall),
+    nhân hệ số theo mức confidence — khoảng càng rộng khi confidence càng thấp."""
+    from unittest.mock import patch
+    import app.services.realtime_eta_service as rt
+
+    stops = [{"order_id": "A", "lat": 10.7843, "lng": 106.7064, "status": "PENDING"}]
+    fake_osrm = {
+        "success": True,
+        "routes": [{
+            "distance": 4500.0,
+            "duration": 540.0,
+            "legs": [{"distance": 4500.0, "duration": 540.0}],
+            "geometry": {"type": "LineString", "coordinates": [[106.70, 10.77], [106.71, 10.78]]},
+        }],
+    }
+
+    with patch.object(rt, "get_route_with_error_handling", return_value=fake_osrm):
+        res_high = rt.calculate_realtime_eta_and_risk(
+            10.7769, 106.7009, stops, speed_kmh=30.0, timestamp="2026-12-01T17:30:00+07:00"
+        )
+    exp_high = res_high["eta_explanation"]
+    assert exp_high["confidence"] == "high"
+    lo_h, hi_h = exp_high["eta_range_min"]
+    eta_h = res_high["updated_eta_min"]
+    assert lo_h <= eta_h <= hi_h
+    width_high = hi_h - lo_h
+
+    with patch.object(rt, "get_route_with_error_handling", return_value={"success": False, "error": "down"}):
+        res_low = rt.calculate_realtime_eta_and_risk(
+            10.7769, 106.7009, stops, speed_kmh=5.0, timestamp="2026-12-01T17:30:00+07:00"
+        )
+    exp_low = res_low["eta_explanation"]
+    assert exp_low["confidence"] == "low"
+    lo_l, hi_l = exp_low["eta_range_min"]
+    assert lo_l <= res_low["updated_eta_min"] <= hi_l
+    width_low = hi_l - lo_l
+
+    # confidence thấp hơn -> khoảng tin cậy phải rộng hơn (multiplier lớn hơn, cùng MAE gốc)
+    assert width_low > width_high
+    assert lo_h >= 0.0 and lo_l >= 0.0
+
+
+def test_part_b_eta_explanation_no_numeric_range_when_metrics_missing():
+    """Thiếu file metrics (model chưa train) -> không bịa khoảng tin cậy, chỉ bỏ trường đi."""
+    from unittest.mock import patch
+    import app.services.realtime_eta_service as rt
+
+    stops = [{"order_id": "A", "lat": 10.7843, "lng": 106.7064, "status": "PENDING"}]
+    fake_osrm = {
+        "success": True,
+        "routes": [{
+            "distance": 4500.0,
+            "duration": 540.0,
+            "legs": [{"distance": 4500.0, "duration": 540.0}],
+            "geometry": {"type": "LineString", "coordinates": [[106.70, 10.77], [106.71, 10.78]]},
+        }],
+    }
+    with patch.object(rt, "get_route_with_error_handling", return_value=fake_osrm), \
+         patch.object(rt, "get_model_uncertainty_min", return_value=None):
+        res = rt.calculate_realtime_eta_and_risk(
+            10.7769, 106.7009, stops, speed_kmh=30.0, timestamp="2026-12-01T17:30:00+07:00"
+        )
+    assert "eta_range_min" not in res["eta_explanation"]
+
+
 def test_part_b_gps_ingest_includes_eta_explanation_backward_compatible():
     # Trước đây test này còn kiểm tra /routes/predict ở đây; endpoint đó đã gỡ (audit 12/2026),
     # phần còn lại (gps/ingest + trips/status) vẫn giữ nguyên để kiểm tra eta_explanation.

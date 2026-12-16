@@ -111,6 +111,22 @@ def get_route_uncertainty_min(route_id: str | None, metrics_path: Path = METRICS
         return None
 
 
+def get_model_uncertainty_min(metrics_path: Path = METRICS_PATH) -> float | None:
+    """Sai số trung bình (MAE, phút) của model đo trên tập time-split holdout
+    (metrics.time_split.overall.rf_new_ratio.mae_min) — không gắn với route cụ thể nào, nên dùng
+    được cho MỌI dự báo (khác get_route_uncertainty_min ở trên chỉ có cho route_id "R1"/"R3" từ
+    leave_one_route_out). Đọc từ file metrics đã có sẵn (route_eta_model.metrics.json, ghi lúc
+    train), không tính lại / không train lại model. None nếu file thiếu hoặc thiếu trường này —
+    gọi nơi dùng tự quyết định bỏ qua khoảng tin cậy thay vì bịa số (xem Implementation Rule 6)."""
+    try:
+        data = json.loads(Path(metrics_path).read_text(encoding="utf-8"))
+        overall = data.get("metrics", {}).get("time_split", {}).get("overall", {})
+        mae = overall.get("rf_new_ratio", {}).get("mae_min")
+        return float(mae) if mae is not None else None
+    except Exception:
+        return None
+
+
 def inspect_eta_prediction(
     routes: list[dict], departure_time: datetime, path: Path = MODEL_PATH
 ) -> dict:
