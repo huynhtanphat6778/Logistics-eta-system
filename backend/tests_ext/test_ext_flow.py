@@ -820,3 +820,48 @@ def test_simulate_rejects_bad_input_and_foreign_route(client, world):
                        json={"scenario": "nope"}).status_code == 422
     assert client.post(f"{API}/routes/{rid}/simulate", headers=world["ship1"],
                        json={"scenario": "remove_order", "remove_order_id": 999999}).status_code == 404
+
+
+# ------------------------------------------------------------------- P1: nhật ký hành động
+def test_audit_log_records_route_creation_reopt_decision_and_exceptions(client, world, monkeypatch):
+    """Nhật ký (audit 12/2026): 4 hành động đã có actor_user_id trong chữ ký hàm được ghi lại —
+    tạo tuyến, duyệt/từ chối đề xuất tính lại tuyến, báo và xử lý sự cố."""
+    from logistics_ext.services import reopt as reopt_service
+    monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
+    nv1_id = client.get(f"{API}/auth/me", headers=world["nv1"]).json()["user_id"]
+
+    a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(2000), name="A")
+    b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(950), name="B")
+    c = confirmed(client, world, user="kh1", lat=10.773, lng=106.703, deadline=iso(10_000), name="C")
+    route = make_route(client, world, [a, b, c], optimize=False)
+    rid = route["route_id"]
+
+    log = client.get(f"{API}/audit-log", headers=world["nv1"], params={"entity_type": "route"}).json()
+    assert any(e["action"] == "ROUTE_CREATED" and e["entity_id"] == rid and e["actor_user_id"] == nv1_id
+              for e in log)
+
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
+    s = client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json()[0]
+    client.post(f"{API}/routes/{rid}/reopt-suggestions/{s['suggestion_id']}/approve", headers=world["nv1"])
+
+    log = client.get(f"{API}/audit-log", headers=world["nv1"],
+                     params={"entity_type": "reopt_suggestion", "entity_id": s["suggestion_id"]}).json()
+    assert len(log) == 1 and log[0]["action"] == "REOPT_APPROVED" and log[0]["actor_user_id"] == nv1_id
+
+    exc_r = client.post(f"{API}/routes/{rid}/exceptions", headers=world["ship1"],
+                        json={"category": "WRONG_ADDRESS", "note": "sai số nhà"})
+    assert exc_r.status_code == 201, exc_r.text
+    exc = exc_r.json()
+    resolve_r = client.post(f"{API}/exceptions/{exc['exception_id']}/resolve", headers=world["nv1"])
+    assert resolve_r.status_code == 200, resolve_r.text
+
+    log = client.get(f"{API}/audit-log", headers=world["nv1"],
+                     params={"entity_type": "exception", "entity_id": exc["exception_id"]}).json()
+    actions = [e["action"] for e in log]
+    assert actions == ["EXCEPTION_RESOLVED", "EXCEPTION_REPORTED"]  # mới nhất trước
+
+
+def test_audit_log_requires_staff(client, world):
+    assert client.get(f"{API}/audit-log", headers=world["kh1"]).status_code == 403
+    assert client.get(f"{API}/audit-log", headers=world["ship1"]).status_code == 403
