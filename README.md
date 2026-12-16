@@ -114,6 +114,15 @@ tự khai khi shipper đăng ký) và không có cách khoá một shipper đang
     một khu vực áp dụng cho loại xe đang gán cho shipper (khoảng cách Haversine, tái dùng
     `calculate_haversine_distance` — `app/services/route_selector.py`, code gốc, chỉ gọi không
     sửa). Shipper chưa gán xe: bỏ qua (không biết loại xe, không đủ dữ liệu).
+- **VRP đa xe (P3)**: `multistop_optimizer` (code gốc, `backend/src`) chỉ tối ưu thứ tự giao cho
+  1 xe/1 kho/tối đa 5 điểm (vét cạn hoán vị). `POST /ext/api/routes/multi-vehicle` thêm một lớp
+  phân nhóm nhiều xe phía trên, không viết lại hay thay thế bộ tối ưu đó: thuật toán "sweep"
+  (Gillett & Miller) sắp các đơn theo góc quét quanh kho, chia thành nhóm liên tiếp (tối đa số
+  điểm cho phép/chuyến), mỗi nhóm giao cho một shipper đang rảnh (`shipper_ids` tuỳ chọn, mặc
+  định dùng mọi shipper AVAILABLE) — rồi gọi lại `routes.create_route` cho từng nhóm (đã có sẵn
+  ràng buộc tải trọng P2 + khu vực cấm theo loại xe ở trên). Một nhóm bị chặn (vượt tải, vào khu
+  vực cấm...) không huỷ các nhóm khác đã tạo thành công; đơn trong nhóm lỗi hoặc dư (hết shipper
+  rảnh) giữ nguyên trạng thái CONFIRMED, trả về lý do để nhân viên tự xử lý tiếp.
 
 ## Model ETA
 

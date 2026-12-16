@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 
 from ..core.db import ExtDB
 from ..core.ratelimit import gps_limiter
-from ..schemas.routes import FailIn, GpsIn, RouteIn
-from ..services import idempotency, routes, tracking
+from ..schemas.routes import FailIn, GpsIn, MultiVehicleRouteIn, RouteIn
+from ..services import idempotency, routes, tracking, vrp
 from .deps import STAFF, db_dep, guard, require
 
 router = APIRouter()
@@ -17,6 +17,12 @@ router = APIRouter()
 def create_route(body: RouteIn, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
     return guard(routes.create_route, db, user["user_id"], shipper_id=body.shipper_id, order_ids=body.order_ids,
                   depot=body.depot.model_dump(), optimize=body.optimize)
+
+
+@router.post("/routes/multi-vehicle", summary="VRP đa xe: nhân viên phân nhiều đơn cho nhiều shipper rảnh cùng lúc")
+def create_multi_vehicle_routes(body: MultiVehicleRouteIn, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
+    return guard(vrp.plan_multi_vehicle_routes, db, user["user_id"], order_ids=body.order_ids,
+                depot=body.depot.model_dump(), shipper_ids=body.shipper_ids)
 
 
 @router.get("/routes", summary="Danh sách tuyến (shipper chỉ thấy tuyến của mình)")
