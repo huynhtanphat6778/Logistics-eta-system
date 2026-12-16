@@ -32,7 +32,7 @@ import {
   tripStatusWsUrl,
 } from "../services/trackingApi";
 import LiveVehicleMap from "../components/LiveVehicleMap";
-import { ErrorAlert, Field, PageHeader, StatCard, SuccessAlert } from "@/components/common";
+import { ErrorAlert, Field, MapInfoBar, PageHeader, StatCard, SuccessAlert } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -58,14 +58,30 @@ const ETA_SOURCE = {
 
 // Giá trị delay_risk từ backend (realtime_eta_service.py)
 const RISK = {
-  on_time: { label: "Đúng giờ", className: "text-success", tone: "success" },
-  at_risk: { label: "Có nguy cơ trễ", className: "text-warning", tone: "warning" },
-  late: { label: "Trễ", className: "text-destructive", tone: "destructive" },
+  on_time: { label: "Đúng giờ", className: "text-success", tone: "success", card: "" },
+  at_risk: {
+    label: "Có nguy cơ trễ",
+    className: "text-warning",
+    tone: "warning",
+    card: "border-warning/60 bg-warning/10",
+  },
+  late: {
+    label: "Trễ",
+    className: "text-destructive",
+    tone: "destructive",
+    card: "border-destructive/60 bg-destructive/10",
+  },
 };
 
 // Phát lại: mỗi điểm GPS mô phỏng gửi cách nhau bao lâu (thời gian thật)
 const REPLAY_INTERVAL_MS = { Chậm: 1500, Vừa: 800, Nhanh: 300 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Giờ hiển thị theo múi giờ Việt Nam thay vì chuỗi ISO UTC thô
+function fmtVN(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "Chưa có";
+  return d.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false });
+}
 
 export default function LiveTrackingPage({ openTripId, onReroute }) {
   const [tripId, setTripId] = useState(openTripId || "TRIP_101");
@@ -483,6 +499,7 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
               icon={AlertTriangle}
               tone={RISK[risk]?.tone || "default"}
               valueClassName={cn("text-lg", RISK[risk]?.className)}
+              className={RISK[risk]?.card}
             />
           </div>
 
@@ -492,7 +509,7 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
                 <CardTitle>Bản đồ vị trí phương tiện</CardTitle>
                 <CardDescription className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-xs">
-                    Xe {status.vehicle_id} · Cập nhật: {status.last_timestamp || "Chưa có"}
+                    Xe {status.vehicle_id} · Cập nhật: {fmtVN(status.last_timestamp)}
                   </span>
                   {ETA_SOURCE[status.eta_source] && (
                     <Badge variant={ETA_SOURCE[status.eta_source].variant}>
@@ -520,15 +537,24 @@ export default function LiveTrackingPage({ openTripId, onReroute }) {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <LiveVehicleMap
-                  location={status.last_known_location}
-                  stops={status.stops || []}
-                  nextStopId={status.current_next_stop}
-                  delayRisk={status.delay_risk}
-                  lastTimestamp={status.last_timestamp}
-                  remainingGeometry={status.remaining_geometry}
-                  plannedGeometry={status.planned_geometry}
-                />
+                <div className="relative">
+                  <LiveVehicleMap
+                    location={status.last_known_location}
+                    stops={status.stops || []}
+                    nextStopId={status.current_next_stop}
+                    delayRisk={status.delay_risk}
+                    lastTimestamp={status.last_timestamp}
+                    remainingGeometry={status.remaining_geometry}
+                    plannedGeometry={status.planned_geometry}
+                  />
+                  <MapInfoBar
+                    items={[
+                      { label: "Xe", value: status.vehicle_id || "—", icon: Navigation },
+                      { label: "ETA tiếp theo", value: `${status.updated_eta_min} phút`, icon: Clock3 },
+                      { label: "Rủi ro trễ", value: RISK[risk]?.label || status.delay_risk, icon: AlertTriangle },
+                    ]}
+                  />
+                </div>
                 <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
                   <span className="flex items-center gap-1.5">
                     <span className="size-2.5 rounded-full bg-[#0f172a]" /> Xe

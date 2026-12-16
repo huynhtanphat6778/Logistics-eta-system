@@ -30,7 +30,7 @@ export function PageHeader({ eyebrow, title, description, actions }) {
 }
 
 // Ô số liệu (KPI) chuẩn Control Tower
-export function StatCard({ label, value, hint, icon: Icon, valueClassName, tone = "default" }) {
+export function StatCard({ label, value, hint, icon: Icon, valueClassName, tone = "default", className }) {
   const iconTone = {
     default: "bg-primary/10 text-primary",
     success: "bg-success/12 text-success",
@@ -39,7 +39,7 @@ export function StatCard({ label, value, hint, icon: Icon, valueClassName, tone 
   }[tone];
 
   return (
-    <Card className="gap-2 py-4 shadow-xs transition-shadow hover:shadow-sm">
+    <Card className={cn("gap-2 py-4 shadow-xs transition-shadow hover:shadow-sm", className)}>
       <CardHeader className="px-5">
         <CardDescription className="flex items-center justify-between gap-2 text-xs font-medium tracking-wide uppercase">
           <span>{label}</span>
@@ -110,6 +110,28 @@ export function MapFrame({ className, children }) {
   return (
     <div className={cn("bg-muted relative h-[380px] overflow-hidden rounded-xl border shadow-xs", className)}>
       {children}
+    </div>
+  );
+}
+
+// Thanh thông tin nổi phía dưới bản đồ, gom các chỉ số quan trọng vào một dải
+export function MapInfoBar({ items, className }) {
+  return (
+    <div
+      className={cn(
+        "bg-foreground/85 text-background pointer-events-none absolute inset-x-3 bottom-3 z-[400] flex flex-wrap gap-x-5 gap-y-2 rounded-lg px-4 py-2.5 shadow-lg backdrop-blur",
+        className,
+      )}
+    >
+      {items.map((it) => (
+        <div key={it.label} className="flex items-center gap-2">
+          {it.icon && <it.icon className="size-4 opacity-75" />}
+          <div className="leading-tight">
+            <p className="text-[10px] opacity-70">{it.label}</p>
+            <p className="text-sm font-semibold">{it.value}</p>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
