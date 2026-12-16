@@ -11,6 +11,32 @@ from .lifecycle import set_order_status
 from .notifications import notify, notify_staff, order_customer_user
 
 
+def _check_capacity(db: ExtDB, shipper_id: int, order_ids: List[int]) -> None:
+    """P2 (audit 12/2026): chặn gán cho shipper nhiều đơn vượt tải trọng xe.
+
+    multistop_optimizer (backend/src, code gốc) không có ràng buộc tải trọng — không sửa trực
+    tiếp theo dặn dò "code gốc không đụng vào trừ khi xác nhận". Thay vào đó kiểm tra ở lớp
+    nghiệp vụ TRƯỚC khi gọi optimizer: nếu shipper có xe thật (Fleet management, vehicles.
+    capacity_kg) đang gán, tổng khối lượng các đơn trong order_details không được vượt tải
+    trọng xe đó. Không có xe gán hoặc xe không khai tải trọng (capacity_kg NULL) thì bỏ qua
+    (không đủ dữ liệu để kiểm tra, giữ hành vi cũ).
+    """
+    vehicle = db.one("SELECT capacity_kg, plate_number FROM vehicles WHERE assigned_shipper_id = ?", (shipper_id,))
+    if not vehicle or vehicle["capacity_kg"] is None:
+        return
+    placeholders = ",".join("?" * len(order_ids))
+    total = db.one(
+        f"SELECT COALESCE(SUM(weight_kg), 0) AS total_kg FROM order_details WHERE order_id IN ({placeholders})",
+        tuple(order_ids),
+    )["total_kg"]
+    if total > vehicle["capacity_kg"] + 1e-9:
+        raise ExtError(
+            422,
+            f"Tổng khối lượng đơn ({total:g} kg) vượt tải trọng xe {vehicle['plate_number']} "
+            f"({vehicle['capacity_kg']:g} kg)",
+        )
+
+
 def create_route(db: ExtDB, staff_user_id: int, *, shipper_id: int, order_ids: List[int],
                  depot: Dict[str, float], optimize: bool) -> Dict[str, Any]:
     if not order_ids:
@@ -34,6 +60,7 @@ def create_route(db: ExtDB, staff_user_id: int, *, shipper_id: int, order_ids: L
         if o["status"] != "CONFIRMED":
             raise ExtError(409, f"Đơn {o['order_code']} chưa ở trạng thái 'Đã xác nhận'")
         orders.append(o)
+    _check_capacity(db, shipper_id, order_ids)
 
     optimized = False
     if optimize:
