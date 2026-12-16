@@ -83,6 +83,21 @@ nhưng trước đây không có endpoint nào đọc lại — đã thêm `GET 
 
 Ảnh nền bản đồ dùng OpenGIS Việt Nam (MapLibre GL JS) qua `VITE_OPENGIS_BASE_URL`.
 
+## Fleet management & quản lý shipper (P1, audit 12/2026)
+
+Hai gap P1 còn lại của Gap Analysis: trước đây không có cách quản lý xe thật (chỉ có `vehicle_id`
+tự khai khi shipper đăng ký) và không có cách khoá một shipper đang hoạt động hay xem shipper nào
+đang bận. Đã bổ sung:
+
+- **Quản lý phương tiện** (`/ext/api/vehicles`): CRUD xe (biển số, loại xe, tải trọng, trạng thái
+  ACTIVE/MAINTENANCE/INACTIVE) và gán/gỡ xe cho shipper (`.../assign`, `.../unassign`) — một xe chỉ
+  gán được cho một shipper tại một thời điểm, chỉ gán được khi xe đang ACTIVE. Trang **Quản lý
+  phương tiện** trên web.
+- **Quản lý shipper** (mở rộng `/ext/api/shippers`): `PUT /shippers/{id}` sửa hồ sơ, `POST
+  .../lock` và `.../unlock` khoá/mở khoá tài khoản đang hoạt động (khác `approve`/`reject` vốn chỉ
+  dành cho shipper tự đăng ký lần đầu), `GET .../workload` xem tuyến đang chạy + thống kê. Trang
+  **Quản lý shipper** trên web.
+
 ## Model ETA
 
 ```bash

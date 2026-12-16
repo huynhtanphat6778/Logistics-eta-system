@@ -1,4 +1,5 @@
-"""SQLite riêng cho phần mở rộng (13 bảng theo ERD). Không đụng tới trips.db của hệ thống cũ."""
+"""SQLite riêng cho phần mở rộng (13 bảng theo ERD + vehicles/reopt_suggestions bổ sung sau audit
+12/2026). Không đụng tới trips.db của hệ thống cũ."""
 
 from __future__ import annotations
 
@@ -39,6 +40,19 @@ CREATE TABLE IF NOT EXISTS shippers (
   user_id INTEGER NOT NULL UNIQUE REFERENCES users(user_id),
   vehicle_id TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'AVAILABLE' CHECK (status IN ('AVAILABLE','BUSY'))
+);
+-- Fleet management (audit 12/2026, P1): vehicle_id ở bảng shippers chỉ là mã xe tự khai khi
+-- đăng ký, không có thực thể xe thật để quản lý (loại xe, tải trọng, tình trạng bảo trì...).
+-- Bảng này là nguồn dữ liệu xe thật, độc lập, nhân viên gán cho shipper qua assigned_shipper_id.
+CREATE TABLE IF NOT EXISTS vehicles (
+  vehicle_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  plate_number TEXT NOT NULL UNIQUE,
+  vehicle_type TEXT NOT NULL CHECK (vehicle_type IN ('MOTORBIKE','VAN','TRUCK')),
+  capacity_kg REAL CHECK (capacity_kg IS NULL OR capacity_kg >= 0),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','MAINTENANCE','INACTIVE')),
+  assigned_shipper_id INTEGER UNIQUE REFERENCES shippers(shipper_id),
+  note TEXT,
+  created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS orders (
   order_id INTEGER PRIMARY KEY AUTOINCREMENT,
