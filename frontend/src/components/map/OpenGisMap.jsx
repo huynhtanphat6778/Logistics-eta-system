@@ -226,7 +226,7 @@ export default function OpenGisMap({
       )}
 
       {mapError && (
-        <div className="bg-destructive/95 text-destructive-foreground absolute inset-x-3 top-14 z-20 flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2 text-xs shadow-md">
+        <div className="bg-destructive/95 text-destructive-foreground absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5 text-xs shadow-md">
           <span className="flex items-center gap-2">
             <AlertTriangle className="size-4 shrink-0" />
             {mapError}
