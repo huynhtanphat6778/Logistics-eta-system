@@ -40,8 +40,7 @@ function NewZoneForm({ onCreated }) {
   const [radiusM, setRadiusM] = useState("500");
   const [note, setNote] = useState("");
 
-  const toggleType = (t) =>
-    setVehicleTypes((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
+  const toggleType = (t) => setVehicleTypes((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -63,27 +62,55 @@ function NewZoneForm({ onCreated }) {
     },
   });
 
-  const canSubmit =
-    name.trim() && vehicleTypes.length > 0 && centerLat !== "" && centerLng !== "" && radiusM !== "";
+  const canSubmit = name.trim() && vehicleTypes.length > 0 && centerLat !== "" && centerLng !== "" && radiusM !== "";
 
   return (
     <div className="bg-muted/40 flex flex-col gap-3 rounded-lg border p-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Field id="zone-name" label="Tên khu vực" placeholder="Khu cấm xe tải Q1" value={name}
-          onChange={(e) => setName(e.target.value)} className="lg:col-span-2" />
-        <Field id="zone-lat" label="Vĩ độ tâm (lat)" type="number" step="any" value={centerLat}
-          onChange={(e) => setCenterLat(e.target.value)} />
-        <Field id="zone-lng" label="Kinh độ tâm (lng)" type="number" step="any" value={centerLng}
-          onChange={(e) => setCenterLng(e.target.value)} />
-        <Field id="zone-radius" label="Bán kính (m)" type="number" min="1" value={radiusM}
-          onChange={(e) => setRadiusM(e.target.value)} />
+        <Field
+          id="zone-name"
+          label="Tên khu vực"
+          placeholder="Khu cấm xe tải Q1"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="lg:col-span-2"
+        />
+        <Field
+          id="zone-lat"
+          label="Vĩ độ tâm (lat)"
+          type="number"
+          step="any"
+          value={centerLat}
+          onChange={(e) => setCenterLat(e.target.value)}
+        />
+        <Field
+          id="zone-lng"
+          label="Kinh độ tâm (lng)"
+          type="number"
+          step="any"
+          value={centerLng}
+          onChange={(e) => setCenterLng(e.target.value)}
+        />
+        <Field
+          id="zone-radius"
+          label="Bán kính (m)"
+          type="number"
+          min="1"
+          value={radiusM}
+          onChange={(e) => setRadiusM(e.target.value)}
+        />
       </div>
       <div className="grid gap-1.5">
         <span className="text-xs font-medium">Áp dụng cho loại xe</span>
         <VehicleTypePicker selected={vehicleTypes} onToggle={toggleType} />
       </div>
-      <Field id="zone-note" label="Ghi chú (tuỳ chọn)" placeholder="Biển cấm tải giờ cao điểm 6-9h, 16-20h"
-        value={note} onChange={(e) => setNote(e.target.value)} />
+      <Field
+        id="zone-note"
+        label="Ghi chú (tuỳ chọn)"
+        placeholder="Biển cấm tải giờ cao điểm 6-9h, 16-20h"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
       <div>
         <Button disabled={!canSubmit || createMutation.isPending} onClick={() => createMutation.mutate()}>
           <Plus className="size-4" /> Thêm khu vực
@@ -165,8 +192,12 @@ export default function RestrictedZonesPage() {
                 <TableCell>{z.radius_m} m</TableCell>
                 <TableCell className="text-muted-foreground text-sm">{z.note || "—"}</TableCell>
                 <TableCell className="text-right">
-                  <Button size="sm" variant="destructive" disabled={deleteMutation.isPending}
-                    onClick={() => deleteMutation.mutate(z.zone_id)}>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => deleteMutation.mutate(z.zone_id)}
+                  >
                     <Trash2 className="size-4" /> Xoá
                   </Button>
                 </TableCell>

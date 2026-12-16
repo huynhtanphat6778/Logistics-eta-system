@@ -17,12 +17,18 @@ function OrderRow({ order, checked, onToggle }) {
   return (
     <TableRow>
       <TableCell>
-        <input type="checkbox" checked={checked} onChange={() => onToggle(order.order_id)}
-          aria-label={`Chọn đơn ${order.order_code}`} />
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={() => onToggle(order.order_id)}
+          aria-label={`Chọn đơn ${order.order_code}`}
+        />
       </TableCell>
       <TableCell className="font-mono font-medium">{order.order_code}</TableCell>
       <TableCell>{order.customer_name}</TableCell>
-      <TableCell className="max-w-[260px] truncate" title={order.delivery_address}>{order.delivery_address}</TableCell>
+      <TableCell className="max-w-[260px] truncate" title={order.delivery_address}>
+        {order.delivery_address}
+      </TableCell>
       <TableCell>{totalKg ? `${totalKg.toFixed(1)} kg` : "—"}</TableCell>
     </TableRow>
   );
@@ -136,27 +142,41 @@ export default function MultiVehicleRoutingPage() {
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field id="depot-lat" label="Vĩ độ kho (lat)" type="number" step="any" value={depotLat}
-          onChange={(e) => setDepotLat(e.target.value)} />
-        <Field id="depot-lng" label="Kinh độ kho (lng)" type="number" step="any" value={depotLng}
-          onChange={(e) => setDepotLng(e.target.value)} />
+        <Field
+          id="depot-lat"
+          label="Vĩ độ kho (lat)"
+          type="number"
+          step="any"
+          value={depotLat}
+          onChange={(e) => setDepotLat(e.target.value)}
+        />
+        <Field
+          id="depot-lng"
+          label="Kinh độ kho (lng)"
+          type="number"
+          step="any"
+          value={depotLng}
+          onChange={(e) => setDepotLng(e.target.value)}
+        />
       </div>
 
       <div className="space-y-1.5">
-        <span className="text-xs font-medium">
-          Giới hạn shipper tham gia (bỏ trống = dùng mọi shipper đang rảnh)
-        </span>
+        <span className="text-xs font-medium">Giới hạn shipper tham gia (bỏ trống = dùng mọi shipper đang rảnh)</span>
         <div className="flex flex-wrap gap-1.5">
           {availableShippers.length === 0 && (
             <span className="text-muted-foreground text-xs">Không có shipper nào đang rảnh.</span>
           )}
           {availableShippers.map((s) => (
-            <button key={s.shipper_id} type="button" onClick={() => toggleShipper(s.shipper_id)}
+            <button
+              key={s.shipper_id}
+              type="button"
+              onClick={() => toggleShipper(s.shipper_id)}
               className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                 selectedShippers.has(s.shipper_id)
                   ? "bg-primary text-primary-foreground border-primary"
                   : "bg-background text-muted-foreground hover:bg-muted"
-              }`}>
+              }`}
+            >
               {s.full_name}
             </button>
           ))}
@@ -166,7 +186,9 @@ export default function MultiVehicleRoutingPage() {
       <ErrorAlert title="Có lỗi xảy ra">{error}</ErrorAlert>
 
       {!loadingOrders && orders.length === 0 && !error && (
-        <EmptyState icon={PackageSearch}>Không có đơn nào ở trạng thái &ldquo;Đã xác nhận&rdquo; để phân tuyến.</EmptyState>
+        <EmptyState icon={PackageSearch}>
+          Không có đơn nào ở trạng thái &ldquo;Đã xác nhận&rdquo; để phân tuyến.
+        </EmptyState>
       )}
 
       {orders.length > 0 && (
