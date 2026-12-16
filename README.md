@@ -75,6 +75,12 @@ nhân viên/quản trị; phải duyệt (`POST .../reopt-suggestions/{id}/appro
 từ chối (`.../reject`) để giữ nguyên. Lỗi khi lấy ma trận OSRM (vd. máy chủ OSRM tạm ngưng) chỉ bỏ qua
 lần đánh giá đó, không ảnh hưởng tới việc ghi nhận GPS chính.
 
+Hai gap phụ khác phát hiện cùng đợt audit cũng đã xử lý: chuông thông báo trên header trước đây hiển
+thị 2 thông báo hardcode, chưa từng gọi `GET /ext/api/notifications` dù backend đã có sẵn — nay lấy dữ
+liệu thật qua React Query (`src/services/notificationsApi.js`), thay cho slice Redux cũ (đã xoá, không
+còn khớp với kiến trúc 3 tầng state đã ghi trong `store.js`). `eta_logs` được ghi mỗi lần nhận GPS
+nhưng trước đây không có endpoint nào đọc lại — đã thêm `GET /ext/api/routes/{id}/eta-history`.
+
 Ảnh nền bản đồ dùng OpenGIS Việt Nam (MapLibre GL JS) qua `VITE_OPENGIS_BASE_URL`.
 
 ## Model ETA

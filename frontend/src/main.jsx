@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider, useDispatch, useSelector } from "react-redux";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
   Building2,
@@ -40,6 +40,12 @@ import {
   TrafficDashboard,
 } from "./pages/lazyPages";
 import { logoutUser } from "./services/authService";
+import {
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  relativeTime,
+} from "./services/notificationsApi";
 import { listTrips } from "./services/trackingApi";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -53,7 +59,6 @@ import {
   openTrip as openTripAction,
   openTraffic as openTrafficAction,
 } from "./store/uiSlice";
-import { markAllRead as markAllReadAction, markRead } from "./store/notificationsSlice";
 import "./index.css";
 
 const BASE_NAV_GROUPS = [
@@ -158,7 +163,33 @@ function App() {
   const dark = useSelector((s) => s.ui.dark);
   const trafficFilter = useSelector((s) => s.ui.trafficFilter);
   const openTripId = useSelector((s) => s.ui.openTripId);
-  const notifications = useSelector((s) => s.notifications.items);
+
+  // Thông báo (dữ liệu thật từ API, không còn hardcode) — xem services/notificationsApi.js.
+  const queryClient = useQueryClient();
+  const { data: rawNotifications = [] } = useQuery({
+    queryKey: ["notifications"],
+    queryFn: () => listNotifications(),
+    refetchInterval: 30_000,
+  });
+  const notifications = useMemo(
+    () =>
+      rawNotifications.map((n) => ({
+        id: n.notification_id,
+        title: n.title,
+        desc: n.message,
+        time: relativeTime(n.created_at),
+        unread: !n.is_read,
+      })),
+    [rawNotifications],
+  );
+  const markReadMutation = useMutation({
+    mutationFn: (notificationId) => markNotificationRead(notificationId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+  });
+  const markAllReadMutation = useMutation({
+    mutationFn: () => markAllNotificationsRead(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+  });
 
   // Menu điều hướng phụ thuộc vai trò (mục "Duyệt shipper" chỉ staff/admin mới thấy).
   const navGroups = useMemo(() => getNavGroups(user?.role), [user?.role]);
@@ -240,17 +271,12 @@ function App() {
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   const handleNotifClick = (notif) => {
-    dispatch(markRead(notif.id));
+    if (notif.unread) markReadMutation.mutate(notif.id);
     setShowNotif(false);
-    if (notif.targetFilter) {
-      openTraffic(notif.targetFilter);
-    } else if (notif.targetPage) {
-      setPageAction(notif.targetPage);
-    }
   };
 
   const markAllRead = () => {
-    dispatch(markAllReadAction());
+    markAllReadMutation.mutate();
   };
 
   if (!user) {

@@ -545,6 +545,24 @@ def test_reopt_suggestion_can_be_rejected_and_keeps_original_order(client, world
     assert ordered_codes == [a["order_code"], b["order_code"], c["order_code"]]  # giữ nguyên
 
 
+def test_eta_history_reads_back_what_gps_pings_recorded(client, world):
+    """eta_logs được ghi ở mỗi lần GPS nhưng trước audit 12/2026 không có endpoint nào đọc lại."""
+    a = confirmed(client, world, lat=10.7790, lng=106.7020)
+    b = confirmed(client, world, user="kh2", lat=10.7830, lng=106.7050)
+    route = make_route(client, world, [a, b])
+    rid = route["route_id"]
+    assert client.get(f"{API}/routes/{rid}/eta-history", headers=world["nv1"]).json() == []
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
+
+    assert client.get(f"{API}/routes/{rid}/eta-history", headers=world["kh1"]).status_code == 403
+    assert client.get(f"{API}/routes/{rid}/eta-history", headers=world["ship2"]).status_code == 403
+    hist = client.get(f"{API}/routes/{rid}/eta-history", headers=world["ship1"]).json()
+    assert len(hist) == 1 and hist[0]["order_code"] == a["order_code"] and hist[0]["eta_min"] is not None
+    assert client.get(f"{API}/routes/{rid}/eta-history", headers=world["nv1"]).json() == hist
+    assert client.get(f"{API}/routes/99999/eta-history", headers=world["nv1"]).status_code == 404
+
+
 def test_reopt_not_triggered_when_osrm_unavailable(client, world):
     """Không monkeypatch matrices_from_osrm: OSRM thật (tắt trong môi trường test) -> bỏ qua êm,
     không phá luồng GPS chính (đã kiểm tra qua toàn bộ test suite GPS khác vẫn xanh)."""
