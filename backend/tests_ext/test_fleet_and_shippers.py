@@ -4,11 +4,26 @@ sửa hồ sơ, xem workload shipper)."""
 from conftest import PASSWORD
 
 API = "/ext/api"
+DEPOT = {"lat": 10.7769, "lng": 106.7009}
 
 
 def _shipper_id(client, h, username="ship1"):
     rows = client.get(f"{API}/shippers", headers=h["nv1"]).json()
     return next(r["shipper_id"] for r in rows if r["full_name"] == username.upper())
+
+
+def _confirmed_order(client, h, weight_kg, user="kh1", lat=10.7800, lng=106.7020):
+    body = {
+        "items": [{"item_name": "Hàng", "quantity": 1, "weight_kg": weight_kg}],
+        "delivery_address": "Quận 1",
+        "lat": lat,
+        "lng": lng,
+    }
+    o = client.post(f"{API}/orders", headers=h[user], json=body)
+    assert o.status_code == 201, o.text
+    oid = o.json()["order_id"]
+    assert client.post(f"{API}/orders/{oid}/confirm", headers=h["nv1"]).status_code == 200
+    return oid
 
 
 # ------------------------------------------------------------------- Fleet (xe)
@@ -74,6 +89,42 @@ def test_vehicle_assign_unassign_rules(client, world):
     still_blocked = client.post(f"{API}/vehicles/{v2['vehicle_id']}/assign", headers=world["nv1"],
                                 json={"shipper_id": sid1})
     assert still_blocked.status_code == 409
+
+
+def test_route_creation_blocked_when_orders_exceed_assigned_vehicle_capacity(client, world):
+    sid = _shipper_id(client, world, "ship1")
+    vehicle = client.post(f"{API}/vehicles", headers=world["nv1"],
+                          json={"plate_number": "CAP1", "vehicle_type": "MOTORBIKE", "capacity_kg": 10}).json()
+    client.post(f"{API}/vehicles/{vehicle['vehicle_id']}/assign", headers=world["nv1"], json={"shipper_id": sid})
+
+    heavy = _confirmed_order(client, world, weight_kg=7)
+    heavy2 = _confirmed_order(client, world, weight_kg=6)  # 7 + 6 = 13 kg > 10 kg
+    over = client.post(f"{API}/routes", headers=world["nv1"], json={
+        "shipper_id": sid, "order_ids": [heavy, heavy2], "depot": DEPOT, "optimize": False})
+    assert over.status_code == 422
+    assert "tải trọng" in over.json()["detail"]
+
+    # đơn đã CONFIRMED không bị ASSIGNED oan khi route bị chặn bởi capacity
+    assert client.get(f"{API}/orders/{heavy}", headers=world["nv1"]).json()["status"] == "CONFIRMED"
+
+
+def test_route_creation_allowed_within_capacity_or_without_capacity_data(client, world):
+    sid = _shipper_id(client, world, "ship1")
+    light = _confirmed_order(client, world, weight_kg=3)
+
+    # chưa gán xe nào cho shipper -> không có dữ liệu tải trọng để kiểm tra, không chặn
+    ok_no_vehicle = client.post(f"{API}/routes", headers=world["nv1"], json={
+        "shipper_id": sid, "order_ids": [light], "depot": DEPOT, "optimize": False})
+    assert ok_no_vehicle.status_code == 201
+
+    sid2 = _shipper_id(client, world, "ship2")
+    vehicle = client.post(f"{API}/vehicles", headers=world["nv1"],
+                          json={"plate_number": "CAP2", "vehicle_type": "VAN", "capacity_kg": 100}).json()
+    client.post(f"{API}/vehicles/{vehicle['vehicle_id']}/assign", headers=world["nv1"], json={"shipper_id": sid2})
+    light2 = _confirmed_order(client, world, weight_kg=3, user="kh2")
+    ok_within = client.post(f"{API}/routes", headers=world["nv1"], json={
+        "shipper_id": sid2, "order_ids": [light2], "depot": DEPOT, "optimize": False})
+    assert ok_within.status_code == 201
 
 
 # -------------------------------------------------------- Driver/Staff management

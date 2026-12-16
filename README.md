@@ -97,6 +97,10 @@ tự khai khi shipper đăng ký) và không có cách khoá một shipper đang
   .../lock` và `.../unlock` khoá/mở khoá tài khoản đang hoạt động (khác `approve`/`reject` vốn chỉ
   dành cho shipper tự đăng ký lần đầu), `GET .../workload` xem tuyến đang chạy + thống kê. Trang
   **Quản lý shipper** trên web.
+- **Ràng buộc tải trọng (P2)**: `POST /ext/api/routes` giờ chặn (422) nếu tổng `weight_kg` các đơn
+  vượt `capacity_kg` của xe đang gán cho shipper đó — kiểm tra ở lớp nghiệp vụ
+  (`logistics_ext/services/routes.py`) trước khi gọi optimizer, không sửa `multistop_optimizer`
+  (code gốc). Shipper chưa gán xe hoặc xe không khai tải trọng: bỏ qua (không đủ dữ liệu).
 
 ## Model ETA
 
