@@ -114,20 +114,10 @@ def test_osrm_adapter_get_candidate_routes():
 
 
 def test_endpoints_edge_and_error_branches(tmp_path):
-    # predict & compare-ml with identical origin/destination (dist == 0 -> 5.0)
-    same = {"origin": {"lat": 10.77, "lng": 106.70}, "destination": {"lat": 10.77, "lng": 106.70}}
-    assert client.post("/api/v1/routes/predict", json=same).status_code == 200
-    assert client.post("/api/v1/routes/compare-ml", json=same).status_code == 200
+    # routes/predict, routes/compare-ml, routes/update-eta đã gỡ (audit 12/2026) nên các nhánh
+    # edge-case/500 của chúng gỡ theo; chỉ còn nhánh gps/ingest + multistop dưới đây.
 
-    # predict & compare-ml 500 error branches
-    with patch.object(endpoints, "predict_eta", side_effect=RuntimeError("ml boom")):
-        assert client.post("/api/v1/routes/predict", json=same).status_code == 500
-        assert client.post("/api/v1/routes/compare-ml", json=same).status_code == 500
-
-    # update-eta empty trip_id -> 400; gps/ingest empty trip_id -> 400
-    assert client.post("/api/v1/routes/update-eta", json={
-        "trip_id": "   ", "current_location": {"lat": 10.77, "lng": 106.70}, "timestamp": "2026-11-10T10:00:00Z"
-    }).status_code == 400
+    # gps/ingest empty trip_id -> 400
     assert client.post("/api/v1/gps/ingest", json={
         "trip_id": "   ", "lat": 10.77, "lng": 106.70, "timestamp": "2026-11-10T10:00:00Z"
     }).status_code == 400

@@ -6,13 +6,10 @@ from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, status, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel
 
 # Import Schemas cũ (Tuần 2 & Tuần 3)
 from app.schemas.route import (
-    RouteCompareRequest,
-    RouteCompareResponse,
-    RouteCompareItem,
     MultistopRequest,
     MultistopResponse,
     OptimizedStopItem,
@@ -27,7 +24,6 @@ from osm.routing.osrm_config import osrm_base_url
 
 # Import Services & ML
 from app.services.route_selector import calculate_haversine_distance
-from eta_model.inference.predict_eta import predict_eta
 from app.services.osrm_client import OsrmClient, OsrmConfig, OsrmError
 from app.services.multistop_optimizer import (
     GeoStop,
@@ -51,130 +47,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# --- Schemas bổ sung cho các test cũ ---
-class PredictRouteRequest(BaseModel):
-    origin: Location
-    destination: Location
-    departure_time: Optional[str] = None
-
-    @field_validator("departure_time")
-    @classmethod
-    def _check_departure_time(cls, value: Optional[str]) -> Optional[str]:
-        if value is not None:
-            if not value.strip():
-                raise ValueError("departure_time không được để trống")
-            try:
-                parse_gps_timestamp(value)
-            except ValueError:
-                raise ValueError("departure_time phải theo định dạng ISO 8601")
-        return value
-
-class UpdateEtaRequest(BaseModel):
-    trip_id: str
-    current_location: Location
-    timestamp: str
-
-
-# ==========================================
-# [Legacy] API Dự đoán ETA tuyến đường đơn
-# ==========================================
-@router.post("/routes/predict", status_code=status.HTTP_200_OK, deprecated=True)
-def predict_route(payload: PredictRouteRequest):
-    try:
-        dist = calculate_haversine_distance(payload.origin, payload.destination)
-        if dist == 0:
-            dist = 5.0
-        dep_str = payload.departure_time or "2026-10-25T08:30:00Z"
-        res = predict_eta("ROUTE_DEFAULT", dist, dep_str)
-        res_source = str(res.get("source", "ML_RANDOM_FOREST"))
-        is_fallback = "FALLBACK" in res_source.upper() or "OSRM" in res_source.upper()
-        dep_dt = parse_gps_timestamp(dep_str)
-        factors = [f"Khoảng cách {round(dist, 2)} km"]
-        if dep_dt.hour in {7, 8, 9, 15, 16, 17, 18, 19}:
-            factors.insert(0, "Giờ cao điểm")
-
-        return {
-            "recommended_route_id": res.get("route_id", "ROUTE_DEFAULT"),
-            "candidate_routes": [res],
-            "routes": [res],
-            "distance_km": res.get("distance_km", dist),
-            "predicted_eta_min": res.get("predicted_eta_min", 15.0),
-            "source": res_source,
-            "status": res.get("status", "SUCCESS"),
-            "selection_reason": "Dự đoán ETA thành công cho tuyến mặc định.",
-            "eta_explanation": {
-                "source": "osrm_fallback" if is_fallback else "ml",
-                "confidence": "low" if is_fallback else "high",
-                "ratio_clamped": False,
-                "factors": factors,
-            },
-        }
-    except Exception:
-        logger.exception("Lỗi /routes/predict")
-        raise HTTPException(status_code=500, detail="Lỗi dự đoán ML. Xem log backend để biết chi tiết.")
-
-
-# ==========================================
-# [Legacy] API Cập nhật ETA theo thời gian thực
-# ==========================================
-@router.post("/routes/update-eta", status_code=status.HTTP_200_OK, deprecated=True)
-def update_eta(payload: UpdateEtaRequest):
-    if not payload.trip_id.strip():
-        raise HTTPException(status_code=400, detail="trip_id không được để trống")
-    return {
-        "trip_id": payload.trip_id,
-        "status": "UPDATED",
-        "updated_eta_min": 15.0,
-        "message": "Cập nhật ETA thành công"
-    }
-
-
-# ==========================================
-# [3.5.2] API So sánh tuyến đường tích hợp ML
-# ==========================================
-@router.post(
-    "/routes/compare-ml",
-    response_model=RouteCompareResponse,
-    status_code=status.HTTP_200_OK,
-    # Đã có bản thay thế: POST /routes/compare (tuyến OSRM thật + model ETA mới).
-    # Giữ lại để không phá test/tài liệu tuần 3; sẽ bỏ sau khi nhóm thống nhất.
-    deprecated=True,
-    summary="[3.5.2] So sánh các tuyến đường tích hợp mô hình ML Random Forest (/routes/compare dành cho bản OSRM thật mà frontend đang dùng)"
-)
-def compare_routes_ml(payload: RouteCompareRequest):
-    try:
-        base_dist = calculate_haversine_distance(payload.origin, payload.destination)
-        if base_dist == 0:
-            base_dist = 5.0
-
-        candidate_routes = [
-            {"route_id": "ROUTE_B_VO_VAN_KIET", "dist": round(base_dist * 1.1, 2)},
-            {"route_id": "ROUTE_A_MAI_CHI_THO", "dist": round(base_dist * 1.0, 2)},
-            {"route_id": "ROUTE_C_NOI_THANH", "dist": round(base_dist * 1.25, 2)},
-        ]
-
-        dep_time = payload.departure_time or "2026-10-25T08:30:00Z"
-        results = []
-
-        for item in candidate_routes:
-            res = predict_eta(
-                route_id=item["route_id"],
-                distance_km=item["dist"],
-                departure_time=dep_time
-            )
-            results.append(RouteCompareItem(**res))
-
-        sorted_routes = sorted(results, key=lambda x: x.predicted_eta_min)
-        best_route = sorted_routes[0]
-
-        return RouteCompareResponse(
-            recommended_route_id=best_route.route_id,
-            routes=sorted_routes,
-            selection_reason=f"Chọn {best_route.route_id} vì thời gian di chuyển ngắn nhất ({best_route.predicted_eta_min} phút) từ nguồn {best_route.source}."
-        )
-    except Exception:
-        logger.exception("Lỗi /routes/compare-ml")
-        raise HTTPException(status_code=500, detail="Lỗi so sánh tuyến đường. Xem log backend để biết chi tiết.")
+# /routes/predict, /routes/update-eta, /routes/compare-ml (đánh dấu deprecated=True từ trước) đã gỡ
+# bỏ (audit 12/2026, nhóm đã thống nhất): không còn nơi nào gọi, đều có bản thay thế thật đang dùng
+# (/routes/compare dùng OSRM thật + model ETA mới; /gps/ingest + /trips/{id}/status thay update-eta).
 
 
 # ==========================================

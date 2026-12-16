@@ -197,29 +197,8 @@ def test_bug_10_multistop_rejects_nan_service_s():
     assert res.status_code == 422
 
 
-def test_bug_11_routes_predict_invalid_coords():
-    payload = {
-        "origin": {"lat": 999.0, "lng": 106.7009},
-        "destination": {"lat": 10.8021, "lng": 106.6438},
-    }
-    assert client.post("/api/v1/routes/predict", json=payload).status_code == 422
-
-
-def test_bug_12_routes_compare_ml_invalid_coords():
-    payload = {
-        "origin": {"lat": 10.7769, "lng": 200.0},
-        "destination": {"lat": 10.8021, "lng": 106.6438},
-    }
-    assert client.post("/api/v1/routes/compare-ml", json=payload).status_code == 422
-
-
-def test_bug_13_routes_predict_invalid_departure_time():
-    payload = {
-        "origin": {"lat": 10.7769, "lng": 106.7009},
-        "destination": {"lat": 10.8021, "lng": 106.6438},
-        "departure_time": "not-a-valid-iso-time",
-    }
-    assert client.post("/api/v1/routes/predict", json=payload).status_code == 422
+# test_bug_11/12/13 (routes/predict, routes/compare-ml invalid-input checks) gỡ cùng lúc với 3
+# endpoint đã bỏ (audit 12/2026) — xem app/api/v1/endpoints.py.
 
 
 def test_bug_19_trips_invalid_trip_id_and_empty_vehicle_id():
@@ -598,18 +577,10 @@ def test_part_b_eta_explanation_all_confidence_levels_and_uncertainty():
     assert exp_low["uncertainty_min"] is not None and exp_low["uncertainty_min"] > 5.0
 
 
-def test_part_b_endpoints_include_eta_explanation_backward_compatible():
+def test_part_b_gps_ingest_includes_eta_explanation_backward_compatible():
+    # Trước đây test này còn kiểm tra /routes/predict ở đây; endpoint đó đã gỡ (audit 12/2026),
+    # phần còn lại (gps/ingest + trips/status) vẫn giữ nguyên để kiểm tra eta_explanation.
     from app.services.trip_state_service import trip_state_service
-
-    r_pred = client.post("/api/v1/routes/predict", json={
-        "origin": {"lat": 10.7769, "lng": 106.7009},
-        "destination": {"lat": 10.8021, "lng": 106.6438},
-        "departure_time": "2026-10-20T08:30:00Z",
-    })
-    assert r_pred.status_code == 200
-    pred_body = r_pred.json()
-    assert "predicted_eta_min" in pred_body and "recommended_route_id" in pred_body
-    assert pred_body["eta_explanation"]["source"] in ("ml", "osrm_fallback")
 
     trip_state_service.create_trip(
         "TRIP_PART_B", "V_B", {"lat": 10.7691, "lng": 106.7064}, [{"order_id": "S1", "lat": 10.8021, "lng": 106.6438}]

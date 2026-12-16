@@ -85,50 +85,15 @@ Danh sách các Endpoints chính:
 1. GET /health
 Mục đích: Kiểm tra trạng thái hoạt động của hệ thống (Health check).
 
-2. POST /api/v1/routes/predict (Legacy)
-Mục đích: Dự báo thời gian di chuyển (ETA) đơn lẻ cho tuyến mặc định.
+2. POST /api/v1/routes/predict, POST /api/v1/routes/update-eta, POST /api/v1/routes/compare-ml
+   — ĐÃ GỠ BỎ (audit hệ thống 12/2026, nhóm đã thống nhất): đây là 3 endpoint tuần 2/3 dùng dữ
+   liệu minh họa (route_id cố định/haversine thô), bị trùng chức năng với các bản thật đang dùng
+   trong hệ thống: `POST /api/v1/routes/compare` (tuyến OSRM thật + model ETA mới), `POST
+   /api/v1/gps/ingest` + `GET /api/v1/trips/{trip_id}/status` (ETA realtime thật thay update-eta).
+   Không còn nơi nào gọi 3 endpoint cũ trước khi gỡ. Chi tiết: xem lịch sử git của
+   `app/api/v1/endpoints.py`.
 
-3. POST /api/v1/routes/update-eta (Legacy)
-Mục đích: Cập nhật lại ETA thời gian thực theo tọa độ xe gửi về.
-
-4. POST /api/v1/routes/compare-ml [3.5.2]
-(Đường dẫn `/api/v1/routes/compare` dành cho bản lấy tuyến thật từ OSRM mà frontend React đang dùng, xem docs/api-contract.md mục 3.3.)
-Mục đích: So sánh nhiều tuyến đường ứng cử viên, tích hợp mô hình ML Random Forest để dự báo ETA và đề xuất tuyến tối ưu nhất.
-
-# Request JSON mẫu:
-{
-  "origin": {
-    "lat": 10.7769,
-    "lng": 106.7009
-  },
-  "destination": {
-    "lat": 10.8021,
-    "lng": 106.6438
-  },
-  "departure_time": "2026-11-03T08:30:00Z"
-}
-
-# Response 200 OK mẫu:
-{
-  "recommended_route_id": "ROUTE_A_MAI_CHI_THO",
-  "routes": [
-    {
-      "route_id": "ROUTE_A_MAI_CHI_THO",
-      "distance_km": 7.5,
-      "predicted_eta_min": 18.2,
-      "source": "ML_RANDOM_FOREST"
-    },
-    {
-      "route_id": "ROUTE_B_VO_VAN_KIET",
-      "distance_km": 8.25,
-      "predicted_eta_min": 21.5,
-      "source": "ML_RANDOM_FOREST"
-    }
-  ],
-  "selection_reason": "Chọn ROUTE_A_MAI_CHI_THO vì thời gian di chuyển ngắn nhất (18.2 phút) từ nguồn ML_RANDOM_FOREST."
-}
-
-5. POST /api/v1/routes/multistop [3.5.3 & 3.5.5]
+3. POST /api/v1/routes/multistop [3.5.3 & 3.5.5]
 Mục đích: Tối ưu hóa thứ tự giao hàng đa điểm (1 kho + $N$ điểm giao) kết hợp OSRM Table API và tự động kích hoạt Fallback Haversine khi OSRM gặp sự cố.
 
 # Request JSON mẫu:
@@ -174,7 +139,7 @@ Mục đích: Tối ưu hóa thứ tự giao hàng đa điểm (1 kho + $N$ đi�
   "selection_reason": "Thứ tự đã tối ưu qua OSRM Table API."
 }
 
-6. GET /api/v1/traffic/summary [3.5.4]
+4. GET /api/v1/traffic/summary [3.5.4]
 Mục đích: Aggregation tổng hợp dữ liệu giao thông theo từng đoạn đường (segment_id) và khung giờ (time_slot) từ nguồn tập tin data/traffic_observations.csv của Người 2.   Query Parameters (Tùy chọn): route_id, segment_id, time_slot.   
 
 # Response 200 OK mẫu:
@@ -197,7 +162,7 @@ Mục đích: Aggregation tổng hợp dữ liệu giao thông theo từng đo�
   "selection_reason": "Tổng hợp thành công dữ liệu giao thông cho 72 đoạn đường."
 }
 
-7. POST /api/v1/gps/track [3.5.7]
+5. POST /api/v1/gps/track [3.5.7]
 Mục đích: API Stub tiếp nhận dữ liệu GPS telemetry (tọa độ, tốc độ, thiết bị) sẵn sàng chuẩn bị cho tích hợp theo dõi thời gian thực ở Tuần 4[cite: 7, 14, 15].
 
 # Request JSON mẫu:
