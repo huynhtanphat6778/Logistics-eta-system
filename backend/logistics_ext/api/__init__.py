@@ -2,8 +2,8 @@
 
 from fastapi import APIRouter
 
-from . import auth, monitoring, orders, realtime, reopt, routes, vehicles
+from . import auth, monitoring, orders, realtime, reopt, routes, vehicles, zones
 
 router = APIRouter(prefix="/ext/api", tags=["Mở rộng: quản lý giao hàng"])
-for module in (auth, orders, routes, monitoring, realtime, reopt, vehicles):
+for module in (auth, orders, routes, monitoring, realtime, reopt, vehicles, zones):
     router.include_router(module.router)

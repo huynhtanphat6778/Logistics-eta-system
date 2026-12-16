@@ -9,6 +9,7 @@ from ..core.errors import ExtError
 from .alerts import resolve_alerts
 from .lifecycle import set_order_status
 from .notifications import notify, notify_staff, order_customer_user
+from .zones import find_violations
 
 
 def _check_capacity(db: ExtDB, shipper_id: int, order_ids: List[int]) -> None:
@@ -37,6 +38,21 @@ def _check_capacity(db: ExtDB, shipper_id: int, order_ids: List[int]) -> None:
         )
 
 
+def _check_restricted_zones(db: ExtDB, shipper_id: int, depot: Dict[str, float], orders: List[Dict[str, Any]]) -> None:
+    """"Chọn tuyến theo biển báo" (audit 12/2026): chặn gán tuyến có điểm (kho hoặc điểm giao)
+    nằm trong khu vực cấm/giới hạn đối với loại xe đang gán cho shipper (xem services/zones.py).
+    Shipper chưa gán xe: bỏ qua (không biết loại xe, không đủ dữ liệu để kiểm tra)."""
+    vehicle = db.one("SELECT vehicle_type FROM vehicles WHERE assigned_shipper_id = ?", (shipper_id,))
+    if not vehicle:
+        return
+    points = [("Kho hàng", depot["lat"], depot["lng"])]
+    points += [(o["order_code"], o["lat"], o["lng"]) for o in orders]
+    violations = find_violations(db, vehicle["vehicle_type"], points)
+    if violations:
+        detail = "; ".join(f"{v['point']} nằm trong khu vực cấm '{v['zone']}'" for v in violations)
+        raise ExtError(422, f"Xe loại {vehicle['vehicle_type']} không được vào một số điểm của tuyến: {detail}")
+
+
 def create_route(db: ExtDB, staff_user_id: int, *, shipper_id: int, order_ids: List[int],
                  depot: Dict[str, float], optimize: bool) -> Dict[str, Any]:
     if not order_ids:
@@ -61,6 +77,7 @@ def create_route(db: ExtDB, staff_user_id: int, *, shipper_id: int, order_ids: L
             raise ExtError(409, f"Đơn {o['order_code']} chưa ở trạng thái 'Đã xác nhận'")
         orders.append(o)
     _check_capacity(db, shipper_id, order_ids)
+    _check_restricted_zones(db, shipper_id, depot, orders)
 
     optimized = False
     if optimize:
