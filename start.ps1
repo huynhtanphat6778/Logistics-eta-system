@@ -1,11 +1,13 @@
 ﻿# Chạy toàn bộ hệ thống bằng một lệnh (Windows PowerShell), từ thư mục gốc repo:
-#     powershell -ExecutionPolicy Bypass -File start.ps1            # OSRM riêng (nếu đã chuẩn bị) + backend + frontend
+#     powershell -ExecutionPolicy Bypass -File start.ps1            # 1 local duy nhất: build frontend rồi chạy backend, mở http://127.0.0.1:8000
+#     powershell -ExecutionPolicy Bypass -File start.ps1 -Dev       # chế độ code frontend: 2 cửa sổ riêng (backend 8000 + Vite dev 5173, hot-reload)
 #     powershell -ExecutionPolicy Bypass -File start.ps1 -NoOsrm    # bỏ qua OSRM riêng, dùng OSRM_BASE_URL trong backend\.env
 #     powershell -ExecutionPolicy Bypass -File start.ps1 -NoVenv    # dùng Python đang có thay vì môi trường .venv
 # Lần đầu tự tạo .venv, cài thư viện backend và frontend (vài phút).
-# Backend và frontend chạy trong hai cửa sổ PowerShell riêng; đóng cửa sổ (hoặc Ctrl+C trong đó) để tắt.
+# Mặc định: 1 cửa sổ PowerShell, Ctrl+C để tắt. Với -Dev: backend và frontend chạy trong hai cửa sổ riêng.
 # OSRM chạy nền trong Docker: tắt bằng  docker compose -f osrm/docker-compose.yml down
 param(
+    [switch]$Dev,
     [switch]$NoOsrm,
     [switch]$NoVenv
 )
@@ -82,11 +84,7 @@ if (-not $NoOsrm -and (Test-Path "osrm\data\vietnam-latest.osrm*")) {
     Write-Host "[3/4] Không dùng OSRM riêng: dùng OSRM_BASE_URL trong backend\.env (hoặc máy chủ demo công cộng)."
 }
 
-# ---------- 4. Backend + frontend ----------
-foreach ($port in @($BackendPort, $FrontendPort)) {
-    if (Test-PortBusy $port) { throw "Cổng $port đang bị chiếm (có thể backend/frontend cũ còn chạy). Tắt nó rồi chạy lại." }
-}
-
+# ---------- 4. Chạy hệ thống ----------
 # Khoá ký token đăng nhập (xem backend/logistics_ext/core/security.py): để trống thì mỗi lần
 # --reload khởi động lại (vd. khi sửa code) sẽ sinh khoá mới, đăng xuất toàn bộ phiên đang mở.
 # Sinh 1 khoá ngẫu nhiên cho lần chạy start.ps1 này (không ghi vào .env, không dùng lại giữa các
@@ -97,7 +95,29 @@ if (-not $env:EXT_STAFF_USER) { $env:EXT_STAFF_USER = "nhanvien" }
 if (-not $env:EXT_STAFF_PASSWORD) { $env:EXT_STAFF_PASSWORD = "nhanvien12345" }
 Write-Host "      Tài khoản nhân viên demo: $($env:EXT_STAFF_USER) / $($env:EXT_STAFF_PASSWORD)"
 
-Write-Host "[4/4] Mở cửa sổ backend (http://127.0.0.1:$BackendPort/docs, giao diện mở rộng http://127.0.0.1:$BackendPort/ext) và frontend (http://localhost:$FrontendPort) ..."
+if (-not $Dev) {
+    # Mặc định: 1 local duy nhất. Build frontend một lần rồi để backend tự phục vụ
+    # (backend\logistics_ext\main.py mount frontend\dist nếu thư mục này tồn tại).
+    if (Test-PortBusy $BackendPort) { throw "Cổng $BackendPort đang bị chiếm (có thể backend cũ còn chạy). Tắt nó rồi chạy lại." }
+
+    Write-Host "[4/4] Build frontend (frontend\dist) ..."
+    Push-Location frontend
+    try { & npm run build; if ($LASTEXITCODE -ne 0) { throw "npm run build lỗi, xem thông báo ở trên." } }
+    finally { Pop-Location }
+
+    Write-Host "Chạy backend + giao diện trên 1 địa chỉ duy nhất: http://127.0.0.1:$BackendPort  (mở rộng: http://127.0.0.1:$BackendPort/ext, Ctrl+C để tắt)"
+    $env:EXT_SECRET = $ExtSecret
+    Set-Location (Join-Path $PSScriptRoot "backend")
+    & $Python -m uvicorn logistics_ext.main:app --port $BackendPort
+    exit $LASTEXITCODE
+}
+
+# ---------- Chế độ -Dev: 2 cửa sổ riêng, có hot-reload cho frontend ----------
+foreach ($port in @($BackendPort, $FrontendPort)) {
+    if (Test-PortBusy $port) { throw "Cổng $port đang bị chiếm (có thể backend/frontend cũ còn chạy). Tắt nó rồi chạy lại." }
+}
+
+Write-Host "[4/4] (-Dev) Mở cửa sổ backend (http://127.0.0.1:$BackendPort/docs, giao diện mở rộng http://127.0.0.1:$BackendPort/ext) và frontend (http://localhost:$FrontendPort) ..."
 $BackendDir = Join-Path $PSScriptRoot "backend"
 $FrontendDir = Join-Path $PSScriptRoot "frontend"
 $backendCmd = "$OsrmEnv`$env:EXT_SECRET = '$ExtSecret'; `$Host.UI.RawUI.WindowTitle = 'Logistics ETA - backend'; Set-Location '$BackendDir'; & '$Python' -m uvicorn logistics_ext.main:app --reload --port $BackendPort"
