@@ -130,7 +130,10 @@ export default function VehicleManagementPage() {
     refetch,
   } = useQuery({ queryKey: ["vehicles"], queryFn: () => listVehicles() });
 
-  const { data: shippers = [] } = useQuery({ queryKey: ["shippers-management", false], queryFn: () => listShippers(false) });
+  const { data: shippers = [] } = useQuery({
+    queryKey: ["shippers-management", false],
+    queryFn: () => listShippers(false),
+  });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["vehicles"] });
 
@@ -162,7 +165,9 @@ export default function VehicleManagementPage() {
 
       <ErrorAlert title="Có lỗi xảy ra">{error}</ErrorAlert>
 
-      {!loading && vehicles.length === 0 && !error && <EmptyState icon={Truck}>Chưa có xe nào trong đội xe.</EmptyState>}
+      {!loading && vehicles.length === 0 && !error && (
+        <EmptyState icon={Truck}>Chưa có xe nào trong đội xe.</EmptyState>
+      )}
 
       {vehicles.length > 0 && (
         <Table>

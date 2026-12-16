@@ -14,7 +14,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-const ROUTE_STATUS_LABEL = { PLANNED: "Đã lên kế hoạch", IN_PROGRESS: "Đang chạy", COMPLETED: "Hoàn thành", CANCELLED: "Đã huỷ" };
+const ROUTE_STATUS_LABEL = {
+  PLANNED: "Đã lên kế hoạch",
+  IN_PROGRESS: "Đang chạy",
+  COMPLETED: "Hoàn thành",
+  CANCELLED: "Đã huỷ",
+};
 
 function WorkloadCell({ shipperId }) {
   // Chỉ tải khối lượng công việc khi dòng được mở rộng (không gọi API cho mọi shipper cùng lúc).
@@ -53,7 +58,12 @@ function EditForm({ shipper, onCancel, onSaved }) {
 
   return (
     <div className="bg-muted/40 flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-end">
-      <Field id={`name-${shipper.user_id}`} label="Họ tên" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+      <Field
+        id={`name-${shipper.user_id}`}
+        label="Họ tên"
+        value={fullName}
+        onChange={(e) => setFullName(e.target.value)}
+      />
       <Field id={`phone-${shipper.user_id}`} label="SĐT" value={phone} onChange={(e) => setPhone(e.target.value)} />
       <Field
         id={`vehicle-${shipper.user_id}`}
@@ -110,10 +120,7 @@ export default function ShipperManagementPage() {
         description="Sửa hồ sơ, khoá/mở khoá tài khoản shipper đang hoạt động và xem tuyến đang phụ trách."
         actions={
           <>
-            <Button
-              variant={includeLocked ? "default" : "outline"}
-              onClick={() => setIncludeLocked((v) => !v)}
-            >
+            <Button variant={includeLocked ? "default" : "outline"} onClick={() => setIncludeLocked((v) => !v)}>
               <Users className="size-4" /> {includeLocked ? "Đang hiện cả tài khoản bị khoá" : "Chỉ đang hoạt động"}
             </Button>
             <Button variant="outline" onClick={() => refetch()} disabled={loading}>
@@ -125,9 +132,7 @@ export default function ShipperManagementPage() {
 
       <ErrorAlert title="Có lỗi xảy ra">{error}</ErrorAlert>
 
-      {!loading && shippers.length === 0 && !error && (
-        <EmptyState icon={Truck}>Không có shipper nào.</EmptyState>
-      )}
+      {!loading && shippers.length === 0 && !error && <EmptyState icon={Truck}>Không có shipper nào.</EmptyState>}
 
       {shippers.length > 0 && (
         <Table>
@@ -168,7 +173,12 @@ export default function ShipperManagementPage() {
                         Sửa
                       </Button>
                       {s.is_active ? (
-                        <Button size="sm" variant="destructive" disabled={isBusy} onClick={() => lockMutation.mutate(s.shipper_id)}>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={isBusy}
+                          onClick={() => lockMutation.mutate(s.shipper_id)}
+                        >
                           <Lock className="size-4" /> Khoá
                         </Button>
                       ) : (
