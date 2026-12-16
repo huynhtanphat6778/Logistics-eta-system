@@ -101,6 +101,19 @@ tự khai khi shipper đăng ký) và không có cách khoá một shipper đang
   vượt `capacity_kg` của xe đang gán cho shipper đó — kiểm tra ở lớp nghiệp vụ
   (`logistics_ext/services/routes.py`) trước khi gọi optimizer, không sửa `multistop_optimizer`
   (code gốc). Shipper chưa gán xe hoặc xe không khai tải trọng: bỏ qua (không đủ dữ liệu).
+- **Chọn tuyến theo biển báo — tránh đường cấm theo loại xe (P3)**: hệ thống OSRM hiện dùng
+  (`osrm/`) extract graph một lần với profile `car.lua` cố định — muốn phân biệt theo loại xe
+  (vd. cấm xe tải) đúng cách cần build lại OSRM với profile Lua riêng cho xe tải (Docker +
+  dataset OpenStreetMap vài trăm MB), không khả thi để làm và kiểm thử trong môi trường
+  dev/CI hiện tại. Thay vào đó dùng khu vực cấm/giới hạn tự khai (mô phỏng biển báo cấm tải
+  thực tế trong đời sống — không cần gọi OSRM):
+  - `POST/GET/PUT/DELETE /ext/api/restricted-zones` (chỉ nhân viên/quản trị): khai báo khu vực
+    (tâm toạ độ + bán kính mét) và danh sách loại xe bị áp dụng (`vehicle_types`, trong
+    `MOTORBIKE`/`VAN`/`TRUCK`).
+  - `POST /ext/api/routes` chặn (422) nếu kho hàng hoặc bất kỳ điểm giao nào nằm trong bán kính
+    một khu vực áp dụng cho loại xe đang gán cho shipper (khoảng cách Haversine, tái dùng
+    `calculate_haversine_distance` — `app/services/route_selector.py`, code gốc, chỉ gọi không
+    sửa). Shipper chưa gán xe: bỏ qua (không biết loại xe, không đủ dữ liệu).
 
 ## Model ETA
 

@@ -54,6 +54,20 @@ CREATE TABLE IF NOT EXISTS vehicles (
   note TEXT,
   created_at TEXT NOT NULL
 );
+-- "Chọn tuyến theo biển báo" (audit 12/2026): hệ thống không build lại OSRM với profile xe tải
+-- riêng (cần Docker + dữ liệu bản đồ, không kiểm thử được ở đây) nên dùng khu vực cấm/giới hạn
+-- tự khai (mô phỏng biển báo cấm tải thực tế) — kiểm tra điểm giao có nằm trong vùng cấm theo
+-- loại xe hay không bằng khoảng cách Haversine tới tâm vùng, không cần gọi OSRM.
+CREATE TABLE IF NOT EXISTS restricted_zones (
+  zone_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  vehicle_types TEXT NOT NULL,
+  center_lat REAL NOT NULL CHECK (center_lat BETWEEN -90 AND 90),
+  center_lng REAL NOT NULL CHECK (center_lng BETWEEN -180 AND 180),
+  radius_m REAL NOT NULL CHECK (radius_m > 0),
+  note TEXT,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS orders (
   order_id INTEGER PRIMARY KEY AUTOINCREMENT,
   order_code TEXT UNIQUE,
