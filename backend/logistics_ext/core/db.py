@@ -145,6 +145,19 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   created_at TEXT NOT NULL,
   PRIMARY KEY (scope, key, user_id)
 );
+CREATE TABLE IF NOT EXISTS reopt_suggestions (
+  suggestion_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  route_id INTEGER NOT NULL REFERENCES routes(route_id) ON DELETE CASCADE,
+  trigger TEXT NOT NULL,
+  current_sequence TEXT NOT NULL,
+  proposed_sequence TEXT NOT NULL,
+  improvement_s REAL,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+  created_at TEXT NOT NULL,
+  decided_at TEXT,
+  decided_by INTEGER REFERENCES users(user_id)
+);
 CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_routes_shipper ON routes(shipper_id);
@@ -152,6 +165,7 @@ CREATE INDEX IF NOT EXISTS idx_gps_route ON gps_locations(route_id, recorded_at)
 CREATE INDEX IF NOT EXISTS idx_eta_route ON eta_logs(route_id, recorded_at);
 CREATE INDEX IF NOT EXISTS idx_alert_order ON delay_alerts(order_id, status);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(recipient_user_id, is_read);
+CREATE INDEX IF NOT EXISTS idx_reopt_route ON reopt_suggestions(route_id, status);
 """
 
 ROLES = ("admin", "staff", "shipper", "customer")
@@ -176,6 +190,10 @@ class ExtDB:
             self._conn.execute("INSERT OR IGNORE INTO roles(role_name) VALUES (?)", (role,))
         try:  # di trú nhẹ cho DB đã tạo trước khi có cột delivered_at (hàng đợi thông báo)
             self._conn.execute("ALTER TABLE notifications ADD COLUMN delivered_at TEXT")
+        except sqlite3.OperationalError:
+            pass  # cột đã tồn tại
+        try:  # di trú nhẹ cho DB đã tạo trước khi có cột last_reopt_at (chặn tính lại quá dồn dập)
+            self._conn.execute("ALTER TABLE routes ADD COLUMN last_reopt_at TEXT")
         except sqlite3.OperationalError:
             pass  # cột đã tồn tại
 

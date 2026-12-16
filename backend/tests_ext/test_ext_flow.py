@@ -473,3 +473,86 @@ def test_ws_trip_status_unknown_trip_closes_with_error(client, world):
         assert data["status_code"] == 404
         with pytest.raises(Exception):
             ws.receive_json()  # kết nối đã bị đóng phía server
+
+
+# ------------------------------------------------------------- P0: đề xuất tính lại thứ tự (reopt)
+# Ma trận mô phỏng: node0 = vị trí GPS hiện tại, 1=A, 2=B, 3=C. Thứ tự tạo tuyến là A,B,C
+# (locked_first="A" vì xe đã hướng tới A). Theo đường A->B->C, điểm B đến trễ (deadline 950s,
+# tới lúc 1000s); theo đường A->C->B, không điểm nào trễ và tổng thời gian còn ngắn hơn hẳn ->
+# chắc chắn được chấp nhận (vượt xa min_improvement=60s).
+_REOPT_T = [[0, 100, 1000, 1000],
+            [100, 0, 900, 100],
+            [1000, 900, 0, 500],
+            [1000, 100, 500, 0]]
+
+
+def _fake_matrices(client, origin, geo_stops):
+    return _REOPT_T, _REOPT_T
+
+
+def _setup_reopt_route(client, world, monkeypatch):
+    from logistics_ext.services import reopt as reopt_service
+    monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
+    a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(2000), name="A")
+    b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(950), name="B")
+    c = confirmed(client, world, user="kh1", lat=10.773, lng=106.703, deadline=iso(10_000), name="C")
+    route = make_route(client, world, [a, b, c], optimize=False)
+    rid = route["route_id"]
+    assert client.post(f"{API}/routes/{rid}/start", headers=world["ship1"]).status_code == 200
+    return rid, a, b, c
+
+
+def test_gps_ping_creates_reopt_suggestion_when_current_order_runs_late(client, world, monkeypatch):
+    rid, a, b, c = _setup_reopt_route(client, world, monkeypatch)
+    # vị trí không trùng toạ độ điểm nào -> không hoàn thành điểm nào, chỉ cập nhật GPS
+    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
+    assert r.status_code == 200, r.text
+    assert r.json()["completed_stops"] == []
+
+    assert client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["ship1"]).status_code == 403
+    suggestions = client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json()
+    assert len(suggestions) == 1
+    s = suggestions[0]
+    assert s["status"] == "PENDING" and "late" in s["trigger"]
+    assert s["current_sequence"] == [a["order_code"], b["order_code"], c["order_code"]]
+    assert s["proposed_sequence"] == [a["order_code"], c["order_code"], b["order_code"]]
+    assert s["improvement_s"] > 60
+    assert any(n["type"] == "REOPT_SUGGESTED" for n in notes(client, world, "nv1"))
+
+    # nhân viên khác route của mình vẫn thấy được (staff/admin, không giới hạn theo sở hữu)
+    approved = client.post(f"{API}/routes/{rid}/reopt-suggestions/{s['suggestion_id']}/approve", headers=world["nv1"])
+    assert approved.status_code == 200 and approved.json()["status"] == "APPROVED"
+
+    route = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()
+    ordered_codes = [st["order_code"] for st in sorted(route["stops"], key=lambda s: s["seq"])]
+    assert ordered_codes == [a["order_code"], c["order_code"], b["order_code"]]
+
+    # đề xuất đã xử lý rồi: không duyệt/từ chối lại được
+    again = client.post(f"{API}/routes/{rid}/reopt-suggestions/{s['suggestion_id']}/reject", headers=world["nv1"])
+    assert again.status_code == 409
+
+
+def test_reopt_suggestion_can_be_rejected_and_keeps_original_order(client, world, monkeypatch):
+    rid, a, b, c = _setup_reopt_route(client, world, monkeypatch)
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
+    s = client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json()[0]
+
+    rejected = client.post(f"{API}/routes/{rid}/reopt-suggestions/{s['suggestion_id']}/reject", headers=world["nv1"])
+    assert rejected.status_code == 200 and rejected.json()["status"] == "REJECTED"
+
+    route = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()
+    ordered_codes = [st["order_code"] for st in sorted(route["stops"], key=lambda s: s["seq"])]
+    assert ordered_codes == [a["order_code"], b["order_code"], c["order_code"]]  # giữ nguyên
+
+
+def test_reopt_not_triggered_when_osrm_unavailable(client, world):
+    """Không monkeypatch matrices_from_osrm: OSRM thật (tắt trong môi trường test) -> bỏ qua êm,
+    không phá luồng GPS chính (đã kiểm tra qua toàn bộ test suite GPS khác vẫn xanh)."""
+    a = confirmed(client, world, lat=10.771, lng=106.701, deadline=iso(10))  # deadline rất gấp
+    b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(10))
+    c = confirmed(client, world, lat=10.773, lng=106.703, deadline=iso(10))
+    rid = make_route(client, world, [a, b, c], optimize=False)["route_id"]
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
+    assert r.status_code == 200, r.text
+    assert client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json() == []
