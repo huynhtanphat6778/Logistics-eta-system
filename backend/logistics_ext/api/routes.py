@@ -32,6 +32,14 @@ def get_route(route_id: int, user=Depends(require(*STAFF, "shipper")), db: ExtDB
     return route
 
 
+@router.get("/routes/{route_id}/eta-history", summary="Lịch sử ETA đã ghi nhận của một tuyến")
+def get_eta_history(route_id: int, user=Depends(require(*STAFF, "shipper")), db: ExtDB = Depends(db_dep)):
+    route = guard(routes.get_route, db, route_id, False)
+    if user["role"] == "shipper" and route["shipper_user_id"] != user["user_id"]:
+        raise HTTPException(403, "Tuyến này không thuộc về bạn")
+    return guard(routes.eta_history, db, route_id)
+
+
 @router.post("/routes/{route_id}/start", summary="Shipper bắt đầu giao")
 def start_route(route_id: int, user=Depends(require("shipper")), db: ExtDB = Depends(db_dep)):
     return guard(routes.start_route, db, user, route_id)

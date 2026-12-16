@@ -98,6 +98,17 @@ def list_routes(db: ExtDB, user: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [get_route(db, r["route_id"]) for r in rows]
 
 
+def eta_history(db: ExtDB, route_id: int) -> List[Dict[str, Any]]:
+    """eta_logs được ghi mỗi lần nhận GPS nhưng trước đây không ai đọc lại (audit 12/2026) —
+    endpoint này trả về lịch sử để vẽ biểu đồ/diễn giải cho tuyến."""
+    if not db.one("SELECT 1 FROM routes WHERE route_id = ?", (route_id,)):
+        raise ExtError(404, "Không tìm thấy tuyến")
+    return db.all(
+        "SELECT e.eta_id, e.order_id, o.order_code, e.eta_min, e.remaining_km, e.delay_risk, e.source, "
+        "e.confidence, e.recorded_at FROM eta_logs e LEFT JOIN orders o ON o.order_id = e.order_id "
+        "WHERE e.route_id = ? ORDER BY e.recorded_at", (route_id,))
+
+
 def owned_route(db: ExtDB, user: Dict[str, Any], route_id: int) -> Dict[str, Any]:
     r = get_route(db, route_id, with_live=False)
     if r["shipper_user_id"] != user["user_id"]:
