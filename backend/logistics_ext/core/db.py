@@ -16,7 +16,7 @@ DEFAULT_DB = Path(__file__).resolve().parent / "data" / "logistics_ext.db"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS roles (
   role_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  role_name TEXT NOT NULL UNIQUE CHECK (role_name IN ('admin','staff','shipper','customer'))
+  role_name TEXT NOT NULL UNIQUE CHECK (role_name IN ('admin','staff','manager','shipper','customer'))
 );
 CREATE TABLE IF NOT EXISTS users (
   user_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -223,7 +223,18 @@ CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id)
 CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor_user_id, created_at);
 """
 
-ROLES = ("admin", "staff", "shipper", "customer")
+# "manager" (audit 12/2026): vai trò quản lý cấp trên, CÙNG quyền với "staff" trong mọi
+# require(*STAFF) hiện có (xem api/deps.py: STAFF) — v1 chỉ thêm một role riêng để phân biệt
+# danh tính/nhãn trong audit_log và danh sách người dùng, CHƯA tách quyền hạn cụ thể nào khỏi
+# staff (chưa có yêu cầu nghiệp vụ rõ ràng nào cần quyền riêng — không bịa thêm, xem Rule 16).
+# Không thêm role "driver" tách khỏi "shipper": trong toàn bộ logistics_ext, "shipper" CHÍNH LÀ
+# tài xế (có bảng shippers riêng: vehicle_id, status, luồng duyệt tài khoản; sở hữu tuyến qua
+# shipper_id/shipper_user_id; ~15 chỗ so sánh trực tiếp user["role"] == "shipper" để giới hạn
+# quyền theo sở hữu ở orders.py/routes.py/exceptions.py/simulation.py/accounts.py). Tách "driver"
+# khỏi "shipper" mà không có quy tắc nghiệp vụ nào định nghĩa chúng khác nhau ở đâu sẽ chỉ là đổi
+# tên có rủi ro (driver dễ bị bỏ sót ở một trong các chỗ so sánh trên, gây lộ quyền) — để lại cho
+# một đợt sau khi có yêu cầu cụ thể.
+ROLES = ("admin", "staff", "manager", "shipper", "customer")
 
 
 def now_iso() -> str:

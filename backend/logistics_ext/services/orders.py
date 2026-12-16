@@ -68,7 +68,7 @@ def get_order(db: ExtDB, order_id: int) -> Dict[str, Any]:
 
 
 def can_view_order(user: Dict[str, Any], order: Dict[str, Any], db: ExtDB) -> bool:
-    if user["role"] in ("admin", "staff"):
+    if user["role"] in ("admin", "staff", "manager"):
         return True
     if user["role"] == "customer":
         return order["customer_user_id"] == user["user_id"]

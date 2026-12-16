@@ -8,7 +8,9 @@ from ..core import security
 from ..core.db import ExtDB, get_db
 from ..core.errors import ExtError
 
-STAFF = ("admin", "staff")
+# "manager" (audit 12/2026) nằm trong nhóm STAFF: cùng quyền thao tác vận hành như staff, chỉ
+# khác nhãn vai trò (xem core/db.py: ROLES để biết lý do không tách quyền riêng cho manager/driver).
+STAFF = ("admin", "staff", "manager")
 
 
 def db_dep() -> ExtDB:

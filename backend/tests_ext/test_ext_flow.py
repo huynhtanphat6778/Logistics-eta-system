@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import PASSWORD
+from conftest import PASSWORD, _login
 
 API = "/ext/api"
 DEPOT = {"lat": 10.7769, "lng": 106.7009}
@@ -79,6 +79,28 @@ def test_auth_required_and_role_guard(client, world):
     # shipper phải có mã xe
     r = client.post(f"{API}/users", headers=world["admin"], json={"username": "ship9", "password": PASSWORD, "role": "shipper", "full_name": "s"})
     assert r.status_code == 422
+
+
+def test_manager_role_has_same_access_as_staff(client, world):
+    """manager (audit 12/2026): vai trò mới, cùng nhóm quyền với staff (xem api/deps.py: STAFF) —
+    chỉ admin tạo được (không tự đăng ký lên được), có quyền y hệt staff ở các API đã kiểm tra."""
+    r = client.post(f"{API}/users", headers=world["admin"],
+                    json={"username": "qlgs1", "password": PASSWORD, "role": "manager", "full_name": "QL Giao Sếp"})
+    assert r.status_code == 201 and r.json()["role"] == "manager"
+    mgr = _login(client, "qlgs1")
+
+    # Không tự đăng ký lên được manager, dù gửi gì trong body (giống admin/staff).
+    r2 = client.post(f"{API}/auth/register", json={"username": "hack2", "password": PASSWORD, "full_name": "h", "role": "manager"})
+    assert r2.status_code == 201 and r2.json()["role"] == "customer"
+
+    # Quyền y hệt staff: xem khách hàng, xem shipper, duyệt shipper tự đăng ký.
+    assert client.get(f"{API}/customers", headers=mgr).status_code == 200
+    assert client.get(f"{API}/shippers", headers=mgr).status_code == 200
+    assert client.get(f"{API}/shippers/pending", headers=mgr).status_code == 200
+
+    # Nhưng KHÔNG có quyền riêng của admin (tạo tài khoản mới).
+    r3 = client.post(f"{API}/users", headers=mgr, json={"username": "zzz2", "password": PASSWORD, "role": "staff", "full_name": "z"})
+    assert r3.status_code == 403
 
 
 def test_locked_user_cannot_use_old_token(client, world, db):
