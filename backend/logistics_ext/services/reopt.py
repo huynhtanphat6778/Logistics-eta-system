@@ -16,10 +16,18 @@ Module này gọi lại hai hàm đó sau mỗi lần nhận GPS của một tuy
      thật (xem api/reopt.py). Đây là lựa chọn có chủ đích: đổi tuyến đang chạy mà không có người
      kiểm soát là rủi ro vận hành, không phải giới hạn kỹ thuật.
 
-Giới hạn đã biết: điều kiện off_route (lệch tuyến theo GPS) của decide_reoptimization chưa được
-nối (off_route_m luôn truyền None) vì hệ thống chưa có constant vận tốc xe dùng để so khớp đoạn
-đường; chỉ hai điều kiện late/at_risk đang hoạt động. Lỗi OSRM không chặn luồng nhận GPS chính:
-bỏ qua lần đánh giá đó, ghi log, và lần GPS kế tiếp sẽ thử lại.
+Off_route (lệch tuyến theo GPS) ĐÃ nối (xem _compute_off_route_m dưới): khoảng cách từ GPS hiện
+tại đến đoạn [điểm đã giao gần nhất (hoặc kho nếu chưa giao điểm nào) -> điểm đang tới], tính
+bằng distance_to_segment_m của backend/src/trip_tracker.py (code gốc, chỉ import, không sửa) để
+nhất quán với hệ thống theo dõi 1 điểm cũ. Ngưỡng ở config.REOPT_OFF_ROUTE_M.
+
+Ngoài trigger tự động (late/at_risk/off_route sau mỗi lần nhận GPS), module này còn hỗ trợ đánh
+giá THỦ CÔNG qua forced_trigger (gọi từ services/exceptions.py khi báo xe hỏng, hoặc khi thêm đơn
+vào tuyến đang chạy): bỏ qua điều kiện late/at_risk/off_route/đã-tính-gần-đây, chỉ còn kiểm tra
+khả thi (đủ điểm để đảo, không vượt giới hạn tối ưu) — xem evaluate_and_maybe_suggest.
+
+Lỗi OSRM không chặn luồng nhận GPS chính: bỏ qua lần đánh giá đó, ghi log, và lần GPS kế tiếp sẽ
+thử lại.
 """
 from __future__ import annotations
 
@@ -31,6 +39,7 @@ from app.services.multistop_optimizer import CostConfig, GeoStop, Stop, evaluate
 from app.services.osrm_client import OsrmClient, OsrmConfig, OsrmError
 from delay_risk_detector import AlertConfig, OrderProgress, ReoptConfig, assess, decide_reoptimization
 from osm.routing.osrm_config import osrm_base_url, osrm_timeout_s
+from trip_tracker import distance_to_segment_m
 
 from ..adapters import legacy_eta as legacy
 from ..core import config
@@ -41,16 +50,41 @@ from .notifications import notify_staff
 logger = logging.getLogger("logistics_ext")
 
 ALERT_CFG = AlertConfig(at_risk_buffer_s=config.REOPT_AT_RISK_BUFFER_S)
-REOPT_CFG = ReoptConfig(trigger_on_at_risk=True, off_route_m=1e12, min_interval_s=config.REOPT_MIN_INTERVAL_S,
+REOPT_CFG = ReoptConfig(trigger_on_at_risk=True, off_route_m=config.REOPT_OFF_ROUTE_M,
+                        min_interval_s=config.REOPT_MIN_INTERVAL_S,
                         lock_next=True, max_stops=config.MAX_OPTIMIZE_STOPS)
 COST_CFG = CostConfig(late_weight=3.0, time_weight=1.0, risk_margin=0.0,
                       min_improvement=config.REOPT_MIN_IMPROVEMENT_S)
 
+
+def _compute_off_route_m(route: Dict[str, Any], trip: Dict[str, Any]) -> Optional[float]:
+    """Khoảng cách (m) từ GPS hiện tại đến đoạn [điểm trước đó -> điểm đang tới]. Điểm trước đó
+    là điểm giao gần nhất đã COMPLETED (theo seq), hoặc kho hàng nếu chưa giao điểm nào."""
+    loc = trip.get("last_location")
+    stops = route.get("stops") or []
+    next_stop = next((s for s in stops if s["status"] == "PENDING"), None)
+    if not loc or not next_stop:
+        return None
+    prev = None
+    for s in stops:
+        if s["status"] == "COMPLETED":
+            prev = s
+    a = (prev["lat"], prev["lng"]) if prev else (route["depot_lat"], route["depot_lng"])
+    b = (next_stop["lat"], next_stop["lng"])
+    try:
+        return distance_to_segment_m((loc["lat"], loc["lng"]), a, b)
+    except Exception:
+        logger.exception("Không tính được off_route_m cho tuyến %s", route.get("route_id"))
+        return None
+
 _TEMP_SEQ_BASE = 10_000  # đủ lớn để không trùng seq thật (tối đa MAX_OPTIMIZE_STOPS điểm)
 
 
-def evaluate_and_maybe_suggest(db: ExtDB, route: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Gọi sau mỗi lần nhận GPS của một tuyến IN_PROGRESS. Trả về đề xuất vừa tạo, hoặc None."""
+def evaluate_and_maybe_suggest(db: ExtDB, route: Dict[str, Any],
+                               forced_trigger: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Gọi sau mỗi lần nhận GPS của một tuyến IN_PROGRESS (forced_trigger=None: chỉ late/at_risk/
+    off_route tự động), hoặc thủ công từ services/exceptions.py khi có sự kiện cần đánh giá lại
+    ngay (forced_trigger="vehicle_breakdown"/"new_order"...). Trả về đề xuất vừa tạo, hoặc None."""
     pending = [s for s in route["stops"] if s["status"] == "PENDING"]
     if len(pending) < 2 or not route.get("trip_id"):
         return None
@@ -88,9 +122,22 @@ def evaluate_and_maybe_suggest(db: ExtDB, route: Dict[str, Any]) -> Optional[Dic
     last_reopt_epoch = None
     if route.get("last_reopt_at"):
         last_reopt_epoch = legacy.parse_timestamp(route["last_reopt_at"]).timestamp()
+    off_route_m = _compute_off_route_m(route, trip)
+    # GPS đã được hệ thống ETA cũ xác thực ở bước ingest_gps trước khi tới đây (fix không hợp lệ
+    # thì record_gps trả "ignored": True và không gọi hàm này) — nên vị trí dùng để tính
+    # off_route_m luôn tin cậy, position_ok=True là đúng, không phải giá trị mặc định bỏ ngỏ.
     decision = decide_reoptimization(assessments, len(pending), REOPT_CFG, now_dt.timestamp(),
-                                     last_reopt_epoch, off_route_m=None, position_ok=True, plan_feasible=True)
-    if not decision.allowed:
+                                     last_reopt_epoch, off_route_m=off_route_m, position_ok=True,
+                                     plan_feasible=True)
+    triggers = list(decision.triggers)
+    allowed = decision.allowed
+    if forced_trigger and not allowed and not decision.blockers:
+        # Sự kiện thủ công (xe hỏng, thêm đơn mới...) luôn đáng đánh giá lại dù chưa trễ/chưa lệch
+        # tuyến/chưa đủ lâu kể từ lần tính trước — miễn vẫn khả thi (đã qua kiểm tra blockers ở
+        # decide_reoptimization: số điểm còn lại trong giới hạn, đủ điểm để đảo thứ tự).
+        allowed = True
+        triggers = [forced_trigger]
+    if not allowed:
         return None
 
     db.execute("UPDATE routes SET last_reopt_at = ? WHERE route_id = ?", (now_iso(), route["route_id"]))
@@ -109,14 +156,14 @@ def evaluate_and_maybe_suggest(db: ExtDB, route: Dict[str, Any]) -> Optional[Dic
         db.execute(
             "UPDATE reopt_suggestions SET trigger = ?, current_sequence = ?, proposed_sequence = ?, "
             "improvement_s = ?, reason = ?, created_at = ? WHERE suggestion_id = ?",
-            (",".join(decision.triggers), json.dumps(current_order, ensure_ascii=False),
+            (",".join(triggers), json.dumps(current_order, ensure_ascii=False),
              json.dumps(res.chosen.sequence, ensure_ascii=False), res.improvement, res.reason, now_iso(),
              suggestion_id))
     else:
         suggestion_id = db.execute(
             "INSERT INTO reopt_suggestions(route_id, trigger, current_sequence, proposed_sequence, improvement_s, "
             "reason, created_at) VALUES (?,?,?,?,?,?,?)",
-            (route["route_id"], ",".join(decision.triggers), json.dumps(current_order, ensure_ascii=False),
+            (route["route_id"], ",".join(triggers), json.dumps(current_order, ensure_ascii=False),
              json.dumps(res.chosen.sequence, ensure_ascii=False), res.improvement, res.reason, now_iso())
         ).lastrowid
     notify_staff(db, "REOPT_SUGGESTED", "Có đề xuất tính lại thứ tự giao",
