@@ -186,6 +186,21 @@ CREATE TABLE IF NOT EXISTS reopt_suggestions (
   decided_at TEXT,
   decided_by INTEGER REFERENCES users(user_id)
 );
+CREATE TABLE IF NOT EXISTS exceptions (
+  exception_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  route_id INTEGER NOT NULL REFERENCES routes(route_id) ON DELETE CASCADE,
+  order_id INTEGER REFERENCES orders(order_id),
+  category TEXT NOT NULL CHECK (category IN (
+    'VEHICLE_BREAKDOWN','GPS_LOST','WRONG_ADDRESS','CUSTOMER_UNAVAILABLE',
+    'CAPACITY_VIOLATION','MISSED_WINDOW','OTHER'
+  )),
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','RESOLVED')),
+  created_by INTEGER REFERENCES users(user_id),
+  created_at TEXT NOT NULL,
+  resolved_at TEXT,
+  resolved_by INTEGER REFERENCES users(user_id)
+);
 CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_routes_shipper ON routes(shipper_id);
@@ -194,6 +209,7 @@ CREATE INDEX IF NOT EXISTS idx_eta_route ON eta_logs(route_id, recorded_at);
 CREATE INDEX IF NOT EXISTS idx_alert_order ON delay_alerts(order_id, status);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(recipient_user_id, is_read);
 CREATE INDEX IF NOT EXISTS idx_reopt_route ON reopt_suggestions(route_id, status);
+CREATE INDEX IF NOT EXISTS idx_exceptions_route ON exceptions(route_id, status);
 """
 
 ROLES = ("admin", "staff", "shipper", "customer")

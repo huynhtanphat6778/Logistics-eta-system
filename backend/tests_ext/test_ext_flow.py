@@ -599,3 +599,134 @@ def test_reopt_not_triggered_when_osrm_unavailable(client, world):
     r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
     assert r.status_code == 200, r.text
     assert client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json() == []
+
+
+def test_gps_far_off_segment_triggers_off_route_reopt_suggestion_without_lateness(client, world, monkeypatch):
+    """off_route (audit 12/2026, nối tiếp phần late/at_risk ở trên): deadline rất rộng cho cả 3
+    điểm (không điểm nào trễ/sắp trễ) nhưng GPS lệch ~1.3km khỏi đoạn [kho -> A] (ngưỡng mặc định
+    400m, xem config.REOPT_OFF_ROUTE_M) -> vẫn phải tạo đề xuất, trigger duy nhất là off_route."""
+    from logistics_ext.services import reopt as reopt_service
+    monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
+    a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(100_000), name="A")
+    b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(100_000), name="B")
+    c = confirmed(client, world, user="kh1", lat=10.773, lng=106.703, deadline=iso(100_000), name="C")
+    route = make_route(client, world, [a, b, c], optimize=False)
+    rid = route["route_id"]
+    assert client.post(f"{API}/routes/{rid}/start", headers=world["ship1"]).status_code == 200
+
+    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7130})
+    assert r.status_code == 200, r.text
+
+    suggestions = client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json()
+    assert len(suggestions) == 1
+    assert suggestions[0]["trigger"] == "off_route"
+
+
+def test_gps_within_off_route_threshold_does_not_trigger_reopt(client, world, monkeypatch):
+    """Đối chứng cho test trên: cùng thiết lập (deadline rộng, không trễ) nhưng GPS gần đoạn
+    [kho -> A] (trong ngưỡng 400m) -> không có trigger nào, không tạo đề xuất."""
+    from logistics_ext.services import reopt as reopt_service
+    monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
+    a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(100_000), name="A")
+    b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(100_000), name="B")
+    c = confirmed(client, world, user="kh1", lat=10.773, lng=106.703, deadline=iso(100_000), name="C")
+    route = make_route(client, world, [a, b, c], optimize=False)
+    rid = route["route_id"]
+    assert client.post(f"{API}/routes/{rid}/start", headers=world["ship1"]).status_code == 200
+
+    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
+    assert r.status_code == 200, r.text
+    assert client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json() == []
+
+
+# ------------------------------------------------------------- P1: quản lý sự cố thống nhất
+def test_report_exception_requires_route_ownership_for_shipper(client, world):
+    a = confirmed(client, world, lat=10.779, lng=106.702)
+    b = confirmed(client, world, user="kh2", lat=10.783, lng=106.705)
+    rid = make_route(client, world, [a, b])["route_id"]
+
+    r = client.post(f"{API}/routes/{rid}/exceptions", headers=world["ship2"],
+                    json={"category": "CUSTOMER_UNAVAILABLE", "note": "không ai ở nhà"})
+    assert r.status_code == 403
+
+    r = client.post(f"{API}/routes/{rid}/exceptions", headers=world["ship1"],
+                    json={"category": "CUSTOMER_UNAVAILABLE", "order_id": a["order_id"], "note": "không ai ở nhà"})
+    assert r.status_code == 201, r.text
+    assert r.json()["category"] == "CUSTOMER_UNAVAILABLE" and r.json()["status"] == "OPEN"
+    assert any(n["type"] == "EXCEPTION_REPORTED" for n in notes(client, world, "nv1"))
+
+
+def test_report_exception_rejects_unknown_category_and_foreign_order(client, world):
+    a = confirmed(client, world, lat=10.779, lng=106.702)
+    b = confirmed(client, world, user="kh2", lat=10.783, lng=106.705)
+    other = confirmed(client, world, lat=10.790, lng=106.710)
+    rid = make_route(client, world, [a, b])["route_id"]
+
+    r = client.post(f"{API}/routes/{rid}/exceptions", headers=world["ship1"], json={"category": "NOPE"})
+    assert r.status_code == 422
+
+    r = client.post(f"{API}/routes/{rid}/exceptions", headers=world["ship1"],
+                    json={"category": "WRONG_ADDRESS", "order_id": other["order_id"]})
+    assert r.status_code == 404
+
+
+def test_vehicle_breakdown_exception_marks_vehicle_maintenance_and_forces_reopt(client, world, monkeypatch):
+    """Xe hỏng giữa đường: đánh dấu xe (Fleet management) MAINTENANCE và tạo ngay đề xuất tính lại
+    thứ tự các điểm còn lại dù chưa trễ/chưa lệch tuyến (forced_trigger, xem services/reopt.py)."""
+    from logistics_ext.services import reopt as reopt_service
+    monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
+
+    sid = shipper_id(client, world, 0)
+    veh = client.post(f"{API}/vehicles", headers=world["nv1"],
+                      json={"plate_number": "59X1-99999", "vehicle_type": "VAN", "capacity_kg": 500}).json()
+    assert client.post(f"{API}/vehicles/{veh['vehicle_id']}/assign", headers=world["nv1"],
+                       json={"shipper_id": sid}).status_code == 200
+
+    a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(100_000), name="A")
+    b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(100_000), name="B")
+    c = confirmed(client, world, user="kh1", lat=10.773, lng=106.703, deadline=iso(100_000), name="C")
+    rid = make_route(client, world, [a, b, c], optimize=False)["route_id"]
+    assert client.post(f"{API}/routes/{rid}/start", headers=world["ship1"]).status_code == 200
+    # GPS gần đoạn [kho -> A] để tự nó không gây trigger nào (cô lập hành vi forced_trigger)
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
+    assert client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json() == []
+
+    r = client.post(f"{API}/routes/{rid}/exceptions", headers=world["ship1"],
+                    json={"category": "VEHICLE_BREAKDOWN", "note": "xe chết máy"})
+    assert r.status_code == 201, r.text
+
+    assert client.get(f"{API}/vehicles/{veh['vehicle_id']}", headers=world["nv1"]).json()["status"] == "MAINTENANCE"
+    suggestions = client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json()
+    assert len(suggestions) == 1
+    assert suggestions[0]["trigger"] == "vehicle_breakdown"
+
+
+def test_resolve_exception_requires_staff_and_is_idempotent(client, world):
+    a = confirmed(client, world, lat=10.779, lng=106.702)
+    b = confirmed(client, world, user="kh2", lat=10.783, lng=106.705)
+    rid = make_route(client, world, [a, b])["route_id"]
+    exc = client.post(f"{API}/routes/{rid}/exceptions", headers=world["ship1"],
+                      json={"category": "GPS_LOST"}).json()
+
+    assert client.post(f"{API}/exceptions/{exc['exception_id']}/resolve", headers=world["ship1"]).status_code == 403
+    r = client.post(f"{API}/exceptions/{exc['exception_id']}/resolve", headers=world["nv1"])
+    assert r.status_code == 200 and r.json()["status"] == "RESOLVED"
+    again = client.post(f"{API}/exceptions/{exc['exception_id']}/resolve", headers=world["nv1"])
+    assert again.status_code == 409
+
+
+def test_list_exceptions_scopes_to_owning_shipper(client, world):
+    a = confirmed(client, world, lat=10.779, lng=106.702)
+    b = confirmed(client, world, user="kh2", lat=10.783, lng=106.705)
+    rid1 = make_route(client, world, [a, b], shipper=0)["route_id"]
+    c = confirmed(client, world, lat=10.780, lng=106.703)
+    d = confirmed(client, world, user="kh2", lat=10.784, lng=106.706)
+    rid2 = make_route(client, world, [c, d], shipper=1)["route_id"]
+
+    client.post(f"{API}/routes/{rid1}/exceptions", headers=world["ship1"], json={"category": "GPS_LOST"})
+    client.post(f"{API}/routes/{rid2}/exceptions", headers=world["ship2"], json={"category": "WRONG_ADDRESS"})
+
+    mine = client.get(f"{API}/exceptions", headers=world["ship1"]).json()
+    assert len(mine) == 1 and mine[0]["category"] == "GPS_LOST"
+    allx = client.get(f"{API}/exceptions", headers=world["nv1"]).json()
+    assert len(allx) == 2

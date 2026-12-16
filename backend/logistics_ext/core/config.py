@@ -12,3 +12,9 @@ MIN_PASSWORD_LEN = 8
 REOPT_AT_RISK_BUFFER_S = float(os.environ.get("EXT_REOPT_AT_RISK_BUFFER_S", "600"))
 REOPT_MIN_INTERVAL_S = float(os.environ.get("EXT_REOPT_MIN_INTERVAL_S", "300"))
 REOPT_MIN_IMPROVEMENT_S = float(os.environ.get("EXT_REOPT_MIN_IMPROVEMENT_S", "60"))
+# Ngưỡng lệch tuyến để tính là "off_route" (audit 12/2026, nối tiếp phần delay_risk_detector ở
+# trên): khoảng cách (m) từ GPS hiện tại đến đoạn [điểm giao gần nhất đã hoàn thành (hoặc kho nếu
+# chưa giao điểm nào) -> điểm đang tới]. 400m là giả định MINH HOẠ cho giao hàng đô thị (đường
+# vòng nhỏ/ùn tắc vẫn trong ngưỡng; rẽ sang hẳn tuyến khác mới vượt) — không có yêu cầu nghiệp vụ
+# cụ thể nào cho con số này, chỉnh qua biến môi trường nếu cần.
+REOPT_OFF_ROUTE_M = float(os.environ.get("EXT_REOPT_OFF_ROUTE_M", "400"))
