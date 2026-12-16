@@ -12,3 +12,5 @@ export const ModelEvaluationPage = lazy(() => import("./ModelEvaluationPage"));
 export const ShipperApprovalPage = lazy(() => import("./ShipperApprovalPage"));
 export const ShipperManagementPage = lazy(() => import("./ShipperManagementPage"));
 export const VehicleManagementPage = lazy(() => import("./VehicleManagementPage"));
+export const RestrictedZonesPage = lazy(() => import("./RestrictedZonesPage"));
+export const MultiVehicleRoutingPage = lazy(() => import("./MultiVehicleRoutingPage"));
