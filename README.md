@@ -29,7 +29,7 @@ docs/           api-contract.md (đặc tả API), benchmark/ (kết quả đo)
 
 ## Chạy nhanh
 
-**Một lệnh** (tự tạo `.venv`, cài thư viện lần đầu, bật OSRM riêng nếu đã chuẩn bị, chạy backend + frontend và mở trình duyệt):
+**Một lệnh, một địa chỉ duy nhất** (tự tạo `.venv`, cài thư viện lần đầu, bật OSRM riêng nếu đã chuẩn bị, build frontend rồi chạy backend — không cần mở riêng `npm run dev`, chỉ 1 local http://127.0.0.1:8000 có cả giao diện lẫn API):
 ```powershell
 powershell -ExecutionPolicy Bypass -File start.ps1     # Windows
 ```
@@ -38,19 +38,31 @@ bash start.sh                                          # macOS / Linux
 ```
 Thêm `-NoOsrm` / `--no-osrm` để không bật OSRM riêng, `-NoVenv` / `--no-venv` để dùng Python đang có.
 
-Hoặc chạy từng phần:
+**Đang sửa giao diện và muốn hot-reload?** Thêm `-Dev` / `--dev` để chạy 2 local như trước (backend `:8000` + Vite dev `:5173`), tiện khi code frontend vì không cần build lại mỗi lần sửa:
+```powershell
+powershell -ExecutionPolicy Bypass -File start.ps1 -Dev
+```
+```bash
+bash start.sh --dev
+```
 
-**Backend** (Python 3.14):
+Hoặc chạy từng phần bằng tay — **chạy chung 1 local** (build frontend, backend tự phục vụ cả giao diện):
+```bash
+cd frontend && npm install && npm run build && cd ..
+cd backend
+pip install -r requirements.txt
+uvicorn logistics_ext.main:app            # http://127.0.0.1:8000  (vừa giao diện vừa API, cả /ext/api)
+# Chỉ cần lõi ETA (không có đăng nhập/đăng ký, quản lý giao hàng): uvicorn app.main:app
+```
+
+Hoặc **2 local riêng khi đang code frontend** (cần hot-reload):
 ```bash
 cd backend
 pip install -r requirements.txt
 uvicorn logistics_ext.main:app --reload   # http://127.0.0.1:8000/docs (nạp thêm /ext/api: đăng nhập/đăng ký thật)
-# Chỉ cần lõi ETA (không có đăng nhập/đăng ký, quản lý giao hàng): uvicorn app.main:app --reload
 ```
-
-**Frontend** (Node 20+), mở cửa sổ terminal khác:
 ```bash
-cd frontend
+cd frontend   # mở cửa sổ terminal khác
 npm install
 npm run dev                          # http://localhost:5173
 ```

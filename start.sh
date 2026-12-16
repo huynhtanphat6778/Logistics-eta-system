@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
 # Chạy toàn bộ hệ thống bằng một lệnh (macOS / Linux), từ thư mục gốc repo:
-#     bash start.sh              # OSRM riêng (nếu đã chuẩn bị) + backend + frontend
+#     bash start.sh              # 1 local duy nhất: build frontend rồi chạy backend, mở http://127.0.0.1:8000
+#     bash start.sh --dev        # chế độ code frontend: 2 local riêng (backend 8000 + Vite dev 5173, hot-reload)
 #     bash start.sh --no-osrm    # bỏ qua OSRM riêng, dùng OSRM_BASE_URL trong backend/.env
 #     bash start.sh --no-venv    # dùng Python đang có thay vì môi trường .venv
 # Lần đầu tự tạo .venv, cài thư viện backend và frontend (vài phút).
-# Ctrl+C để tắt cả backend và frontend (OSRM chạy nền: docker compose -f osrm/docker-compose.yml down).
+# Ctrl+C để tắt (OSRM chạy nền: docker compose -f osrm/docker-compose.yml down).
 set -euo pipefail
 cd "$(dirname "$0")"
 
 USE_OSRM=1
 USE_VENV=1
+DEV_MODE=0
 for arg in "$@"; do
   case "$arg" in
+    --dev) DEV_MODE=1 ;;
     --no-osrm) USE_OSRM=0 ;;
     --no-venv) USE_VENV=0 ;;
-    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) echo "Không hiểu tham số: $arg (xem bash start.sh --help)"; exit 1 ;;
   esac
 done
@@ -69,14 +72,7 @@ else
   echo "[3/4] Không dùng OSRM riêng: dùng OSRM_BASE_URL trong backend/.env (hoặc máy chủ demo công cộng)."
 fi
 
-# ---------- 4. Backend + frontend ----------
-for port in $BACKEND_PORT $FRONTEND_PORT; do
-  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
-    echo "[LỖI] Cổng $port đang bị chiếm (có thể backend/frontend cũ còn chạy). Tắt nó rồi chạy lại."
-    exit 1
-  fi
-done
-
+# ---------- 4. Chạy hệ thống ----------
 # Khoá ký token đăng nhập (xem backend/logistics_ext/core/security.py): để trống thì mỗi lần
 # worker --reload khởi động lại (vd. khi sửa code) sẽ sinh khoá mới, đăng xuất toàn bộ phiên đang
 # mở. Sinh 1 khoá ngẫu nhiên cho lần chạy `start.sh` này (không ghi vào .env, không dùng lại giữa
@@ -87,7 +83,30 @@ export EXT_STAFF_USER="${EXT_STAFF_USER:-nhanvien}"
 export EXT_STAFF_PASSWORD="${EXT_STAFF_PASSWORD:-nhanvien12345}"
 echo "      Tài khoản nhân viên demo: $EXT_STAFF_USER / $EXT_STAFF_PASSWORD"
 
-echo "[4/4] Chạy backend (http://127.0.0.1:$BACKEND_PORT/docs, giao diện mở rộng http://127.0.0.1:$BACKEND_PORT/ext) và frontend (http://localhost:$FRONTEND_PORT) ..."
+if [ "$DEV_MODE" = 0 ]; then
+  # Mặc định: 1 local duy nhất. Build frontend một lần rồi để backend tự phục vụ
+  # (backend/logistics_ext/main.py mount frontend/dist nếu thư mục này tồn tại).
+  if (exec 3<>"/dev/tcp/127.0.0.1/$BACKEND_PORT") 2>/dev/null; then
+    echo "[LỖI] Cổng $BACKEND_PORT đang bị chiếm (có thể backend cũ còn chạy). Tắt nó rồi chạy lại."
+    exit 1
+  fi
+
+  echo "[4/4] Build frontend (frontend/dist) ..."
+  (cd frontend && npm run build)
+
+  echo "Chạy backend + giao diện trên 1 địa chỉ duy nhất: http://127.0.0.1:$BACKEND_PORT  (mở rộng: http://127.0.0.1:$BACKEND_PORT/ext, Ctrl+C để tắt)"
+  cd backend && exec "../$PY" -m uvicorn logistics_ext.main:app --port "$BACKEND_PORT"
+fi
+
+# ---------- Chế độ --dev: 2 local riêng, có hot-reload cho frontend ----------
+for port in $BACKEND_PORT $FRONTEND_PORT; do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    echo "[LỖI] Cổng $port đang bị chiếm (có thể backend/frontend cũ còn chạy). Tắt nó rồi chạy lại."
+    exit 1
+  fi
+done
+
+echo "[4/4] (--dev) Chạy backend (http://127.0.0.1:$BACKEND_PORT/docs, giao diện mở rộng http://127.0.0.1:$BACKEND_PORT/ext) và frontend (http://localhost:$FRONTEND_PORT) ..."
 (cd backend && exec "../$PY" -m uvicorn logistics_ext.main:app --reload --port $BACKEND_PORT) &
 BACKEND_PID=$!
 (cd frontend && exec npm run dev -- --port $FRONTEND_PORT --strictPort) &

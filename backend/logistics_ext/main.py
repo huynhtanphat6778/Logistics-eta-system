@@ -72,3 +72,18 @@ app.mount("/ext", StaticFiles(directory=str(Path(__file__).parent / "web"), html
 bootstrap_admin()
 bootstrap_staff()
 bootstrap_demo_customer()
+
+
+# ==========================================
+# PHỤC VỤ FRONTEND ĐÃ BUILD (chạy 1 local thay vì 2)
+# Sau khi `npm run build` ở frontend/, bật lại backend (uvicorn logistics_ext.main:app)
+# là đủ: http://127.0.0.1:8000 vừa có giao diện chính vừa có API /api/v1/* và /ext/*.
+# Mount này PHẢI ở cuối cùng (sau /api/v1/*, /ext/*) vì StaticFiles(html=True) ở "/"
+# là catch-all — gắn trước sẽ che mất các route phía trên. Nếu chưa build (frontend/dist
+# chưa tồn tại, ví dụ đang code frontend với `npm run dev` để có hot-reload), backend bỏ
+# qua bước này và chỉ phục vụ API như trước.
+# ==========================================
+
+_FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if _FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=str(_FRONTEND_DIST), html=True), name="frontend")
