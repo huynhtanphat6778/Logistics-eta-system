@@ -257,9 +257,21 @@ def apply_simulation(db: ExtDB, user: Dict[str, Any], route_id: int, *, scenario
         set_order_status(db, add_order_id, "ASSIGNED", user["user_id"],
                          f"Thêm vào tuyến #{route_id} (áp dụng kết quả mô phỏng what-if)")
         legacy.append_trip_stop(route["trip_id"], order["order_code"], order["lat"], order["lng"], order["deadline"])
-        # Đặt lại TOÀN BỘ thứ tự các điểm chờ giao theo đúng vị trí chèn tối ưu mà optimize() vừa
-        # tìm được ở trên (không chỉ chèn vào cuối) — cả route_stops lẫn trip["stops"] hệ thống cũ.
-        apply_stop_sequence(db, route_id, sequence)
+        # LƯU Ý: legacy.append_trip_stop() ở trên ghi thẳng vào store riêng của trip_state_service,
+        # KHÔNG nằm trong transaction sqlite này nên không tự rollback cùng. apply_stop_sequence()
+        # bên dưới vẫn có thể raise ExtError(409) nếu dữ liệu đã cũ (route_stops đổi giữa lúc
+        # preview simulate() và lúc apply này) — và nó PHẢI được gọi sau append_trip_stop vì
+        # reorder_trip_stops() chỉ áp dụng khi tập PENDING hiện tại khớp đúng sequence (đơn mới
+        # phải đã có mặt trong trip["stops"] trước thì mới sắp lại đúng vị trí được). Nếu apply_
+        # stop_sequence() raise ở đây, sqlite tx rollback (order quay lại CONFIRMED, route_stops
+        # mất dòng vừa thêm) nhưng điểm vừa append ở legacy thì không tự mất — bù lại bằng cách
+        # đánh dấu CANCELLED (mẫu "đánh dấu không xoá" đã dùng xuyên suốt dự án), để trip["stops"]
+        # khớp lại với thực tế là đơn này không thuộc tuyến nào.
+        try:
+            apply_stop_sequence(db, route_id, sequence)
+        except Exception:
+            legacy.mark_trip_stop(route["trip_id"], order["order_code"], "CANCELLED")
+            raise
         audit.record(db, user["user_id"], "SIMULATION_APPLIED", "route", route_id,
                     f"add_order: thêm đơn {order['order_code']}")
     return get_route(db, route_id)

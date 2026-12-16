@@ -268,8 +268,16 @@ def add_order_to_route(db: ExtDB, user: Dict[str, Any], route_id: int, order_id:
         db.execute("INSERT INTO route_stops(route_id, order_id, seq) VALUES (?,?,?)", (route_id, order_id, next_seq))
         set_order_status(db, order_id, "ASSIGNED", user["user_id"], f"Thêm vào tuyến #{route_id} đang chạy")
         legacy.append_trip_stop(route["trip_id"], order["order_code"], order["lat"], order["lng"], order["deadline"])
-        audit.record(db, user["user_id"], "ORDER_ADDED_TO_ROUTE", "route", route_id,
-                    f"Thêm đơn {order['order_code']}")
+        # legacy.append_trip_stop() ở trên không nằm trong transaction sqlite này (store riêng của
+        # trip_state_service, không tự rollback cùng). audit.record() hiếm khi raise, nhưng nếu nó
+        # (hoặc bất kỳ bước nào thêm vào sau này) raise, bù lại bằng CANCELLED để trip["stops"] cũ
+        # không còn điểm "ma" khi sqlite tx rollback — cùng mẫu với simulation.apply_simulation().
+        try:
+            audit.record(db, user["user_id"], "ORDER_ADDED_TO_ROUTE", "route", route_id,
+                        f"Thêm đơn {order['order_code']}")
+        except Exception:
+            legacy.mark_trip_stop(route["trip_id"], order["order_code"], "CANCELLED")
+            raise
 
     if route["status"] == "IN_PROGRESS":
         # Nhập sau (deferred import): reopt.py cũng import routes.apply_stop_sequence ở đầu file
