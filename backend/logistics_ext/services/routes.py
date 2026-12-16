@@ -1,5 +1,6 @@
 """Tuyến nhiều điểm: phân công, bắt đầu giao, báo thất bại, theo dõi."""
 
+import logging
 import secrets
 from typing import Any, Dict, List, Optional
 
@@ -11,6 +12,8 @@ from .alerts import resolve_alerts
 from .lifecycle import set_order_status
 from .notifications import notify, notify_staff, order_customer_user
 from .zones import find_violations
+
+logger = logging.getLogger("logistics_ext")
 
 
 def _check_capacity(db: ExtDB, shipper_id: int, order_ids: List[int]) -> None:
@@ -52,6 +55,38 @@ def _check_restricted_zones(db: ExtDB, shipper_id: int, depot: Dict[str, float],
     if violations:
         detail = "; ".join(f"{v['point']} nằm trong khu vực cấm '{v['zone']}'" for v in violations)
         raise ExtError(422, f"Xe loại {vehicle['vehicle_type']} không được vào một số điểm của tuyến: {detail}")
+
+
+_TEMP_SEQ_BASE = 10_000  # đủ lớn để không trùng seq thật (tối đa MAX_OPTIMIZE_STOPS điểm)
+
+
+def apply_stop_sequence(db: ExtDB, route_id: int, order_codes: List[str]) -> None:
+    """Áp một thứ tự mới cho các điểm CÒN CHỜ GIAO của một tuyến — dùng chung cho: duyệt đề xuất
+    tính lại tuyến (reopt.decide_suggestion), thêm đơn mới giữa chừng khi có vị trí chèn tốt hơn
+    cuối danh sách (add_order_to_route), và áp dụng kết quả what-if simulation
+    (simulation.apply_simulation). Đổi CẢ HAI nơi lưu thứ tự: route_stops (DB mở rộng, để hiển
+    thị) VÀ trip["stops"] của hệ thống ETA cũ (để process_gps_ping tự động đánh dấu đã giao đúng
+    điểm kế tiếp) — xem adapters/legacy_eta.reorder_trip_stops để biết vì sao bước thứ hai này
+    cần thiết (lỗ hổng đã có từ trước, vá chung trong PR này).
+
+    Phải gọi BÊN TRONG db.tx() của hàm gọi (không tự mở transaction, giống set_order_status).
+    Nếu tập điểm CHỜ GIAO hiện tại không khớp order_codes (dữ liệu đã đổi kể từ khi tính toán thứ
+    tự này — vd. một điểm vừa được GPS tự đánh dấu hoàn thành), raise 409 thay vì áp một thứ tự
+    đã lỗi thời."""
+    rows = db.all("SELECT rs.stop_id, rs.seq, rs.status, o.order_code FROM route_stops rs "
+                  "JOIN orders o ON o.order_id = rs.order_id WHERE rs.route_id = ?", (route_id,))
+    pending_by_code = {r["order_code"]: r["stop_id"] for r in rows if r["status"] == "PENDING"}
+    if sorted(pending_by_code) != sorted(order_codes):
+        raise ExtError(409, "Các điểm đang chờ giao của tuyến đã thay đổi; không áp dụng được thứ tự này")
+    locked_seqs = [r["seq"] for r in rows if r["status"] != "PENDING"]
+    offset = max(locked_seqs) if locked_seqs else 0
+    # hai giai đoạn để không vi phạm UNIQUE(route_id, seq) khi hoán đổi thứ tự
+    for i, code in enumerate(order_codes):
+        db.execute("UPDATE route_stops SET seq = ? WHERE stop_id = ?", (_TEMP_SEQ_BASE + i, pending_by_code[code]))
+    for i, code in enumerate(order_codes):
+        db.execute("UPDATE route_stops SET seq = ? WHERE stop_id = ?", (offset + i + 1, pending_by_code[code]))
+    trip_id = db.one("SELECT trip_id FROM routes WHERE route_id = ?", (route_id,))["trip_id"]
+    legacy.reorder_trip_stops(trip_id, order_codes)
 
 
 def create_route(db: ExtDB, staff_user_id: int, *, shipper_id: int, order_ids: List[int],
@@ -202,6 +237,50 @@ def fail_stop(db: ExtDB, user: Dict[str, Any], route_id: int, order_id: int, rea
         notify_staff(db, "DELIVERY_FAILED", "Giao hàng thất bại", text, order_id)  # nhân viên
         notify(db, order_customer_user(db, order_id), "DELIVERY_FAILED", "Giao hàng thất bại", text, order_id)  # khách hàng
         finish_route_if_done(db, route_id, route["shipper_id"])
+    return get_route(db, route_id)
+
+
+def add_order_to_route(db: ExtDB, user: Dict[str, Any], route_id: int, order_id: int) -> Dict[str, Any]:
+    """Thêm một đơn đã 'Đã xác nhận' (chưa gán tuyến nào) vào CUỐI danh sách điểm của một tuyến
+    đang PLANNED/IN_PROGRESS (audit 12/2026 — trigger reopt khi có đơn mới, phần còn thiếu đã ghi
+    trong PR trước). KHÔNG tự chèn vào vị trí tối ưu ở đây: luôn thêm vào cuối rồi NGAY SAU ĐÓ
+    yêu cầu đánh giá tính lại tuyến (forced_trigger="new_order", xem services/reopt.py) — nếu vị
+    trí cuối không tối ưu, một đề xuất PENDING sẽ xuất hiện để nhân viên duyệt, giống hệt cách xe
+    hỏng/trễ/lệch tuyến hoạt động, thay vì tự ý sắp xếp lại không ai kiểm soát.
+
+    (Để áp dụng ngay vị trí chèn tốt nhất đã tính sẵn từ một lần mô phỏng what-if, dùng
+    simulation.apply_simulation(scenario="add_order") thay vì hàm này — ở đó nhân viên đã THẤY
+    kết quả trước khi quyết định áp dụng, nên không cần qua bước đề xuất/duyệt riêng nữa.)"""
+    route = get_route(db, route_id, with_live=False)
+    if route["status"] not in ("PLANNED", "IN_PROGRESS"):
+        raise ExtError(409, "Tuyến đã kết thúc hoặc đã huỷ, không thể thêm đơn")
+    order = db.one("SELECT * FROM orders WHERE order_id = ?", (order_id,))
+    if not order:
+        raise ExtError(404, "Không tìm thấy đơn")
+    if order["status"] != "CONFIRMED":
+        raise ExtError(409, f"Đơn {order['order_code']} không ở trạng thái 'Đã xác nhận' (có thể đã được gán tuyến khác)")
+    existing_order_ids = [s["order_id"] for s in route["stops"]]
+    _check_capacity(db, route["shipper_id"], existing_order_ids + [order_id])
+    _check_restricted_zones(db, route["shipper_id"], {"lat": route["depot_lat"], "lng": route["depot_lng"]}, [order])
+
+    with db.tx():
+        next_seq = max((s["seq"] for s in route["stops"]), default=0) + 1
+        db.execute("INSERT INTO route_stops(route_id, order_id, seq) VALUES (?,?,?)", (route_id, order_id, next_seq))
+        set_order_status(db, order_id, "ASSIGNED", user["user_id"], f"Thêm vào tuyến #{route_id} đang chạy")
+        legacy.append_trip_stop(route["trip_id"], order["order_code"], order["lat"], order["lng"], order["deadline"])
+        audit.record(db, user["user_id"], "ORDER_ADDED_TO_ROUTE", "route", route_id,
+                    f"Thêm đơn {order['order_code']}")
+
+    if route["status"] == "IN_PROGRESS":
+        # Nhập sau (deferred import): reopt.py cũng import routes.apply_stop_sequence ở đầu file
+        # -> import vòng nếu đặt ở đầu file này. Lỗi đánh giá không chặn việc thêm đơn đã thành
+        # công ở trên (giống cách exceptions.report_exception xử lý forced_trigger).
+        from . import reopt as reopt_service
+        try:
+            reopt_service.evaluate_and_maybe_suggest(db, get_route(db, route_id, with_live=False),
+                                                     forced_trigger="new_order")
+        except Exception:
+            logger.exception("Đánh giá tính lại tuyến sau khi thêm đơn mới thất bại (tuyến %s)", route_id)
     return get_route(db, route_id)
 
 

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 
 from ..core.db import ExtDB
 from ..core.ratelimit import gps_limiter
-from ..schemas.routes import FailIn, GpsIn, MultiVehicleRouteIn, RouteIn
+from ..schemas.routes import AddOrderIn, FailIn, GpsIn, MultiVehicleRouteIn, RouteIn
 from ..services import idempotency, routes, tracking, vrp
 from .deps import STAFF, db_dep, guard, require
 
@@ -70,3 +70,9 @@ def post_gps(route_id: int, body: GpsIn, user=Depends(require("shipper")), db: E
 @router.post("/routes/{route_id}/orders/{order_id}/fail", summary="Shipper báo giao thất bại")
 def fail_order(route_id: int, order_id: int, body: FailIn, user=Depends(require("shipper")), db: ExtDB = Depends(db_dep)):
     return guard(routes.fail_stop, db, user, route_id, order_id, body.reason)
+
+
+@router.post("/routes/{route_id}/orders", status_code=201,
+            summary="Nhân viên thêm đơn mới vào tuyến đang chạy/chờ chạy (trigger đánh giá tính lại tuyến)")
+def add_order(route_id: int, body: AddOrderIn, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
+    return guard(routes.add_order_to_route, db, user, route_id, body.order_id)

@@ -11,6 +11,10 @@ class FailIn(BaseModel):
     reason: str = Field(..., min_length=1, max_length=255)
 
 
+class AddOrderIn(BaseModel):
+    order_id: int
+
+
 class RouteIn(BaseModel):
     shipper_id: int
     order_ids: List[int] = Field(..., min_length=1)

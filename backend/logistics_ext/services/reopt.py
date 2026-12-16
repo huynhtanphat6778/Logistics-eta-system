@@ -47,6 +47,7 @@ from ..core.db import ExtDB, now_iso
 from ..core.errors import ExtError
 from . import audit
 from .notifications import notify_staff
+from .routes import apply_stop_sequence
 
 logger = logging.getLogger("logistics_ext")
 
@@ -77,8 +78,6 @@ def _compute_off_route_m(route: Dict[str, Any], trip: Dict[str, Any]) -> Optiona
     except Exception:
         logger.exception("Không tính được off_route_m cho tuyến %s", route.get("route_id"))
         return None
-
-_TEMP_SEQ_BASE = 10_000  # đủ lớn để không trùng seq thật (tối đa MAX_OPTIMIZE_STOPS điểm)
 
 
 def evaluate_and_maybe_suggest(db: ExtDB, route: Dict[str, Any],
@@ -197,24 +196,13 @@ def decide_suggestion(db: ExtDB, user_id: int, route_id: int, suggestion_id: int
         if s["status"] != "PENDING":
             raise ExtError(409, "Đề xuất đã được xử lý trước đó")
         if approve:
-            _apply_sequence(db, route_id, json.loads(s["proposed_sequence"]))
+            # apply_stop_sequence (services/routes.py, dùng chung với add_order_to_route và
+            # simulation.apply_simulation) đổi CẢ route_stops LẪN trip["stops"] của hệ thống cũ —
+            # trước PR này chỉ đổi route_stops, khiến process_gps_ping() của hệ thống cũ không
+            # biết thứ tự mới (xem adapters/legacy_eta.reorder_trip_stops).
+            apply_stop_sequence(db, route_id, json.loads(s["proposed_sequence"]))
         db.execute("UPDATE reopt_suggestions SET status = ?, decided_at = ?, decided_by = ? WHERE suggestion_id = ?",
                    ("APPROVED" if approve else "REJECTED", now_iso(), user_id, suggestion_id))
         audit.record(db, user_id, "REOPT_APPROVED" if approve else "REOPT_REJECTED",
                     "reopt_suggestion", suggestion_id, f"Tuyến #{route_id}")
     return _parse(db.one("SELECT * FROM reopt_suggestions WHERE suggestion_id = ?", (suggestion_id,)))
-
-
-def _apply_sequence(db: ExtDB, route_id: int, order_codes: List[str]) -> None:
-    rows = db.all("SELECT rs.stop_id, rs.seq, rs.status, o.order_code FROM route_stops rs "
-                  "JOIN orders o ON o.order_id = rs.order_id WHERE rs.route_id = ?", (route_id,))
-    pending_by_code = {r["order_code"]: r["stop_id"] for r in rows if r["status"] == "PENDING"}
-    if sorted(pending_by_code) != sorted(order_codes):
-        raise ExtError(409, "Các điểm đang chờ giao của tuyến đã thay đổi kể từ khi có đề xuất này; không áp dụng được")
-    locked_seqs = [r["seq"] for r in rows if r["status"] != "PENDING"]
-    offset = max(locked_seqs) if locked_seqs else 0
-    # hai giai đoạn để không vi phạm UNIQUE(route_id, seq) khi hoán đổi thứ tự
-    for i, code in enumerate(order_codes):
-        db.execute("UPDATE route_stops SET seq = ? WHERE stop_id = ?", (_TEMP_SEQ_BASE + i, pending_by_code[code]))
-    for i, code in enumerate(order_codes):
-        db.execute("UPDATE route_stops SET seq = ? WHERE stop_id = ?", (offset + i + 1, pending_by_code[code]))

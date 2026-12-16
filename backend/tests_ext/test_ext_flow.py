@@ -887,3 +887,140 @@ def test_audit_log_records_route_creation_reopt_decision_and_exceptions(client, 
 def test_audit_log_requires_staff(client, world):
     assert client.get(f"{API}/audit-log", headers=world["kh1"]).status_code == 403
     assert client.get(f"{API}/audit-log", headers=world["ship1"]).status_code == 403
+
+
+# --------------------------------------------------- P1: thêm đơn mới vào tuyến đang chạy/chờ chạy
+def _trip_stop_codes(trip_id, status=None):
+    from app.services.trip_state_service import trip_state_service
+    trip = trip_state_service.get_trip(trip_id)
+    return [s["order_id"] for s in trip["stops"] if status is None or s["status"] == status]
+
+
+def test_add_order_to_route_appends_to_route_stops_and_legacy_trip(client, world):
+    a = confirmed(client, world, lat=10.779, lng=106.702, name="A")
+    rid = make_route(client, world, [a])["route_id"]
+    b = confirmed(client, world, user="kh2", lat=10.783, lng=106.705, name="B")
+
+    assert client.post(f"{API}/routes/{rid}/orders", headers=world["ship1"],
+                       json={"order_id": b["order_id"]}).status_code == 403  # shipper không thêm được
+
+    r = client.post(f"{API}/routes/{rid}/orders", headers=world["nv1"], json={"order_id": b["order_id"]})
+    assert r.status_code == 201, r.text
+    route = r.json()
+    assert [s["order_code"] for s in route["stops"]] == [a["order_code"], b["order_code"]]
+    assert client.get(f"{API}/orders/{b['order_id']}", headers=world["kh2"]).json()["status"] == "ASSIGNED"
+
+    trip_id = route["trip_id"]
+    assert _trip_stop_codes(trip_id, "PENDING") == [a["order_code"], b["order_code"]]
+
+
+def test_add_order_to_route_rejects_unconfirmed_order_and_unknown_route(client, world):
+    a = confirmed(client, world)
+    rid = make_route(client, world, [a])["route_id"]
+    unconfirmed = new_order(client, world, user="kh2", lat=10.79, lng=106.71, name="Chưa xác nhận")
+
+    r = client.post(f"{API}/routes/{rid}/orders", headers=world["nv1"], json={"order_id": unconfirmed["order_id"]})
+    assert r.status_code == 409, r.text
+    assert client.post(f"{API}/routes/{rid}/orders", headers=world["nv1"], json={"order_id": 999999}).status_code == 404
+    assert client.post(f"{API}/routes/99999/orders", headers=world["nv1"], json={"order_id": a["order_id"]}).status_code == 404
+
+
+def test_add_order_to_route_triggers_reopt_suggestion_when_better_order_exists(client, world, monkeypatch):
+    """Dùng lại ma trận _REOPT_T (xem phần P0 reopt ở trên): A,B,C theo đúng cấu hình khiến
+    A->C->B tốt hơn hẳn A->B->C -> thêm C vào tuyến đang chạy (chỉ có A,B) phải sinh một đề xuất
+    PENDING với trigger "new_order", KHÔNG tự ý đổi thứ tự route_stops ngay (phải duyệt mới đổi)."""
+    from logistics_ext.services import reopt as reopt_service
+    monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
+    a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(100_000), name="A")
+    b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(100_000), name="B")
+    route = make_route(client, world, [a, b], optimize=False)
+    rid = route["route_id"]
+    assert client.post(f"{API}/routes/{rid}/start", headers=world["ship1"]).status_code == 200
+
+    c = confirmed(client, world, user="kh1", lat=10.773, lng=106.703, deadline=iso(100_000), name="C")
+    r = client.post(f"{API}/routes/{rid}/orders", headers=world["nv1"], json={"order_id": c["order_id"]})
+    assert r.status_code == 201, r.text
+    # Thứ tự route_stops CHƯA đổi (thêm vào cuối), chỉ có đề xuất chờ duyệt
+    assert [s["order_code"] for s in r.json()["stops"]] == [a["order_code"], b["order_code"], c["order_code"]]
+
+    suggestions = client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json()
+    assert len(suggestions) == 1 and suggestions[0]["trigger"] == "new_order"
+
+
+def test_reopt_approve_also_reorders_legacy_trip_stops(client, world, monkeypatch):
+    """Vá lỗ hổng: trước PR này, duyệt một đề xuất chỉ đổi route_stops (hiển thị), KHÔNG đổi
+    trip["stops"] hệ thống cũ (dùng để tự động đánh dấu đã giao theo GPS) -> sau khi duyệt, thứ
+    tự trong chuyến cũ phải khớp đúng thứ tự mới."""
+    rid, a, b, c = _setup_reopt_route(client, world, monkeypatch)
+    trip_id = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["trip_id"]
+    assert _trip_stop_codes(trip_id, "PENDING") == [a["order_code"], b["order_code"], c["order_code"]]
+
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
+    s = client.get(f"{API}/routes/{rid}/reopt-suggestions", headers=world["nv1"]).json()[0]
+    assert s["proposed_sequence"] == [a["order_code"], c["order_code"], b["order_code"]]
+    approved = client.post(f"{API}/routes/{rid}/reopt-suggestions/{s['suggestion_id']}/approve", headers=world["nv1"])
+    assert approved.status_code == 200
+
+    assert _trip_stop_codes(trip_id, "PENDING") == [a["order_code"], c["order_code"], b["order_code"]]
+
+
+# --------------------------------------------------------- P1: áp dụng kết quả what-if simulation
+def test_apply_simulation_remove_order_updates_route_stops_and_legacy_trip(client, world):
+    """Chỉ áp dụng được cho tuyến CHƯA bắt đầu giao (PLANNED) — giống quy tắc có sẵn của
+    orders.cancel_assigned_stop (xem docstring apply_simulation). Đơn bị gỡ chuyển sang CANCELLED
+    (không có transition hợp lệ nào về lại CONFIRMED), route_stops giữ lại dòng nhưng đánh dấu
+    CANCELLED (không xoá, giữ lịch sử)."""
+    a = confirmed(client, world, lat=10.7800, lng=106.7020, name="A")
+    b = confirmed(client, world, user="kh2", lat=10.8200, lng=106.7400, name="B")
+    rid = make_route(client, world, [a, b], optimize=False)["route_id"]
+    trip_id = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["trip_id"]
+
+    r = client.post(f"{API}/routes/{rid}/simulate/apply", headers=world["nv1"],
+                    json={"scenario": "remove_order", "remove_order_id": b["order_id"]})
+    assert r.status_code == 200, r.text
+    route = r.json()
+    assert {s["order_code"]: s["status"] for s in route["stops"]} == {a["order_code"]: "PENDING", b["order_code"]: "CANCELLED"}
+    assert client.get(f"{API}/orders/{b['order_id']}", headers=world["kh2"]).json()["status"] == "CANCELLED"
+    assert _trip_stop_codes(trip_id, "PENDING") == [a["order_code"]]
+
+
+def test_apply_simulation_remove_order_rejects_route_already_in_progress(client, world):
+    a = confirmed(client, world, lat=10.779, lng=106.702)
+    b = confirmed(client, world, user="kh2", lat=10.783, lng=106.705)
+    rid = make_route(client, world, [a, b])["route_id"]
+    assert client.post(f"{API}/routes/{rid}/start", headers=world["ship1"]).status_code == 200
+
+    r = client.post(f"{API}/routes/{rid}/simulate/apply", headers=world["nv1"],
+                    json={"scenario": "remove_order", "remove_order_id": b["order_id"]})
+    assert r.status_code == 409, r.text
+
+
+def test_apply_simulation_add_order_inserts_at_best_position_and_syncs_legacy(client, world, monkeypatch):
+    from logistics_ext.services import simulation as simulation_service
+    monkeypatch.setattr(simulation_service, "matrices_from_osrm", _euclid_matrices)
+    a = confirmed(client, world, lat=10.7800, lng=106.7020, name="A")
+    rid = make_route(client, world, [a], optimize=False)["route_id"]
+    trip_id = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["trip_id"]
+    # Rất gần kho/A: nên được chèn TRƯỚC A theo khoảng cách, không phải chỉ nối vào cuối
+    near = confirmed(client, world, user="kh2", lat=DEPOT["lat"] + 0.0005, lng=DEPOT["lng"] + 0.0005, name="Gần kho")
+
+    r = client.post(f"{API}/routes/{rid}/simulate/apply", headers=world["nv1"],
+                    json={"scenario": "add_order", "add_order_id": near["order_id"]})
+    assert r.status_code == 200, r.text
+    route = r.json()
+    assert [s["order_code"] for s in route["stops"]] == [near["order_code"], a["order_code"]]
+    assert client.get(f"{API}/orders/{near['order_id']}", headers=world["kh2"]).json()["status"] == "ASSIGNED"
+    assert _trip_stop_codes(trip_id, "PENDING") == [near["order_code"], a["order_code"]]
+
+
+def test_apply_simulation_rejects_vehicle_delay_and_bad_role(client, world):
+    a = confirmed(client, world, lat=10.779, lng=106.702)
+    b = confirmed(client, world, user="kh2", lat=10.783, lng=106.705)
+    rid = make_route(client, world, [a, b])["route_id"]
+
+    assert client.post(f"{API}/routes/{rid}/simulate/apply", headers=world["nv1"],
+                       json={"scenario": "vehicle_delay"}).status_code == 422
+    assert client.post(f"{API}/routes/{rid}/simulate/apply", headers=world["ship1"],
+                       json={"scenario": "remove_order", "remove_order_id": b["order_id"]}).status_code == 403
+    assert client.post(f"{API}/routes/{rid}/simulate/apply", headers=world["nv1"],
+                       json={"scenario": "remove_order", "remove_order_id": 999999}).status_code == 404
