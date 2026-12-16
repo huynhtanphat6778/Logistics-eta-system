@@ -62,6 +62,18 @@ npm run dev                          # http://localhost:5173
 - `API_KEY` và `ALLOW_INSECURE_DELETE`: `DELETE /api/v1/trips/{id}` yêu cầu header `X-API-Key` khớp `API_KEY`; nếu `API_KEY` không đặt thì mặc định trả `401` (trừ khi đặt `ALLOW_INSECURE_DELETE=1` cho môi trường dev/test). Frontend không gọi endpoint này trực tiếp — trang "Theo dõi chuyến" dùng `DELETE /ext/api/trips/{id}` (yêu cầu đăng nhập vai trò nhân viên/quản trị thay vì khóa API tĩnh).
 - `MAX_STOPS_PER_TRIP`: số điểm dừng tối đa khi tạo chuyến `POST /api/v1/trips` (mặc định `20`; khác với giới hạn `MAX_STOPS=5` của bộ tối ưu `/routes/multistop`).
 - `USE_DEPOT_ON_FIRST_PING`: mặc định `1` (dùng đoạn `depot -> ping đầu` để nhận diện điểm giao ở ping đầu tiên; đặt `0` nếu xe không xuất phát từ depot).
+- `EXT_REOPT_AT_RISK_BUFFER_S`, `EXT_REOPT_MIN_INTERVAL_S`, `EXT_REOPT_MIN_IMPROVEMENT_S`: ngưỡng của tính năng tự đánh giá rủi ro trễ + đề xuất tính lại thứ tự giao (`logistics_ext/services/reopt.py`, nối `backend/src/delay_risk_detector.py` + `multistop_optimizer.replan` vào luồng GPS thật — xem mục dưới).
+
+## Đánh giá rủi ro trễ & đề xuất tính lại thứ tự (re-optimization)
+
+Sau mỗi lần nhận GPS của một tuyến nhiều điểm đang chạy (`POST /ext/api/routes/{id}/gps`), hệ thống
+dựng lại ETA cho mọi điểm còn lại từ vị trí hiện tại của xe, phân loại rủi ro trễ từng đơn
+(`delay_risk_detector.assess`) và — nếu có đơn trễ/sắp trễ và còn đủ điểm để đảo thứ tự — tìm thứ tự
+tốt hơn bằng `multistop_optimizer.replan` (giữ nguyên điểm kế tiếp vì xe đã hướng tới đó). Thứ tự mới
+**không tự động áp dụng**: chỉ tạo một đề xuất (`GET /ext/api/routes/{id}/reopt-suggestions`) và báo
+nhân viên/quản trị; phải duyệt (`POST .../reopt-suggestions/{id}/approve`) mới đổi thứ tự thật, hoặc
+từ chối (`.../reject`) để giữ nguyên. Lỗi khi lấy ma trận OSRM (vd. máy chủ OSRM tạm ngưng) chỉ bỏ qua
+lần đánh giá đó, không ảnh hưởng tới việc ghi nhận GPS chính.
 
 Ảnh nền bản đồ dùng OpenGIS Việt Nam (MapLibre GL JS) qua `VITE_OPENGIS_BASE_URL`.
 

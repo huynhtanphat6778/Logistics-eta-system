@@ -9,10 +9,15 @@ from ..adapters import legacy_eta as legacy
 from ..core.db import ExtDB, now_iso
 from ..core.errors import ExtError
 from ..ml import risk_model
+import logging
+
 from .alerts import resolve_alerts, update_alert
 from .lifecycle import set_order_status
 from .notifications import notify, order_customer_user
+from . import reopt
 from .routes import finish_route_if_done, get_route, owned_route
+
+logger = logging.getLogger("logistics_ext")
 
 
 _route_locks: Dict[int, threading.Lock] = defaultdict(threading.Lock)
@@ -63,6 +68,12 @@ def sync_after_gps(db: ExtDB, route: Dict[str, Any], resp, lat: float, lng: floa
     if next_order:
         update_alert(db, route_id, next_order, resp, ts, level=_risk_level(route, resp, speed, ts, next_order, done_codes))
     finish_route_if_done(db, route_id, route["shipper_id"])
+    if db.one("SELECT 1 FROM route_stops WHERE route_id = ? AND status = 'PENDING'", (route_id,)):
+        try:  # P0 (audit 12/2026): nối delay_risk_detector + replan() vào luồng GPS thật; không
+              # để lỗi ở bước đánh giá (vd. OSRM chập chờn) làm hỏng việc ghi nhận GPS chính
+            reopt.evaluate_and_maybe_suggest(db, get_route(db, route_id))
+        except Exception:
+            logger.exception("Đánh giá rủi ro trễ/đề xuất tính lại thất bại cho tuyến %s", route_id)
 
 
 def _risk_level(route: Dict[str, Any], resp, speed, ts: str, next_order: Dict[str, Any], done_codes) -> str:
