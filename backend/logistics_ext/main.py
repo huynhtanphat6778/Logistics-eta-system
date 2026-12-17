@@ -2,6 +2,8 @@
 
 Chạy:  cd backend && uvicorn logistics_ext.main:app --port 8000
 Tài khoản admin đầu tiên: đặt EXT_ADMIN_USER và EXT_ADMIN_PASSWORD trước khi chạy (không có mật khẩu mặc định).
+Tài khoản staff đầu tiên: đặt EXT_STAFF_USER và EXT_STAFF_PASSWORD trước khi chạy (không có mặc định).
+Tài khoản demo (nút "Vào nhanh" ở frontend/ gốc): đặt EXT_BOOTSTRAP_DEMO=1 trước khi chạy (mặc định KHÔNG tạo).
 """
 
 from __future__ import annotations
@@ -54,8 +56,16 @@ DEMO_PASSWORD = "demo12345"
 
 
 def bootstrap_demo_customer() -> None:
-    """Tài khoản demo cho nút "Vào nhanh" ở trang đăng nhập — role customer (quyền thấp nhất),
-    thông tin không bí mật, chỉ để người dùng thử nhanh giao diện mà không cần tự đăng ký trước."""
+    """Tài khoản demo cho nút "Vào nhanh" ở trang đăng nhập (frontend/ gốc, AuthPage.jsx) — role
+    customer (quyền thấp nhất), thông tin không bí mật, chỉ để thử nhanh giao diện mà không cần tự
+    đăng ký trước.
+
+    audit 12/2026: trước đây LUÔN tạo (không điều kiện) — đổi thành tùy chọn, giống bootstrap_admin/
+    bootstrap_staff ở trên, theo yêu cầu có một môi trường "sạch" chỉ có đúng các tài khoản được
+    tạo rõ ràng. Đặt EXT_BOOTSTRAP_DEMO=1 trước khi chạy nếu muốn bật lại (vd. để nút "Vào nhanh"
+    hoạt động) — mặc định giờ KHÔNG tạo."""
+    if os.environ.get("EXT_BOOTSTRAP_DEMO", "").strip().lower() not in ("1", "true", "yes"):
+        return
     db = get_db()
     if db.one("SELECT 1 FROM users WHERE username = ?", (DEMO_USERNAME,)):
         return

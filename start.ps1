@@ -90,10 +90,12 @@ if (-not $NoOsrm -and (Test-Path "osrm\data\vietnam-latest.osrm*")) {
 # Sinh 1 khoá ngẫu nhiên cho lần chạy start.ps1 này (không ghi vào .env, không dùng lại giữa các
 # lần chạy) để tiện phát triển mà không bị tự động đăng xuất liên tục.
 $ExtSecret = -join ((1..64) | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) })
-# Tài khoản nhân viên điều phối có sẵn để thử trang "Duyệt shipper" (chỉ tạo nếu chưa có).
-if (-not $env:EXT_STAFF_USER) { $env:EXT_STAFF_USER = "nhanvien" }
-if (-not $env:EXT_STAFF_PASSWORD) { $env:EXT_STAFF_PASSWORD = "nhanvien12345" }
-Write-Host "      Tài khoản nhân viên demo: $($env:EXT_STAFF_USER) / $($env:EXT_STAFF_PASSWORD)"
+# audit 12/2026: trước đây LUÔN tự tạo tài khoản "nhanvien" (mặc định ngầm) — đổi thành tùy chọn,
+# giống EXT_ADMIN_USER/EXT_ADMIN_PASSWORD (môi trường "sạch" chỉ có tài khoản được tạo rõ ràng).
+# Muốn có tài khoản nhân viên demo thì tự đặt 2 biến này TRƯỚC khi chạy start.ps1.
+if ($env:EXT_STAFF_USER -and $env:EXT_STAFF_PASSWORD) {
+    Write-Host "      Tài khoản nhân viên demo: $($env:EXT_STAFF_USER) / $($env:EXT_STAFF_PASSWORD)"
+}
 
 if (-not $Dev) {
     # Mặc định: 1 local duy nhất. Build frontend một lần rồi để backend tự phục vụ
