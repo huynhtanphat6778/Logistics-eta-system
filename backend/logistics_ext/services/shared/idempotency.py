@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from ..core.db import ExtDB, now_iso
+from ...core.db import ExtDB, now_iso
 
 
 def get_existing(db: ExtDB, scope: str, key: str, user_id: int) -> Optional[int]:

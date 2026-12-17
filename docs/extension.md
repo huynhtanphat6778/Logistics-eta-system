@@ -31,8 +31,9 @@ dễ gây nhầm cho người đọc code mới nếu không có chỗ nào gi�
   1 điểm kế tiếp của 1 chuyến — tính ETA realtime cho điểm đó và gắn nhãn delay_risk đơn giản
   (so ETA với deadline). Đây là cơ chế hiển thị mặc định, luôn bật.
 - **`backend/src/delay_risk_detector.py`** (`assess`/`decide_reoptimization`, dùng trong
-  `logistics_ext/services/reopt.py`): tính lại ETA cho **mọi điểm còn lại** của một tuyến nhiều
-  điểm (không chỉ điểm kế tiếp) sau mỗi lần nhận GPS, phân loại rủi ro trễ từng đơn, và quyết định
+  `logistics_ext/services/route_optimization/reopt_service.py`): tính lại ETA cho **mọi điểm còn
+  lại** của một tuyến nhiều điểm (không chỉ điểm kế tiếp) sau mỗi lần nhận GPS, phân loại rủi ro
+  trễ từng đơn, và quyết định
   có nên tính lại thứ tự tuyến hay không. Đây là phần "cảnh báo nguy cơ trễ hạn" + "tính lại tuyến
   khi có sự cố" thật sự của đề tài — chạy qua `logistics_ext`, không đụng `app/`.
 - **`logistics_ext/ml/risk_model.py`**: mô hình hồi quy phân vị học máy, **tùy chọn, tắt mặc định**

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from ..core.db import ExtDB
 from ..schemas.simulation import ApplySimulateIn, SimulateIn
-from ..services import simulation as simulation_service
+from ..services.decision_support import simulation_service
 from .deps import STAFF, db_dep, guard, require
 
 router = APIRouter()

@@ -4,14 +4,14 @@ import logging
 import secrets
 from typing import Any, Dict, List, Optional
 
-from ..adapters import legacy_eta as legacy
-from ..core.db import ExtDB, now_iso
-from ..core.errors import ExtError
-from . import audit
-from .alerts import resolve_alerts
-from .lifecycle import set_order_status
-from .notifications import notify, notify_staff, order_customer_user
-from .zones import find_violations
+from ...adapters import legacy_eta as legacy
+from ...core.db import ExtDB, now_iso
+from ...core.errors import ExtError
+from ..decision_support import audit_service as audit
+from ..fleet_management.zones_service import find_violations
+from ..risk_management.alerts_service import resolve_alerts
+from ..shared.lifecycle import set_order_status
+from ..shared.notifications import notify, notify_staff, order_customer_user
 
 logger = logging.getLogger("logistics_ext")
 
@@ -283,7 +283,7 @@ def add_order_to_route(db: ExtDB, user: Dict[str, Any], route_id: int, order_id:
         # Nhập sau (deferred import): reopt.py cũng import routes.apply_stop_sequence ở đầu file
         # -> import vòng nếu đặt ở đầu file này. Lỗi đánh giá không chặn việc thêm đơn đã thành
         # công ở trên (giống cách exceptions.report_exception xử lý forced_trigger).
-        from . import reopt as reopt_service
+        from . import reopt_service
         try:
             reopt_service.evaluate_and_maybe_suggest(db, get_route(db, route_id, with_live=False),
                                                      forced_trigger="new_order")

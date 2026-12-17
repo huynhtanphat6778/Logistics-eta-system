@@ -2,8 +2,8 @@
 
 from typing import Optional
 
-from ..core.db import ExtDB, now_iso
-from ..core.errors import ExtError
+from ...core.db import ExtDB, now_iso
+from ...core.errors import ExtError
 
 
 ORDER_LABELS = {

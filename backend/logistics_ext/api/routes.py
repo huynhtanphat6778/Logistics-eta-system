@@ -7,7 +7,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from ..core.db import ExtDB
 from ..core.ratelimit import gps_limiter
 from ..schemas.routes import AddOrderIn, FailIn, GpsIn, MultiVehicleRouteIn, RouteIn
-from ..services import idempotency, routes, tracking, vrp
+from ..services.route_optimization import routes_service as routes
+from ..services.route_optimization import vrp_service as vrp
+from ..services.shared import idempotency
+from ..services.tracking import service as tracking
 from .deps import STAFF, db_dep, guard, require
 
 router = APIRouter()

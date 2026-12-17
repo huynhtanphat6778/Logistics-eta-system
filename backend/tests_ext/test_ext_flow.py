@@ -443,7 +443,7 @@ def test_failed_route_creation_leaves_no_orphan_trip(client, world, monkeypatch)
     from app.services.trip_state_service import trip_state_service
     a = confirmed(client, world)
     before = {t["trip_id"] for t in trip_state_service.list_trips()}
-    from logistics_ext.services import routes as routes_service
+    from logistics_ext.services.route_optimization import routes_service
     monkeypatch.setattr(routes_service, "notify", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("lỗi giả lập")))
     with pytest.raises(RuntimeError):
         client_raise = type(client)(client.app, raise_server_exceptions=True)
@@ -513,7 +513,7 @@ def _fake_matrices(client, origin, geo_stops):
 
 
 def _setup_reopt_route(client, world, monkeypatch):
-    from logistics_ext.services import reopt as reopt_service
+    from logistics_ext.services.route_optimization import reopt_service
     monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
     a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(2000), name="A")
     b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(950), name="B")
@@ -560,8 +560,8 @@ def test_reopt_does_not_pile_up_duplicate_pending_suggestions(client, world, mon
     import dataclasses
 
     from logistics_ext.core.db import get_db
-    from logistics_ext.services import reopt as reopt_service
-    from logistics_ext.services.routes import get_route
+    from logistics_ext.services.route_optimization import reopt_service
+    from logistics_ext.services.route_optimization.routes_service import get_route
 
     rid, a, b, c = _setup_reopt_route(client, world, monkeypatch)
     client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009})
@@ -627,7 +627,7 @@ def test_gps_far_off_segment_triggers_off_route_reopt_suggestion_without_latenes
     """off_route (audit 12/2026, nối tiếp phần late/at_risk ở trên): deadline rất rộng cho cả 3
     điểm (không điểm nào trễ/sắp trễ) nhưng GPS lệch ~1.3km khỏi đoạn [kho -> A] (ngưỡng mặc định
     400m, xem config.REOPT_OFF_ROUTE_M) -> vẫn phải tạo đề xuất, trigger duy nhất là off_route."""
-    from logistics_ext.services import reopt as reopt_service
+    from logistics_ext.services.route_optimization import reopt_service
     monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
     a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(100_000), name="A")
     b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(100_000), name="B")
@@ -647,7 +647,7 @@ def test_gps_far_off_segment_triggers_off_route_reopt_suggestion_without_latenes
 def test_gps_within_off_route_threshold_does_not_trigger_reopt(client, world, monkeypatch):
     """Đối chứng cho test trên: cùng thiết lập (deadline rộng, không trễ) nhưng GPS gần đoạn
     [kho -> A] (trong ngưỡng 400m) -> không có trigger nào, không tạo đề xuất."""
-    from logistics_ext.services import reopt as reopt_service
+    from logistics_ext.services.route_optimization import reopt_service
     monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
     a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(100_000), name="A")
     b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(100_000), name="B")
@@ -695,7 +695,7 @@ def test_report_exception_rejects_unknown_category_and_foreign_order(client, wor
 def test_vehicle_breakdown_exception_marks_vehicle_maintenance_and_forces_reopt(client, world, monkeypatch):
     """Xe hỏng giữa đường: đánh dấu xe (Fleet management) MAINTENANCE và tạo ngay đề xuất tính lại
     thứ tự các điểm còn lại dù chưa trễ/chưa lệch tuyến (forced_trigger, xem services/reopt.py)."""
-    from logistics_ext.services import reopt as reopt_service
+    from logistics_ext.services.route_optimization import reopt_service
     monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
 
     sid = shipper_id(client, world, 0)
@@ -774,7 +774,7 @@ def test_simulate_vehicle_delay_can_turn_an_on_time_stop_late(client, world, mon
     """Dùng lại ma trận cố định _REOPT_T (0=xe,1=A,2=B,3=C; A->B=900, B deadline sát ETA chưa trễ)
     -> trễ xe thêm 1 phút đẩy B từ đúng giờ sang trễ, GIỮ NGUYÊN thứ tự (đây là mô phỏng thông
     tin, không đảo thứ tự)."""
-    from logistics_ext.services import simulation as simulation_service
+    from logistics_ext.services.decision_support import simulation_service
     monkeypatch.setattr(simulation_service, "matrices_from_osrm", _fake_matrices)
     a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(100_000), name="A")
     b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(1_050), name="B")
@@ -800,7 +800,7 @@ def test_simulate_vehicle_delay_can_turn_an_on_time_stop_late(client, world, mon
 
 
 def test_simulate_remove_order_reduces_total_time_and_excludes_it(client, world, monkeypatch):
-    from logistics_ext.services import simulation as simulation_service
+    from logistics_ext.services.decision_support import simulation_service
     monkeypatch.setattr(simulation_service, "matrices_from_osrm", _euclid_matrices)
     a = confirmed(client, world, user="kh1", lat=10.7800, lng=106.7020, deadline=iso(100_000), name="A")
     b = confirmed(client, world, user="kh2", lat=10.8200, lng=106.7400, deadline=iso(100_000), name="B")  # điểm xa, gây vòng
@@ -816,7 +816,7 @@ def test_simulate_remove_order_reduces_total_time_and_excludes_it(client, world,
 
 
 def test_simulate_add_order_finds_best_insertion(client, world, monkeypatch):
-    from logistics_ext.services import simulation as simulation_service
+    from logistics_ext.services.decision_support import simulation_service
     monkeypatch.setattr(simulation_service, "matrices_from_osrm", _euclid_matrices)
     a = confirmed(client, world, lat=10.7800, lng=106.7020, deadline=iso(100_000), name="A")
     rid = make_route(client, world, [a], optimize=False)["route_id"]
@@ -848,7 +848,7 @@ def test_simulate_rejects_bad_input_and_foreign_route(client, world):
 def test_audit_log_records_route_creation_reopt_decision_and_exceptions(client, world, monkeypatch):
     """Nhật ký (audit 12/2026): 4 hành động đã có actor_user_id trong chữ ký hàm được ghi lại —
     tạo tuyến, duyệt/từ chối đề xuất tính lại tuyến, báo và xử lý sự cố."""
-    from logistics_ext.services import reopt as reopt_service
+    from logistics_ext.services.route_optimization import reopt_service
     monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
     nv1_id = client.get(f"{API}/auth/me", headers=world["nv1"]).json()["user_id"]
 
@@ -929,7 +929,7 @@ def test_add_order_to_route_triggers_reopt_suggestion_when_better_order_exists(c
     """Dùng lại ma trận _REOPT_T (xem phần P0 reopt ở trên): A,B,C theo đúng cấu hình khiến
     A->C->B tốt hơn hẳn A->B->C -> thêm C vào tuyến đang chạy (chỉ có A,B) phải sinh một đề xuất
     PENDING với trigger "new_order", KHÔNG tự ý đổi thứ tự route_stops ngay (phải duyệt mới đổi)."""
-    from logistics_ext.services import reopt as reopt_service
+    from logistics_ext.services.route_optimization import reopt_service
     monkeypatch.setattr(reopt_service, "matrices_from_osrm", _fake_matrices)
     a = confirmed(client, world, user="kh1", lat=10.771, lng=106.701, deadline=iso(100_000), name="A")
     b = confirmed(client, world, user="kh2", lat=10.772, lng=106.702, deadline=iso(100_000), name="B")
@@ -1014,7 +1014,7 @@ def test_apply_simulation_remove_order_rejects_route_already_in_progress(client,
 
 
 def test_apply_simulation_add_order_inserts_at_best_position_and_syncs_legacy(client, world, monkeypatch):
-    from logistics_ext.services import simulation as simulation_service
+    from logistics_ext.services.decision_support import simulation_service
     monkeypatch.setattr(simulation_service, "matrices_from_osrm", _euclid_matrices)
     a = confirmed(client, world, lat=10.7800, lng=106.7020, name="A")
     rid = make_route(client, world, [a], optimize=False)["route_id"]

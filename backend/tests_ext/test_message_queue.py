@@ -15,7 +15,7 @@ def new_order(client, h, user="kh1"):
 
 
 def test_notification_is_undelivered_until_queue_processes_it(client, world):
-    from logistics_ext.services.notifications import notification_queue
+    from logistics_ext.services.shared.notifications import notification_queue
 
     o = new_order(client, world)
     r = client.post(f"{API}/orders/{o['order_id']}/confirm", headers=world["nv1"])
@@ -34,7 +34,7 @@ def test_notification_is_undelivered_until_queue_processes_it(client, world):
 
 
 def test_queue_processes_multiple_notifications_in_order(client, world):
-    from logistics_ext.services.notifications import notification_queue
+    from logistics_ext.services.shared.notifications import notification_queue
 
     o1 = new_order(client, world, "kh1")
     o2 = new_order(client, world, "kh2")
@@ -53,8 +53,8 @@ def test_notify_inside_rolled_back_tx_does_not_enqueue_delivery(db):
     """audit 12/2026 (Phase 3.2, F-04): nếu notify() được gọi bên trong 1 db.tx() mà sau đó
     rollback, job giao thông báo KHÔNG được enqueue (trước đây sẽ vẫn enqueue, chạy ngầm rồi cập
     nhật delivered_at cho 1 notification_id không hề tồn tại vì dòng INSERT đã bị hoàn tác)."""
-    from logistics_ext.services import accounts
-    from logistics_ext.services.notifications import notification_queue
+    from logistics_ext.services.authentication import service as accounts
+    from logistics_ext.services.shared.notifications import notification_queue
 
     user = accounts.create_user(db, username="kh_rb", password="12345678", role="customer", full_name="KH RB")
     size_before = notification_queue.size()
@@ -62,7 +62,7 @@ def test_notify_inside_rolled_back_tx_does_not_enqueue_delivery(db):
     class _Boom(Exception):
         pass
 
-    from logistics_ext.services.notifications import notify
+    from logistics_ext.services.shared.notifications import notify
 
     with pytest.raises(_Boom):
         with db.tx():
@@ -79,8 +79,8 @@ def test_notify_inside_rolled_back_tx_does_not_enqueue_delivery(db):
 def test_notify_outside_tx_still_enqueues_immediately(db):
     """notify() gọi ngoài mọi db.tx() (tình huống bình thường, phổ biến nhất) vẫn hoạt động như
     cũ: enqueue ngay, không cần đợi 'commit' nào vì bản thân INSERT đã tự commit."""
-    from logistics_ext.services import accounts
-    from logistics_ext.services.notifications import notify, notification_queue
+    from logistics_ext.services.authentication import service as accounts
+    from logistics_ext.services.shared.notifications import notify, notification_queue
 
     user = accounts.create_user(db, username="kh_ok", password="12345678", role="customer", full_name="KH OK")
     notify(db, user["user_id"], "test", "tiêu đề", "nội dung")
@@ -96,7 +96,7 @@ def test_create_order_request_does_not_block_on_notification_delivery(client, wo
     import time
 
     from logistics_ext.core import queue as queue_module
-    from logistics_ext.services import notifications as notifications_module
+    from logistics_ext.services.shared import notifications as notifications_module
 
     # Thay bằng hàng đợi "giao" chậm hơn để chứng minh request không bị kẹt lại chờ.
     original_queue = notifications_module.notification_queue

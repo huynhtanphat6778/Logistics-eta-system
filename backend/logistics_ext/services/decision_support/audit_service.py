@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from ..core.db import ExtDB, now_iso
+from ...core.db import ExtDB, now_iso
 
 
 def record(db: ExtDB, actor_user_id: Optional[int], action: str, entity_type: str,

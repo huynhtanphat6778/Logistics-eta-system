@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends
 
 from ..core.db import ExtDB
-from ..services import audit as audit_service
+from ..services.decision_support import audit_service
 from .deps import STAFF, db_dep, require
 
 router = APIRouter()

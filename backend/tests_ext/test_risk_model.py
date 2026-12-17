@@ -92,7 +92,7 @@ def test_train_save_load_roundtrip(enabled, monkeypatch, tmp_path):
 
 def test_tracking_uses_quantile_level_only_when_enabled(monkeypatch):
     from types import SimpleNamespace
-    from logistics_ext.services import tracking
+    from logistics_ext.services.tracking import service as tracking
     resp = SimpleNamespace(delay_risk="on_time", updated_eta_min=10.0, remaining_distance_km=3.0, traffic_delay_warning=False)
     route = {"stops": [{"status": "PENDING", "order_code": "A"}, {"status": "PENDING", "order_code": "B"},
                        {"status": "COMPLETED", "order_code": "C"}]}

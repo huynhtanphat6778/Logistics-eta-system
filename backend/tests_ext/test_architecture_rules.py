@@ -1,8 +1,12 @@
 """Test kiến trúc (audit 12/2026, Phase 3/5 — docs/architecture/module-dependencies.md mục 3):
-chặn việc services/*.py quay lại import thẳng từ app/ hoặc backend/src/ thay vì đi qua
+chặn việc services/**/*.py quay lại import thẳng từ app/ hoặc backend/src/ thay vì đi qua
 adapters/legacy_eta.py — đúng vi phạm đã dọn ở Phase 3.1 (F-01/F-02). Test này không kiểm tra
 hành vi, chỉ kiểm tra QUY TẮC import tĩnh (đọc AST, không chạy code), để quy tắc "chỉ adapters/
-được import app/src" không bị vi phạm lại trong tương lai mà không ai để ý."""
+được import app/src" không bị vi phạm lại trong tương lai mà không ai để ý.
+
+audit 12/2026 (Phase 4): sau khi tách `services/` thành các domain package con (`services/<domain>/
+<file>.py`), đổi `glob("*.py")` -> `rglob("*.py")` để vẫn quét được mọi file service dù đã nằm
+trong thư mục con; quy tắc không đổi."""
 
 import ast
 import pathlib
@@ -37,7 +41,13 @@ def _forbidden_imports(path: pathlib.Path) -> list:
     return found
 
 
-@pytest.mark.parametrize("path", sorted(_SERVICES_DIR.glob("*.py")), ids=lambda p: p.name)
+def _service_files():
+    # Đệ quy để quét cả file nằm trong domain package con (services/<domain>/*.py); loại trừ
+    # __init__.py (hầu hết rỗng, không có gì để kiểm) để tên test ngắn gọn, dễ đọc hơn.
+    return sorted(p for p in _SERVICES_DIR.rglob("*.py") if p.name != "__init__.py")
+
+
+@pytest.mark.parametrize("path", _service_files(), ids=lambda p: str(p.relative_to(_SERVICES_DIR)))
 def test_services_only_import_app_or_src_via_adapters(path: pathlib.Path):
     violations = _forbidden_imports(path)
     assert not violations, (

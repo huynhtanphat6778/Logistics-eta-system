@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 
 from ..core.db import ExtDB
 from ..schemas.zones import ZoneCreateIn, ZoneUpdateIn
-from ..services import zones as zones_service
+from ..services.fleet_management import zones_service
 from .deps import STAFF, db_dep, guard, require
 
 router = APIRouter()

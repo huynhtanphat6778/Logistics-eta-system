@@ -35,7 +35,7 @@ import json
 import logging
 from typing import Any, Dict, List, Optional
 
-from ..adapters import legacy_eta as legacy
+from ...adapters import legacy_eta as legacy
 # audit 12/2026 (Phase 3.1, F-01/F-02): trước đây import thẳng từ app.services.multistop_optimizer/
 # osrm_client, và từ delay_risk_detector/trip_tracker/osm.routing.osrm_config (các module nằm
 # trong backend/src/, chỉ "thấy" được nhờ app/__init__.py đã âm thầm thêm vào sys.path trước đó —
@@ -43,17 +43,17 @@ from ..adapters import legacy_eta as legacy
 # DUY NHẤT được phép import app/src), không đổi hành vi, chỉ đổi nơi import. Việc này cũng gộp
 # luôn phụ thuộc ngầm F-02 vào nơi đã có chủ đích import app/ trước (main.py), không còn dựa vào
 # tác dụng phụ sys.path nữa.
-from ..adapters.legacy_eta import (
+from ...adapters.legacy_eta import (
     AlertConfig, CostConfig, GeoStop, OrderProgress, OsrmClient, OsrmConfig, OsrmError, ReoptConfig,
     Stop, assess, decide_reoptimization, distance_to_segment_m, evaluate_order, matrices_from_osrm,
     osrm_base_url, osrm_timeout_s, replan,
 )
-from ..core import config
-from ..core.db import ExtDB, now_iso
-from ..core.errors import ExtError
-from . import audit
-from .notifications import notify_staff
-from .routes import apply_stop_sequence
+from ...core import config
+from ...core.db import ExtDB, now_iso
+from ...core.errors import ExtError
+from ..decision_support import audit_service as audit
+from ..shared.notifications import notify_staff
+from .routes_service import apply_stop_sequence
 
 logger = logging.getLogger("logistics_ext")
 

@@ -9,9 +9,9 @@ riêng (xem core/queue.py) — request tạo thông báo không phải đợi b�
 import os
 from typing import Any, Dict, List, Optional
 
-from ..core.db import ExtDB, now_iso
-from ..core.errors import ExtError
-from ..core.queue import BackgroundQueue
+from ...core.db import ExtDB, now_iso
+from ...core.errors import ExtError
+from ...core.queue import BackgroundQueue
 
 _DELIVERY_DELAY_S = float(os.environ.get("EXT_NOTIFY_QUEUE_DELAY_S", "0.05"))
 notification_queue = BackgroundQueue(delay_s=_DELIVERY_DELAY_S)

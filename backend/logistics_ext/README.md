@@ -27,10 +27,18 @@ uvicorn logistics_ext.main:app --port 8000
 logistics_ext/
   core/       config, errors, db (13 bảng), security      <- không phụ thuộc tầng khác
   adapters/   legacy_eta.py                               <- DUY NHẤT nơi import từ app/ (hệ thống ETA cũ)
-  services/   lifecycle, notifications, accounts, orders, alerts, routes, tracking   <- nghiệp vụ
+  services/   nghiệp vụ, tách theo domain (audit 12/2026, Phase 4):
+                shared/              lifecycle, notifications, idempotency (dùng chung liên domain)
+                authentication/      service.py            (đăng ký/đăng nhập/token/khách hàng)
+                fleet_management/    vehicles_service, zones_service, shipper_profile_service
+                shipment_management/ orders_service
+                route_optimization/ routes_service, reopt_service, vrp_service
+                tracking/            service.py
+                risk_management/    alerts_service, exceptions_service
+                decision_support/   simulation_service, audit_service
   schemas/    Pydantic request/response
   api/        router FastAPI, mỏng: kiểm quyền + gọi services
-  web/        index.html, app.js, styles.css
+  web/        index.html + login.js (đăng nhập) và staff/shipper/customer.html + .js riêng theo vai trò, common.js dùng chung
   main.py     app = app cũ + router /ext/api + giao diện /ext
 ```
 Quy tắc phụ thuộc: `api -> services -> (core, adapters)`; `adapters` mới được gọi `app/`. Đổi tên/chữ ký hàm của hệ thống cũ chỉ cần sửa `adapters/legacy_eta.py`.

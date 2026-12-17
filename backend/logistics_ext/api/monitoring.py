@@ -3,9 +3,9 @@
 from fastapi import APIRouter, Depends
 
 from ..core.db import ExtDB
-from ..services import alerts as alerts_service
-from ..services import notifications as notifications_service
-from ..services import routes as routes_service
+from ..services.risk_management import alerts_service
+from ..services.route_optimization import routes_service
+from ..services.shared import notifications as notifications_service
 from .deps import STAFF, current_user, db_dep, guard, require
 
 router = APIRouter()
