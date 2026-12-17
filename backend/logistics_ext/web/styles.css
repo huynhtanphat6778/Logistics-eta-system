@@ -100,6 +100,11 @@ button.danger { background:var(--bad); color:#fff; } button.small { padding:6px 
 .diagram { width:100%; height:auto; background:var(--card); border:1px solid var(--line); border-radius:12px; }
 .diagram text { fill:var(--ink); font-size:11px; font-family:inherit; }
 .empty { color:var(--muted); padding:18px 0; text-align:center; font-size:13.5px; }
+details.whatif { margin-top:10px; }
+details.whatif summary { cursor:pointer; font-weight:700; font-size:13.5px; list-style:none; }
+details.whatif summary::-webkit-details-marker { display:none; }
+details.whatif summary::before { content:"▸ "; }
+details.whatif[open] summary::before { content:"▾ "; }
 dialog { border:1px solid var(--line); border-radius:16px; background:var(--card); color:var(--ink); max-width:420px; width:calc(100% - 32px); box-shadow:var(--shadow-lg); }
 dialog::backdrop { background:rgba(26,22,14,.45); }
 #msg { position:fixed; right:18px; bottom:18px; max-width:340px; padding:11px 16px; border-radius:11px; background:var(--ink); color:var(--bg); display:none; z-index:30; box-shadow:var(--shadow-lg); font-weight:600; font-size:13.5px; }
