@@ -984,6 +984,24 @@ def test_apply_simulation_remove_order_updates_route_stops_and_legacy_trip(clien
     assert _trip_stop_codes(trip_id, "PENDING") == [a["order_code"]]
 
 
+def test_apply_simulation_remove_order_last_stop_cancels_whole_route(client, world):
+    """audit 12/2026: gỡ điểm PENDING cuối cùng -> không còn gì để giao -> cả tuyến chuyển
+    CANCELLED và xe (shipper) trả về AVAILABLE, khớp hệt cách orders.cancel_assigned_stop xử lý
+    trường hợp này (nhất quán giữa 2 luồng hủy đơn đã phân công, theo quyết định của người dùng)."""
+    a = confirmed(client, world, lat=10.7800, lng=106.7020, name="A")
+    rid = make_route(client, world, [a], optimize=False)["route_id"]
+    shipper_id = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()["shipper_id"]
+
+    r = client.post(f"{API}/routes/{rid}/simulate/apply", headers=world["nv1"],
+                    json={"scenario": "remove_order", "remove_order_id": a["order_id"]})
+    assert r.status_code == 200, r.text
+    route = r.json()
+    assert route["status"] == "CANCELLED"
+    assert client.get(f"{API}/orders/{a['order_id']}", headers=world["nv1"]).json()["status"] == "CANCELLED"
+    shippers = client.get(f"{API}/shippers", headers=world["nv1"]).json()
+    assert next(s for s in shippers if s["shipper_id"] == shipper_id)["status"] == "AVAILABLE"
+
+
 def test_apply_simulation_remove_order_rejects_route_already_in_progress(client, world):
     a = confirmed(client, world, lat=10.779, lng=106.702)
     b = confirmed(client, world, user="kh2", lat=10.783, lng=106.705)

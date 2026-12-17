@@ -213,8 +213,9 @@ def apply_simulation(db: ExtDB, user: Dict[str, Any], route_id: int, *, scenario
         target = next((s for s in pending if s["order_id"] == remove_order_id), None)
         if not target:
             raise ExtError(404, "Đơn này không ở trạng thái chờ giao trên tuyến")
-        if len(pending) <= 1:
-            raise ExtError(409, "Đây là điểm cuối cùng còn lại, không thể gỡ")
+        # audit 12/2026: trước đây chặn gỡ điểm PENDING cuối cùng (409). Theo yêu cầu, cho phép
+        # giống hệt orders.cancel_assigned_stop — gỡ điểm cuối thì coi như hủy luôn cả tuyến
+        # (route -> CANCELLED, xe rảnh lại AVAILABLE), nhất quán giữa 2 luồng hủy đơn đã có.
         with db.tx():
             # Đánh dấu CANCELLED, không xoá hẳn — giữ lịch sử, giống hệt cách orders.cancel_order/
             # cancel_assigned_stop đã làm cho việc huỷ đơn đã phân công từ trước tới giờ. Không
@@ -226,6 +227,12 @@ def apply_simulation(db: ExtDB, user: Dict[str, Any], route_id: int, *, scenario
             set_order_status(db, remove_order_id, "CANCELLED", user["user_id"],
                              "Gỡ khỏi tuyến (áp dụng kết quả mô phỏng what-if)")
             legacy.mark_trip_stop(route["trip_id"], target["order_code"], "CANCELLED")
+            if len(pending) <= 1:
+                # Vừa gỡ điểm PENDING cuối cùng -> không còn gì để giao -> hủy cả tuyến, trả xe
+                # về rảnh, khớp đúng cách cancel_assigned_stop xử lý trường hợp này.
+                db.execute("UPDATE routes SET status = 'CANCELLED' WHERE route_id = ?", (route_id,))
+                db.execute("UPDATE shippers SET status = 'AVAILABLE' WHERE shipper_id = "
+                           "(SELECT shipper_id FROM routes WHERE route_id = ?)", (route_id,))
             notify(db, order_customer_user(db, remove_order_id), "STATUS_UPDATE", "Đơn hàng đã bị hủy",
                    f"Đơn {target['order_code']} đã bị hủy.", remove_order_id)
             audit.record(db, user["user_id"], "SIMULATION_APPLIED", "route", route_id,
