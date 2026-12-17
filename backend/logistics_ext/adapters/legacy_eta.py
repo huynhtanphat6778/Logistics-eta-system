@@ -13,6 +13,22 @@ from app.schemas.gps import GpsIngestRequest
 from app.services.realtime_eta_service import parse_timestamp  # noqa: F401  (xuất lại cho các service)
 from app.services.trip_state_service import trip_state_service
 
+# audit 12/2026 (Phase 3.1, F-01 phase-01-architecture-audit.md): trước đây services/simulation.py,
+# services/reopt.py và services/zones.py mỗi file tự import thẳng từ app/ và backend/src/ (bỏ qua
+# file này) — vi phạm chính quy tắc "chỉ gọi app/ qua adapters/" mà dự án tự đặt ra: nếu chữ ký của
+# multistop_optimizer/osrm_client/delay_risk_detector/trip_tracker/route_selector đổi, phải sửa ở
+# nhiều nơi thay vì một. Dưới đây CHỈ re-export lại (không đổi hành vi, không viết wrapper) để 3
+# file service đó đổi sang `from ..adapters.legacy_eta import ...` — tập trung một chỗ duy nhất.
+# noqa F401 cho toàn khối: các tên này không dùng trực tiếp trong file này, chỉ để nơi khác import.
+from app.services.multistop_optimizer import (  # noqa: F401
+    CostConfig, GeoStop, NoFeasibleOrderError, Stop, evaluate_order, matrices_from_osrm, optimize, replan,
+)
+from app.services.osrm_client import OsrmClient, OsrmConfig, OsrmError  # noqa: F401
+from app.services.route_selector import calculate_haversine_distance  # noqa: F401
+from delay_risk_detector import AlertConfig, OrderProgress, ReoptConfig, assess, decide_reoptimization  # noqa: F401
+from osm.routing.osrm_config import osrm_base_url, osrm_timeout_s  # noqa: F401
+from trip_tracker import distance_to_segment_m  # noqa: F401
+
 from ..core.config import MAX_OPTIMIZE_STOPS
 from ..core.errors import ExtError
 

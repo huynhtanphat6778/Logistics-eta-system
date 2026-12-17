@@ -1,6 +1,6 @@
 """Tài khoản, đăng nhập và hồ sơ khách hàng."""
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from ..core import security
 from ..core.config import MIN_PASSWORD_LEN, USERNAME_RE
@@ -160,3 +160,23 @@ def update_customer(db: ExtDB, user_id: int, *, full_name=None, phone=None, addr
         db.execute("UPDATE customers SET address = COALESCE(?, address), lat = COALESCE(?, lat), lng = COALESCE(?, lng) "
                    "WHERE user_id = ?", (address, lat, lng, user_id))
     return public_user(db, user_id)
+
+
+# audit 12/2026 (Phase 3.1, F-03): 3 hàm dưới đây chuyển từ api/auth.py (chạy thẳng db.all(...) ở
+# router) vào đây, đúng quy ước tầng "api/ không viết SQL, chỉ gọi 1 service". Không đổi hành vi —
+# chỉ đổi nơi chứa câu SQL.
+def list_all_users(db: ExtDB) -> List[Dict[str, Any]]:
+    rows = db.all("SELECT user_id FROM users ORDER BY user_id")
+    return [public_user(db, r["user_id"]) for r in rows]
+
+
+def list_customers(db: ExtDB) -> List[Dict[str, Any]]:
+    rows = db.all("SELECT u.user_id FROM users u JOIN customers c ON c.user_id = u.user_id ORDER BY u.user_id")
+    return [public_user(db, r["user_id"]) for r in rows]
+
+
+def list_shippers(db: ExtDB, include_locked: bool = False) -> List[Dict[str, Any]]:
+    where = "" if include_locked else "WHERE u.is_active = 1"
+    return db.all(
+        f"SELECT s.shipper_id, s.vehicle_id, s.status, u.full_name, u.phone, u.is_active FROM shippers s "
+        f"JOIN users u ON u.user_id = s.user_id {where} ORDER BY s.shipper_id")

@@ -46,14 +46,12 @@ def create_staff_user(body: StaffUserIn, user=Depends(require("admin")), db: Ext
 
 @router.get("/users", summary="Admin xem danh sách tài khoản")
 def list_users(user=Depends(require("admin")), db: ExtDB = Depends(db_dep)):
-    rows = db.all("SELECT user_id FROM users ORDER BY user_id")
-    return [accounts.public_user(db, r["user_id"]) for r in rows]
+    return guard(accounts.list_all_users, db)
 
 
 @router.get("/customers", summary="Nhân viên xem danh sách khách hàng")
 def list_customers(user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    rows = db.all("SELECT u.user_id FROM users u JOIN customers c ON c.user_id = u.user_id ORDER BY u.user_id")
-    return [accounts.public_user(db, r["user_id"]) for r in rows]
+    return guard(accounts.list_customers, db)
 
 
 @router.put("/customers/me", summary="Khách hàng cập nhật thông tin và địa chỉ mặc định")
@@ -63,10 +61,7 @@ def update_me(body: CustomerUpdateIn, user=Depends(require("customer")), db: Ext
 
 @router.get("/shippers", summary="Nhân viên xem danh sách shipper (mặc định chỉ tài khoản đang hoạt động)")
 def list_shippers(include_locked: bool = False, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    where = "" if include_locked else "WHERE u.is_active = 1"
-    return db.all(
-        f"SELECT s.shipper_id, s.vehicle_id, s.status, u.full_name, u.phone, u.is_active FROM shippers s "
-        f"JOIN users u ON u.user_id = s.user_id {where} ORDER BY s.shipper_id")
+    return guard(accounts.list_shippers, db, include_locked)
 
 
 @router.put("/shippers/{shipper_id}", summary="Nhân viên sửa hồ sơ shipper")

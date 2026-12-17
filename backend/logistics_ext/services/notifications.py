@@ -28,7 +28,12 @@ def notify(db: ExtDB, user_id: int, ntype: str, title: str, message: str, order_
         (user_id, ntype, title, message, order_id, now_iso()),
     )
     notification_id = cur.lastrowid
-    notification_queue.enqueue(_deliver, db, notification_id)
+    # audit 12/2026 (Phase 3.2, F-04): trước đây gọi notification_queue.enqueue(...) ngay tại đây —
+    # nếu notify() được gọi bên trong một db.tx() đang mở mà sau đó rollback, job giao thông báo
+    # này vẫn chạy dù dòng INSERT ở trên đã bị hoàn tác. db.after_commit() hoãn việc enqueue tới
+    # sau khi transaction hiện tại (nếu có) commit thành công; nếu không có tx() nào đang mở thì
+    # chạy ngay (hành vi cũ, vẫn đúng vì khi đó INSERT ở trên đã tự commit).
+    db.after_commit(lambda: notification_queue.enqueue(_deliver, db, notification_id))
     return notification_id
 
 

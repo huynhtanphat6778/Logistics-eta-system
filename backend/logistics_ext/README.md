@@ -13,6 +13,12 @@ export EXT_ADMIN_USER=admin EXT_ADMIN_PASSWORD='đặt-mật-khẩu-của-bạn'
 export EXT_SECRET='chuỗi-bí-mật-dài'        # khóa ký token; bỏ trống = sinh ngẫu nhiên mỗi lần chạy
 uvicorn logistics_ext.main:app --port 8000
 ```
+> **Lưu ý vận hành (audit 12/2026, F-05)**: không đặt mặc định cố định cho `EXT_SECRET` là **đúng**
+> về bảo mật (tránh lỗi hardcode secret phổ biến) — nhưng nếu bỏ trống, mỗi lần tiến trình khởi
+> động lại (restart) sẽ sinh khóa ngẫu nhiên mới, làm **mọi token cũ mất hiệu lực ngay lập tức**
+> (toàn bộ người dùng bị đăng xuất). Không ảnh hưởng khi chạy test/CI (mỗi lần chạy test là 1 tiến
+> trình mới). Nếu triển khai demo/production chạy dài ngày, **đặt `EXT_SECRET` cố định** trong môi
+> trường (`.env`) để không bị đăng xuất hàng loạt mỗi khi restart.
 - Giao diện: http://127.0.0.1:8000/ext/ — API: http://127.0.0.1:8000/docs (nhóm "Mở rộng").
 - Hệ thống cũ vẫn chạy bình thường ở `/api/v1/...`; chạy `uvicorn app.main:app` như trước nếu không cần phần mở rộng.
 

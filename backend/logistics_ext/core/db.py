@@ -3,15 +3,18 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 DEFAULT_DB = Path(__file__).resolve().parent / "data" / "logistics_ext.db"
+
+_logger = logging.getLogger("logistics_ext")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS roles (
@@ -248,6 +251,9 @@ class ExtDB:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.path = path
         self._lock = threading.RLock()
+        # audit 12/2026 (Phase 3.2, F-04): None = hiện không ở trong db.tx(); là list khi có 1
+        # tx() đang mở, để after_commit() biết nên hoãn callback tới sau COMMIT hay chạy ngay.
+        self._pending_after_commit: Optional[List[Callable[[], None]]] = None
         self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
@@ -265,16 +271,42 @@ class ExtDB:
 
     @contextmanager
     def tx(self):
-        """Giao dịch nguyên tử: lỗi thì hoàn tác toàn bộ."""
+        """Giao dịch nguyên tử: lỗi thì hoàn tác toàn bộ.
+
+        audit 12/2026 (Phase 3.2, F-04): bất kỳ callback nào đăng ký qua after_commit() trong lúc
+        tx() này đang mở chỉ thực sự chạy SAU KHI COMMIT thành công (không chạy nếu rollback) — xử
+        lý cho giới hạn đã biết ở core/queue.py (enqueue trước khi transaction commit)."""
+        callbacks: Optional[List[Callable[[], None]]] = None
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
+            self._pending_after_commit = []
             try:
                 yield self
             except BaseException:
                 self._conn.execute("ROLLBACK")
+                self._pending_after_commit = None
                 raise
             else:
                 self._conn.execute("COMMIT")
+                callbacks, self._pending_after_commit = self._pending_after_commit, None
+        # Chạy callback SAU KHI đã nhả self._lock (ngoài khối `with` trên), để job nền (vd. hàng
+        # đợi thông báo) không bị chặn bởi lock này nếu bản thân nó cũng cần dùng tới ExtDB.
+        for cb in callbacks or ():
+            try:
+                cb()
+            except Exception:
+                _logger.exception("Lỗi khi chạy after_commit callback")
+
+    def after_commit(self, fn: Callable[[], None]) -> None:
+        """Đăng ký `fn` để chạy sau khi transaction hiện tại (nếu có) commit thành công — dùng cho
+        việc có hiệu ứng phụ ngoài DB (vd. đẩy job vào hàng đợi nền) mà không được phép xảy ra nếu
+        transaction đang viết dữ liệu liên quan bị rollback. Nếu không có db.tx() nào đang mở
+        (mỗi `execute()` tự commit ngay trong SQLite), chạy `fn()` ngay lập tức."""
+        with self._lock:
+            if self._pending_after_commit is not None:
+                self._pending_after_commit.append(fn)
+                return
+        fn()
 
     def execute(self, sql: str, params: Iterable[Any] = ()) -> sqlite3.Cursor:
         with self._lock:

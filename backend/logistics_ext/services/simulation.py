@@ -37,12 +37,14 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from app.services.multistop_optimizer import (CostConfig, GeoStop, NoFeasibleOrderError, Stop, evaluate_order,
-                                               matrices_from_osrm, optimize)
-from app.services.osrm_client import OsrmClient, OsrmConfig, OsrmError
-from osm.routing.osrm_config import osrm_base_url, osrm_timeout_s
-
 from ..adapters import legacy_eta as legacy
+# audit 12/2026 (Phase 3.1, F-01): trước đây import thẳng từ app.services.multistop_optimizer/
+# osrm_client/osm.routing.osrm_config — đổi sang qua adapters/legacy_eta.py (chỗ DUY NHẤT được
+# phép import app/), không đổi hành vi, chỉ đổi nơi import.
+from ..adapters.legacy_eta import (
+    CostConfig, GeoStop, NoFeasibleOrderError, OsrmClient, OsrmConfig, OsrmError, Stop,
+    evaluate_order, matrices_from_osrm, optimize, osrm_base_url, osrm_timeout_s,
+)
 from ..core.db import ExtDB
 from ..core.errors import ExtError
 from . import audit
