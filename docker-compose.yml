@@ -1,0 +1,31 @@
+# audit 12/2026 (Phase Docker): docker-compose cho CHÍNH ứng dụng (backend + frontend build sẵn,
+# phục vụ trên 1 cổng duy nhất — giống start.sh/start.ps1 chạy cục bộ). Khác với
+# osrm/docker-compose.yml vốn chỉ chạy máy chủ định tuyến OSRM riêng (tuỳ chọn, cần tải dữ liệu bản
+# đồ trước — xem osrm/README hoặc osrm/prepare_osrm.*). 2 file docker-compose này độc lập, chạy
+# song song nếu cần cả hai: `docker compose up -d` (ứng dụng) và
+# `docker compose -f osrm/docker-compose.yml up -d` (OSRM, tuỳ chọn).
+#
+# Chạy:    docker compose up --build
+# Mở:      http://127.0.0.1:8000
+#
+# Tài khoản admin đầu tiên: bỏ comment 2 dòng EXT_ADMIN_USER/EXT_ADMIN_PASSWORD bên dưới trước khi
+# `docker compose up` lần đầu (đúng quy tắc đã chốt ở PR #34: không có tài khoản mặc định).
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      # - EXT_ADMIN_USER=admin
+      # - EXT_ADMIN_PASSWORD=doi-mat-khau-nay
+      - EXT_SECRET=${EXT_SECRET:-}
+    volumes:
+      # Giữ CSDL sqlite qua các lần `docker compose down/up` (mặc định sẽ mất nếu không mount).
+      - ext-db:/app/backend/logistics_ext/core/data
+    restart: unless-stopped
+
+volumes:
+  ext-db:
