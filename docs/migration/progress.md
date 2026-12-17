@@ -58,6 +58,40 @@ dùng.
 Nếu trong tương lai `app/`, `src/`, `eta_model/`, `data/`, `gps_data/` hoặc `frontend/` (vùng bảo
 vệ) cần thay đổi, vẫn áp dụng quy tắc cũ: phải hỏi và được phê duyệt riêng, từng thay đổi cụ thể.
 
-Cập nhật lần cuối: 2026-12-17, sau khi hoàn thành Phase 0-2 (đọc/audit), Phase 3+5 (triển khai
+## Phase bổ sung (2026-12-18) — 4 mục còn thiếu so với "kết quả cuối cùng mong muốn" ban đầu
+
+Sau khi Phase 0-6 khép lại, người dùng chọn làm tiếp 4 mục còn lại trong mô tả "kết quả cuối cùng
+mong muốn" ban đầu (ML tách biệt, Docker, monitoring, test hồi quy) mà trước đó chưa từng được đưa
+vào phase nào để duyệt riêng:
+
+- **ML**: `logistics_ext/ml/risk_model.py` (1 file, 78 dòng) tách thành gói `ml/risk_model/` gồm
+  `data.py` (vị trí file model + bật/tắt), `preprocessing.py` (tập đặc trưng + dựng hàng đặc
+  trưng), `model.py` (huấn luyện + nạp có cache), `inference.py` (quyết định mức rủi ro lúc
+  runtime). `__init__.py` giữ vai trò mặt tiền tương thích ngược — không nơi gọi nào (
+  `tracking/service.py`, `tests_ext/test_risk_model.py`) phải sửa.
+- **Monitoring**: thêm `GET /ext/api/health` (công khai, không cần đăng nhập) — kiểm tra DB, hàng
+  đợi thông báo, trạng thái model rủi ro trễ; trả 503 nếu có phần lỗi thay vì chỉ "ok" tĩnh như
+  `/health` gốc ở `app/main.py`. Logging có cấu trúc đã có sẵn từ `app/main.py`
+  (`logging.basicConfig`), không cần cấu hình thêm. Không dùng Prometheus/Grafana — đúng khuyến
+  nghị audit cho quy mô đồ án.
+- **Test hồi quy**: `tests_ext/test_regression.py` — pin cứng kết quả của 3 phép tính "dễ âm thầm
+  đổi": khoảng cách Haversine, phát hiện vi phạm khu vực cấm (zones), ngưỡng quyết định rủi ro trễ
+  theo phân vị. Không viết test hồi quy cho route optimization qua OSRM thật (cần mạng, không ổn
+  định để snapshot trong CI).
+- **Docker**: `docker/app.Dockerfile` (multi-stage: build frontend bằng Node rồi copy vào image
+  Python) + `docker-compose.yml` ở gốc repo + `.dockerignore`. Build context là gốc repo, không
+  tạo/sửa file nào trong `frontend/` (bảo vệ). Độc lập với `osrm/docker-compose.yml` đã có sẵn
+  (OSRM routing, tuỳ chọn, tải dữ liệu bản đồ riêng). **Lưu ý**: đã kiểm tra cú pháp Dockerfile,
+  `docker compose config`, và sự tồn tại của mọi đường dẫn COPY tham chiếu tới — nhưng KHÔNG build
+  được end-to-end trong môi trường này vì không có quyền truy cập registry Docker Hub (mạng sandbox
+  chỉ cho phép registry gói chuẩn + GitHub). Nên tự build thử (`docker compose up --build`) trước
+  khi coi là dùng được.
+
+Không chạm `app/`, `src/`, `eta_model/`, `data/`, `gps_data/`, `frontend/` nội dung bên trong.
+Kiểm chứng: `pytest tests -q` 372 passed; `pytest tests_ext -q` 120 passed (110 + 2 health + 7
+regression + 1 architecture-guard mới cho `shared/health.py`).
+
+Cập nhật lần cuối: 2026-12-18, sau khi hoàn thành Phase 0-2 (đọc/audit), Phase 3+5 (triển khai
 phạm vi hẹp đã được duyệt), Phase 4 (tách domain packages, người dùng chọn làm dù audit khuyến nghị
-khác), và quyết định cuối cùng không làm Phase 6.
+khác), quyết định cuối cùng không làm Phase 6, và 4 mục bổ sung (ML, monitoring, test hồi quy,
+Docker).

@@ -1,0 +1,27 @@
+# audit 12/2026 (Phase Docker): loại các thứ không cần trong build context để build nhanh hơn và
+# image nhỏ hơn. Không loại eta_model/, osm/, gps_data/, data/ ở gốc repo — backend cần chúng lúc
+# chạy (xem ghi chú trong docker/app.Dockerfile).
+
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/.hypothesis/
+.git/
+.venv/
+venv/
+
+# frontend: node_modules và dist cũ sẽ được cài/build lại trong Dockerfile, không cần copy sẵn
+frontend/node_modules/
+frontend/dist/
+
+# tài liệu/di chuyển/kiểm thử không cần trong image chạy thật
+docs/
+backend/tests/
+backend/tests_ext/
+*.md
+
+# dữ liệu bản đồ OSRM tự tải riêng (xem osrm/docker-compose.yml), không liên quan tới image này
+osrm/data/
+
+# CSDL cục bộ đã có sẵn trên máy (nếu có) — không đóng gói vào image, dùng volume khi chạy
+backend/logistics_ext/core/data/*.db

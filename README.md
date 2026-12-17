@@ -68,6 +68,19 @@ npm run dev                          # http://localhost:5173
 ```
 
 **Cấu hình** (tùy chọn): sao chép `backend/.env.example` thành `backend/.env`.
+
+### Docker (tùy chọn, audit 12/2026)
+
+```bash
+docker compose up --build        # build + chạy, http://127.0.0.1:8000
+```
+Lần đầu chạy, bỏ comment `EXT_ADMIN_USER`/`EXT_ADMIN_PASSWORD` trong `docker-compose.yml` để tạo
+tài khoản admin đầu tiên (không có tài khoản mặc định — xem `backend/logistics_ext/README.md`).
+CSDL sqlite được giữ lại qua các lần `docker compose down`/`up` nhờ volume `ext-db`. OSRM riêng
+(tùy chọn, cần tải dữ liệu bản đồ trước) vẫn chạy tách biệt qua `osrm/docker-compose.yml` như cũ —
+xem `osrm/README.md`.
+
+Chi tiết build (multi-stage: build frontend rồi copy vào image Python) xem `docker/app.Dockerfile`.
 - `OSRM_BASE_URL`: máy chủ OSRM. Mặc định là máy chủ demo công cộng; khi demo nên chạy OSRM riêng (`osrm/README.md`).
 - `OSRM_CACHE_TTL_S`: thời gian giữ cache tuyến OSRM (giây, mặc định `60`). Lưu ý: trong khoảng TTL này, cache có thể trả tuyến cũ khi đường thay đổi đột xuất; đặt `0` để tắt cache.
 - `NOMINATIM_EMAIL`: email liên hệ khi tìm địa chỉ.
