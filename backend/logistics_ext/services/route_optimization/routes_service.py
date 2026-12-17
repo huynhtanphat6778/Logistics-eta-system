@@ -152,7 +152,10 @@ def create_route(db: ExtDB, staff_user_id: int, *, shipper_id: int, order_ids: L
     return get_route(db, route_id)
 
 
-def get_route(db: ExtDB, route_id: int, with_live: bool = True) -> Dict[str, Any]:
+_TRAIL_LIMIT = 40
+
+
+def get_route(db: ExtDB, route_id: int, with_live: bool = True, with_trail: bool = False) -> Dict[str, Any]:
     r = db.one("SELECT r.*, s.vehicle_id, s.user_id AS shipper_user_id, u.full_name AS shipper_name FROM routes r "
                "JOIN shippers s ON s.shipper_id = r.shipper_id JOIN users u ON u.user_id = s.user_id "
                "WHERE r.route_id = ?", (route_id,))
@@ -166,6 +169,12 @@ def get_route(db: ExtDB, route_id: int, with_live: bool = True) -> Dict[str, Any
         if trip:
             r["live"] = {k: trip.get(k) for k in ("status", "last_location", "last_timestamp", "current_eta_min",
                                                  "remaining_distance_km", "delay_risk", "eta_source", "eta_to_last_stop_min")}
+            if with_trail:
+                # Quỹ đạo thực tế xe đã đi (bản đồ tổng quan đội xe) — lấy từ các điểm GPS đã ghi
+                # nhận cho tuyến này, không phải từ trip_state_service (nơi chỉ giữ vị trí mới nhất).
+                r["live"]["trail"] = db.all(
+                    "SELECT lat, lng, recorded_at FROM gps_locations WHERE route_id = ? "
+                    "ORDER BY recorded_at DESC LIMIT ?", (route_id, _TRAIL_LIMIT))[::-1]
     r["open_alerts"] = db.all("SELECT alert_id, order_id, level, eta_min, slack_min, created_at FROM delay_alerts "
                               "WHERE route_id = ? AND status = 'OPEN'", (route_id,))
     return r
@@ -293,5 +302,6 @@ def add_order_to_route(db: ExtDB, user: Dict[str, Any], route_id: int, order_id:
 
 
 def monitor(db: ExtDB) -> List[Dict[str, Any]]:
+    """Dùng cho bản đồ tổng quan đội xe (nhiều xe cùng lúc): kèm quỹ đạo GPS thực tế từng tuyến."""
     rows = db.all("SELECT route_id FROM routes WHERE status IN ('PLANNED','IN_PROGRESS') ORDER BY route_id DESC")
-    return [get_route(db, r["route_id"]) for r in rows]
+    return [get_route(db, r["route_id"], with_trail=True) for r in rows]

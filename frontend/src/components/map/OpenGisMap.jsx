@@ -16,6 +16,7 @@ import MapControls from "./MapControls";
 import { syncRouteLayers } from "./RouteLayer";
 import { syncDeliveryMarkers } from "./DeliveryMarkers";
 import { syncDriverMarker } from "./DriverMarker";
+import { buildFleetRouteFeatures, syncFleetVehicleMarkers } from "./FleetVehicleMarkers";
 
 let protocolRegistered = false;
 function ensureMapLibreSetup() {
@@ -38,6 +39,9 @@ export default function OpenGisMap({
   delayRisk = null,
   driverLocation = null,
   lastTimestamp = null,
+  // Bản đồ tổng quan đội xe (nhiều xe cùng lúc): mảng route trả về từ GET /ext/api/monitor.
+  // Khác với driverLocation (1 xe) ở trên, dùng cho các màn hình giám sát toàn đội xe.
+  routes = null,
   fitPoints = [],
   onSelectRoute = null,
   onMapClick = null,
@@ -48,6 +52,7 @@ export default function OpenGisMap({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markersRef = useRef([]);
+  const fleetMarkersRef = useRef([]);
   const driverRef = useRef({ marker: null, lngLat: null, animId: null });
 
   const [styleId, setStyleId] = useState(defaultStyleId);
@@ -68,6 +73,7 @@ export default function OpenGisMap({
     delayRisk,
     driverLocation,
     lastTimestamp,
+    routes,
     onSelectRoute,
     onMapClick,
   };
@@ -78,7 +84,8 @@ export default function OpenGisMap({
     const data = latestDataRef.current;
 
     if (map.isStyleLoaded()) {
-      syncRouteLayers(map, data.routeFeatures, data.onSelectRoute);
+      const fleetFeatures = data.routes ? buildFleetRouteFeatures(data.routes) : [];
+      syncRouteLayers(map, [...data.routeFeatures, ...fleetFeatures], data.onSelectRoute);
     }
     syncDeliveryMarkers(map, markersRef.current, data.stops, {
       depot: data.depot,
@@ -89,6 +96,9 @@ export default function OpenGisMap({
     });
     const driverRes = syncDriverMarker(map, driverRef, data.driverLocation, data.lastTimestamp);
     setGpsWarning(driverRes.valid ? "" : driverRes.reason);
+    if (data.routes) {
+      syncFleetVehicleMarkers(map, fleetMarkersRef.current, data.routes);
+    }
   };
 
   // Khởi tạo MapLibre GL JS đúng một lần
@@ -157,6 +167,8 @@ export default function OpenGisMap({
       }
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
+      fleetMarkersRef.current.forEach((m) => m.remove());
+      fleetMarkersRef.current = [];
       driverRef.current.marker?.remove();
       driverRef.current.marker = null;
       map.remove();
@@ -183,7 +195,8 @@ export default function OpenGisMap({
   // Cập nhật các lớp GeoJSON & Marker khi dữ liệu thay đổi
   useEffect(() => {
     renderAllOverlays();
-  }, [routeFeatures, stops, depot, origin, destination, nextStopId, delayRisk, driverLocation, lastTimestamp]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeFeatures, stops, depot, origin, destination, nextStopId, delayRisk, driverLocation, lastTimestamp, routes]);
 
   // Tự động căn chỉnh khung nhìn theo khu vực các điểm giao hàng / tuyến đường
   const fitKey = JSON.stringify(fitPoints);

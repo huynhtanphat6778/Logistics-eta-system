@@ -373,6 +373,23 @@ def test_monitor_shows_live_eta(client, world):
     assert client.get(f"{API}/monitor", headers=world["kh1"]).status_code == 403
 
 
+def test_monitor_includes_gps_trail_for_fleet_map(client, world):
+    """Bản đồ tổng quan đội xe (nhiều xe cùng lúc) cần quỹ đạo thực tế, không chỉ vị trí mới nhất."""
+    a = confirmed(client, world, lat=10.8200, lng=106.7400)
+    rid = make_route(client, world, [a])["route_id"]
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009, "timestamp": iso(-20)})
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7780, "lng": 106.7030, "timestamp": iso(-10)})
+    m = client.get(f"{API}/monitor", headers=world["nv1"]).json()
+    trail = m[0]["live"]["trail"]
+    assert len(trail) == 2
+    # Thứ tự cũ -> mới (để vẽ đường đi đúng chiều thời gian)
+    assert trail[0]["lat"] == 10.7769 and trail[1]["lat"] == 10.7780
+    # Route đơn lẻ (/routes/{id}) mặc định KHÔNG kèm trail, tránh query thừa cho nơi không cần
+    single = client.get(f"{API}/routes/{rid}", headers=world["nv1"]).json()
+    assert "trail" not in single.get("live", {})
+
+
 # ------------------------------------------------------------------ giao thất bại và hủy
 def test_failed_delivery_notifies_staff_and_customer(client, world):
     a = confirmed(client, world, lat=10.7790, lng=106.7020)

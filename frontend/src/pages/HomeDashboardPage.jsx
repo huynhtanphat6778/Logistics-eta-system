@@ -11,11 +11,15 @@ import {
   Waypoints,
 } from "lucide-react";
 
+import { useQuery } from "@tanstack/react-query";
+
 import { listTrips } from "@/services/trackingApi";
 import { getTrafficSummary } from "@/services/trafficApi";
 import { getModelMetrics } from "@/services/modelApi";
+import { getFleetMonitor } from "@/services/fleetApi";
 import { MapFrame } from "@/components/common";
 import OpenGisMap from "@/components/map/OpenGisMap";
+import { VEHICLE_STATUS_COLORS } from "@/config/mapConfig";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -339,7 +343,18 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
     setStatusFilter((prev) => (prev === key ? null : key));
   };
 
-  const fleetStops = useMemo(
+  // Nhân viên/quản trị: bản đồ tổng quan đội xe thật (nhiều xe cùng lúc, OpenGIS Việt Nam) —
+  // backend GET /ext/api/monitor chỉ cho phép 2 vai trò này (api/monitoring.py), nên khách hàng/
+  // shipper vẫn thấy bản đồ mạng lưới minh hoạ tĩnh như trước (không đổi hành vi cho họ).
+  const isStaffOrAdmin = user?.role === "staff" || user?.role === "admin";
+  const { data: fleetRoutes = [] } = useQuery({
+    queryKey: ["fleet-monitor"],
+    queryFn: getFleetMonitor,
+    enabled: isStaffOrAdmin,
+    refetchInterval: isStaffOrAdmin ? 12000 : false,
+  });
+
+  const illustrativeFleetStops = useMemo(
     () => [
       { order_id: "Kho Trung tâm Q1", lat: 10.7732, lng: 106.6979, status: "COMPLETED" },
       { order_id: "Hub Bình Thạnh", lat: 10.7948, lng: 106.7219, status: "IN_TRANSIT" },
@@ -348,7 +363,16 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
     ],
     [],
   );
-  const fleetFitPoints = useMemo(() => fleetStops.map((s) => [s.lng, s.lat]), [fleetStops]);
+  const fleetStops = isStaffOrAdmin
+    ? fleetRoutes.flatMap((r) => r.stops || [])
+    : illustrativeFleetStops;
+  const fleetFitPoints = useMemo(() => {
+    if (isStaffOrAdmin) {
+      const pts = fleetRoutes.flatMap((r) => (r.stops || []).map((s) => [Number(s.lng), Number(s.lat)]));
+      return pts.length ? pts : illustrativeFleetStops.map((s) => [s.lng, s.lat]);
+    }
+    return illustrativeFleetStops.map((s) => [s.lng, s.lat]);
+  }, [isStaffOrAdmin, fleetRoutes, illustrativeFleetStops]);
 
   return (
     <div className="space-y-6">
@@ -680,8 +704,14 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
       {/* Row 4: Fleet Overview Map */}
       <Card className="shadow-xs">
         <CardHeader>
-          <CardTitle>Bản đồ tổng quan mạng lưới TP.HCM</CardTitle>
-          <CardDescription>Các điểm trung chuyển chính và hành lang giao hàng đang giám sát</CardDescription>
+          <CardTitle>
+            {isStaffOrAdmin ? "Bản đồ tổng quan đội xe" : "Bản đồ tổng quan mạng lưới TP.HCM"}
+          </CardTitle>
+          <CardDescription>
+            {isStaffOrAdmin
+              ? `${fleetRoutes.length} tuyến đang chạy/chờ xuất phát · vị trí GPS cập nhật mỗi 12 giây`
+              : "Các điểm trung chuyển chính và hành lang giao hàng đang giám sát"}
+          </CardDescription>
           <CardAction>
             <Button variant="outline" size="sm" onClick={() => onNavigate("tracking")}>
               Mở Theo dõi GPS <ArrowRight className="size-3.5" />
@@ -690,8 +720,22 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
         </CardHeader>
         <CardContent>
           <MapFrame className="h-[320px]">
-            <OpenGisMap stops={fleetStops} fitPoints={fleetFitPoints} controlsPosition="bottom-right" />
+            <OpenGisMap
+              stops={fleetStops}
+              fitPoints={fleetFitPoints}
+              routes={isStaffOrAdmin ? fleetRoutes : null}
+              controlsPosition="bottom-right"
+            />
           </MapFrame>
+          {isStaffOrAdmin && (
+            <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+              {Object.values(VEHICLE_STATUS_COLORS).map((v) => (
+                <span key={v.label} className="flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-full" style={{ backgroundColor: v.color }} /> {v.label}
+                </span>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
