@@ -5,17 +5,17 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
-from ..adapters import legacy_eta as legacy
-from ..core.db import ExtDB, now_iso
-from ..core.errors import ExtError
-from ..ml import risk_model
+from ...adapters import legacy_eta as legacy
+from ...core.db import ExtDB, now_iso
+from ...core.errors import ExtError
+from ...ml import risk_model
 import logging
 
-from .alerts import resolve_alerts, update_alert
-from .lifecycle import set_order_status
-from .notifications import notify, order_customer_user
-from . import reopt
-from .routes import finish_route_if_done, get_route, owned_route
+from ..risk_management.alerts_service import resolve_alerts, update_alert
+from ..route_optimization import reopt_service as reopt
+from ..route_optimization.routes_service import finish_route_if_done, get_route, owned_route
+from ..shared.lifecycle import set_order_status
+from ..shared.notifications import notify, order_customer_user
 
 logger = logging.getLogger("logistics_ext")
 

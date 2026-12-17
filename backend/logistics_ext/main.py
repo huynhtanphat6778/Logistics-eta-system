@@ -21,7 +21,7 @@ from app.main import app  # ứng dụng ETA gốc, giữ nguyên
 from .api import router
 from .core.db import get_db
 from .core.errors import ExtError
-from .services import accounts
+from .services.authentication import service as accounts
 
 logger = logging.getLogger("logistics_ext")
 

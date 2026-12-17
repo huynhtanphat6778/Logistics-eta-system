@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, Request
 from ..core.db import ExtDB
 from ..core.ratelimit import login_limiter
 from ..schemas.auth import CustomerUpdateIn, LoginIn, RegisterIn, ShipperUpdateIn, StaffUserIn
-from ..services import accounts
+from ..services.authentication import service as accounts
+from ..services.fleet_management import shipper_profile_service
 from .deps import STAFF, current_user, db_dep, guard, require
 
 router = APIRouter()
@@ -61,39 +62,39 @@ def update_me(body: CustomerUpdateIn, user=Depends(require("customer")), db: Ext
 
 @router.get("/shippers", summary="Nhân viên xem danh sách shipper (mặc định chỉ tài khoản đang hoạt động)")
 def list_shippers(include_locked: bool = False, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    return guard(accounts.list_shippers, db, include_locked)
+    return guard(shipper_profile_service.list_shippers, db, include_locked)
 
 
 @router.put("/shippers/{shipper_id}", summary="Nhân viên sửa hồ sơ shipper")
 def update_shipper(shipper_id: int, body: ShipperUpdateIn, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    return guard(accounts.update_shipper_profile, db, shipper_id, **body.model_dump())
+    return guard(shipper_profile_service.update_shipper_profile, db, shipper_id, **body.model_dump())
 
 
 @router.post("/shippers/{shipper_id}/lock", summary="Khoá tài khoản shipper đang hoạt động (nghỉ việc/vi phạm)")
 def lock_shipper(shipper_id: int, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    return guard(accounts.set_shipper_locked, db, shipper_id, True)
+    return guard(shipper_profile_service.set_shipper_locked, db, shipper_id, True)
 
 
 @router.post("/shippers/{shipper_id}/unlock", summary="Mở khoá lại tài khoản shipper")
 def unlock_shipper(shipper_id: int, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    return guard(accounts.set_shipper_locked, db, shipper_id, False)
+    return guard(shipper_profile_service.set_shipper_locked, db, shipper_id, False)
 
 
 @router.get("/shippers/{shipper_id}/workload", summary="Tuyến đang chạy + thống kê của một shipper")
 def shipper_workload(shipper_id: int, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    return guard(accounts.shipper_workload, db, shipper_id)
+    return guard(shipper_profile_service.shipper_workload, db, shipper_id)
 
 
 @router.get("/shippers/pending", summary="Nhân viên xem danh sách shipper tự đăng ký, đang chờ duyệt")
 def list_pending_shippers(user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    return guard(accounts.list_pending_shippers, db)
+    return guard(shipper_profile_service.list_pending_shippers, db)
 
 
 @router.post("/shippers/{shipper_id}/approve", summary="Nhân viên duyệt shipper tự đăng ký")
 def approve_shipper(shipper_id: int, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    return guard(accounts.approve_shipper, db, shipper_id)
+    return guard(shipper_profile_service.approve_shipper, db, shipper_id)
 
 
 @router.post("/shippers/{shipper_id}/reject", status_code=204, summary="Nhân viên từ chối shipper tự đăng ký")
 def reject_shipper(shipper_id: int, user=Depends(require(*STAFF)), db: ExtDB = Depends(db_dep)):
-    guard(accounts.reject_shipper, db, shipper_id)
+    guard(shipper_profile_service.reject_shipper, db, shipper_id)

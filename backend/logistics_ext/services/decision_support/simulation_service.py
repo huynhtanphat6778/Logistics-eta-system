@@ -37,20 +37,20 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from ..adapters import legacy_eta as legacy
+from ...adapters import legacy_eta as legacy
 # audit 12/2026 (Phase 3.1, F-01): trước đây import thẳng từ app.services.multistop_optimizer/
 # osrm_client/osm.routing.osrm_config — đổi sang qua adapters/legacy_eta.py (chỗ DUY NHẤT được
 # phép import app/), không đổi hành vi, chỉ đổi nơi import.
-from ..adapters.legacy_eta import (
+from ...adapters.legacy_eta import (
     CostConfig, GeoStop, NoFeasibleOrderError, OsrmClient, OsrmConfig, OsrmError, Stop,
     evaluate_order, matrices_from_osrm, optimize, osrm_base_url, osrm_timeout_s,
 )
-from ..core.db import ExtDB
-from ..core.errors import ExtError
-from . import audit
-from .lifecycle import set_order_status
-from .notifications import notify, order_customer_user
-from .routes import _check_capacity, _check_restricted_zones, apply_stop_sequence, get_route
+from ...core.db import ExtDB
+from ...core.errors import ExtError
+from ..route_optimization.routes_service import _check_capacity, _check_restricted_zones, apply_stop_sequence, get_route
+from ..shared.lifecycle import set_order_status
+from ..shared.notifications import notify, order_customer_user
+from . import audit_service as audit
 
 SCENARIOS = ("vehicle_delay", "remove_order", "add_order")
 

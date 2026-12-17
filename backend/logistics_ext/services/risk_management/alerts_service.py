@@ -3,9 +3,9 @@
 from datetime import timedelta
 from typing import Any, Dict, List
 
-from ..adapters import legacy_eta as legacy
-from ..core.db import ExtDB, now_iso
-from .notifications import notify_staff, order_code
+from ...adapters import legacy_eta as legacy
+from ...core.db import ExtDB, now_iso
+from ..shared.notifications import notify_staff, order_code
 
 
 def list_alerts(db: ExtDB, only_open: bool) -> List[Dict[str, Any]]:

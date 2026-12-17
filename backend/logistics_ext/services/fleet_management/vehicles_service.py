@@ -8,8 +8,8 @@ khác phải unassign trước.
 
 from typing import Any, Dict, List, Optional
 
-from ..core.db import ExtDB, now_iso
-from ..core.errors import ExtError
+from ...core.db import ExtDB, now_iso
+from ...core.errors import ExtError
 
 
 def _row_or_404(db: ExtDB, vehicle_id: int) -> Dict[str, Any]:

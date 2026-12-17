@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from ..core.db import ExtDB
 from ..schemas.orders import OrderIn, OrderUpdateIn, ReasonIn
-from ..services import idempotency, orders
+from ..services.shared import idempotency
+from ..services.shipment_management import orders_service as orders
 from .deps import STAFF, current_user, db_dep, guard, require
 
 router = APIRouter()

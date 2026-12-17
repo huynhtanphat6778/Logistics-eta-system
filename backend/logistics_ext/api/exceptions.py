@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 
 from ..core.db import ExtDB
 from ..schemas.exceptions import ExceptionIn
-from ..services import exceptions as exceptions_service
+from ..services.risk_management import exceptions_service
 from .deps import STAFF, db_dep, guard, require
 
 router = APIRouter()

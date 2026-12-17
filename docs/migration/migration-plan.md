@@ -99,7 +99,7 @@ hiện có (code fix nhỏ, không phải tái cấu trúc) — nằm ngoài ph�
 | 3.1 | Dọn import vi phạm adapter (F-01, F-02, F-03) | **LÀM** | S | Thấp |
 | 3.2 | Sửa race condition queue (F-04) | **LÀM** | M | Trung bình |
 | 3.3 | Tài liệu hoá EXT_SECRET + 3 cơ chế rủi ro trễ (F-05, F-07) | **LÀM** | S | — |
-| 4 | Tách `services/` thành domain packages | **KHÔNG LÀM** (trừ khi quy mô tăng 2-3 lần) | L | Trung bình-Cao |
+| 4 | Tách `services/` thành domain packages | **KHÔNG LÀM** (trừ khi quy mô tăng 2-3 lần) — *đã làm 2026-12-17 theo yêu cầu người dùng, xem `docs/migration/progress.md`* | L | Trung bình-Cao |
 | 5 | Test kiến trúc tự động chống import sai | **LÀM** (độc lập với Phase 4) | S | Thấp |
 | 6 | Tổ chức lại frontend/web theo "feature/component" | **KHÔNG LÀM** | — | — |
 

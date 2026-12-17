@@ -14,12 +14,12 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
-from ..core.db import ExtDB, now_iso
-from ..core.errors import ExtError
-from . import audit
-from . import reopt as reopt_service
-from .notifications import notify_staff
-from .routes import get_route
+from ...core.db import ExtDB, now_iso
+from ...core.errors import ExtError
+from ..decision_support import audit_service as audit
+from ..route_optimization import reopt_service
+from ..route_optimization.routes_service import get_route
+from ..shared.notifications import notify_staff
 
 logger = logging.getLogger("logistics_ext")
 

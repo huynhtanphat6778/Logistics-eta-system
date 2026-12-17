@@ -27,7 +27,7 @@ def db():
     from logistics_ext.core.db import reset_db
     d = reset_db(":memory:")
     yield d
-    from logistics_ext.services.notifications import notification_queue
+    from logistics_ext.services.shared.notifications import notification_queue
     notification_queue.wait_until_empty(timeout=2)  # tránh job của test này chạy đè sang DB test sau
     d.close()
 
@@ -59,7 +59,7 @@ def _login(client, username):
 @pytest.fixture()
 def world(client, db):
     """Một admin, một nhân viên, hai shipper, hai khách hàng."""
-    from logistics_ext.services import accounts
+    from logistics_ext.services.authentication import service as accounts
     accounts.create_user(db, username="admin1", password=PASSWORD, role="admin", full_name="Admin")
     admin = _login(client, "admin1")
     for name, role, extra in (("nv1", "staff", {}), ("ship1", "shipper", {"vehicle_id": "TRUCK_A"}),

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from ..core.db import ExtDB
 from ..schemas.vehicles import VehicleAssignIn, VehicleCreateIn, VehicleUpdateIn
-from ..services import vehicles as vehicles_service
+from ..services.fleet_management import vehicles_service
 from .deps import STAFF, db_dep, guard, require
 
 router = APIRouter()

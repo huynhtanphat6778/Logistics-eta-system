@@ -8,7 +8,7 @@ Trạng thái dùng: NOT STARTED / IN PROGRESS / BLOCKED / WAITING FOR APPROVAL 
 | Phase 1 | Audit kiến trúc (9 phát hiện, F-01 → F-08 + F-09 quy tắc phê duyệt) | **COMPLETED** | `phase-01-architecture-audit.md` — không có phát hiện Critical/High |
 | Phase 2 | Thiết kế kiến trúc đích (backend, frontend, dependency, data flow, kế hoạch di trú) | **COMPLETED** | `docs/architecture/*.md`, `migration-plan.md` |
 | Phase 3 | Dọn vi phạm adapter (F-01/F-02/F-03) + race condition queue (F-04) + tài liệu (F-05/F-07) | **COMPLETED** | Người dùng duyệt phạm vi hẹp này (không duyệt Phase 4/6) bằng "tiếp tục" |
-| Phase 4 | Tách `services/` thành domain packages | **WAITING FOR APPROVAL** | Khuyến nghị: KHÔNG làm ở quy mô hiện tại — xem `migration-plan.md` |
+| Phase 4 | Tách `services/` thành domain packages | **COMPLETED** | Người dùng chọn làm dù audit khuyến nghị không làm — xem ghi chú bên dưới |
 | Phase 5 | Test kiến trúc tự động (chặn import sai ra ngoài adapters) | **COMPLETED** | Làm cùng Phase 3 (độc lập với Phase 4) — `tests_ext/test_architecture_rules.py` |
 | Phase 6 | Tổ chức lại `frontend/` hoặc `logistics_ext/web/` theo feature/component | **WAITING FOR APPROVAL** | Khuyến nghị: KHÔNG làm |
 
@@ -28,11 +28,31 @@ Trạng thái dùng: NOT STARTED / IN PROGRESS / BLOCKED / WAITING FOR APPROVAL 
   `services/*.py` import thẳng `app`/`osm`/`delay_risk_detector`/`trip_tracker` trong tương lai.
 - Kiểm chứng: `pytest tests -q` 372 passed; `pytest tests_ext -q` 110 passed (92 cũ + 18 mới).
 
-**Quy tắc bắt buộc cho mọi phase từ Phase 4 trở đi**: không bắt đầu thực hiện cho tới khi người
-dùng phê duyệt rõ ràng bằng lời, từng phase một. Bất kỳ thay đổi nào chạm tới `app/`, `src/`,
-`eta_model/`, `data/`, `gps_data/`, `frontend/` (vùng bảo vệ) cần phê duyệt riêng, từng thay đổi cụ
-thể, không suy luận từ việc phê duyệt một phase nói chung.
+**Chi tiết Phase 4 đã làm** (được người dùng duyệt riêng, sau khi nghe lại chi phí/rủi ro — audit
+vẫn khuyến nghị KHÔNG làm ở quy mô này, nhưng người dùng muốn theo đúng kiến trúc đích mong muốn
+ban đầu):
+- `services/accounts.py` tách thành `services/authentication/service.py` (đăng ký/đăng nhập/token/
+  khách hàng) + `services/fleet_management/shipper_profile_service.py` (hồ sơ shipper) — đúng
+  nhận xét ở `backend-architecture.md` mục 2 (file phục vụ 2 domain).
+- `lifecycle.py`, `notifications.py`, `idempotency.py` chuyển vào `services/shared/` (dùng chung
+  liên domain, không thuộc riêng 1 domain — theo đúng mục 2 của `backend-architecture.md`).
+- 10 file còn lại đổi tên + chuyển vào domain tương ứng (xem cấu trúc trong
+  `backend/logistics_ext/README.md`): `fleet_management` (vehicles_service, zones_service),
+  `shipment_management` (orders_service), `route_optimization` (routes_service, reopt_service,
+  vrp_service), `tracking` (service.py), `risk_management` (alerts_service, exceptions_service),
+  `decision_support` (simulation_service, audit_service).
+- Cập nhật toàn bộ import trong `api/*.py`, `main.py`, `tests_ext/*.py`; `test_architecture_rules.py`
+  đổi `glob` → `rglob` để vẫn quét hết file service dù đã nằm trong thư mục con.
+- Không đổi hành vi API — chỉ đổi vị trí + tên file/import. Không chạm `app/`, `src/`, `frontend/`.
+- Kiểm chứng: `pytest tests -q` 372 passed; `pytest tests_ext -q` 110 passed; coverage
+  `logistics_ext` 93% (≥85% CI yêu cầu).
 
-Cập nhật lần cuối: 2026-12-17, sau khi hoàn thành Phase 0-2 (đọc/audit) và Phase 3+5 (triển khai
-phạm vi hẹp đã được duyệt). Phase 4 và Phase 6 vẫn ở trạng thái chờ duyệt, theo khuyến nghị là
-KHÔNG làm trừ khi quy mô dự án tăng đáng kể.
+**Quy tắc bắt buộc cho Phase 6 (còn lại)**: không bắt đầu thực hiện cho tới khi người dùng phê
+duyệt rõ ràng bằng lời. Bất kỳ thay đổi nào chạm tới `app/`, `src/`, `eta_model/`, `data/`,
+`gps_data/`, `frontend/` (vùng bảo vệ) cần phê duyệt riêng, từng thay đổi cụ thể, không suy luận từ
+việc phê duyệt một phase nói chung.
+
+Cập nhật lần cuối: 2026-12-17, sau khi hoàn thành Phase 0-2 (đọc/audit), Phase 3+5 (triển khai
+phạm vi hẹp đã được duyệt), và Phase 4 (tách domain packages, người dùng chọn làm dù audit khuyến
+nghị khác). Phase 6 vẫn ở trạng thái chờ duyệt, theo khuyến nghị là KHÔNG làm trừ khi quy mô dự án
+tăng đáng kể.
