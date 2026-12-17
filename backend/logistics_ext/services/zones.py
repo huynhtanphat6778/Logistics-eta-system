@@ -10,8 +10,9 @@ route_selector.py — code gốc, chỉ GỌI không sửa) tới tâm vùng, kh
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.services.route_selector import calculate_haversine_distance
-
+# audit 12/2026 (Phase 3.1, F-01): trước đây import thẳng từ app.services.route_selector — đổi
+# sang qua adapters/legacy_eta.py (chỗ DUY NHẤT được phép import app/), không đổi hành vi.
+from ..adapters.legacy_eta import calculate_haversine_distance
 from ..core.db import ExtDB, now_iso
 from ..core.errors import ExtError
 

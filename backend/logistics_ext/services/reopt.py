@@ -35,13 +35,19 @@ import json
 import logging
 from typing import Any, Dict, List, Optional
 
-from app.services.multistop_optimizer import CostConfig, GeoStop, Stop, evaluate_order, matrices_from_osrm, replan
-from app.services.osrm_client import OsrmClient, OsrmConfig, OsrmError
-from delay_risk_detector import AlertConfig, OrderProgress, ReoptConfig, assess, decide_reoptimization
-from osm.routing.osrm_config import osrm_base_url, osrm_timeout_s
-from trip_tracker import distance_to_segment_m
-
 from ..adapters import legacy_eta as legacy
+# audit 12/2026 (Phase 3.1, F-01/F-02): trước đây import thẳng từ app.services.multistop_optimizer/
+# osrm_client, và từ delay_risk_detector/trip_tracker/osm.routing.osrm_config (các module nằm
+# trong backend/src/, chỉ "thấy" được nhờ app/__init__.py đã âm thầm thêm vào sys.path trước đó —
+# một phụ thuộc ngầm không khai báo ở đây, xem F-02) — đổi sang qua adapters/legacy_eta.py (chỗ
+# DUY NHẤT được phép import app/src), không đổi hành vi, chỉ đổi nơi import. Việc này cũng gộp
+# luôn phụ thuộc ngầm F-02 vào nơi đã có chủ đích import app/ trước (main.py), không còn dựa vào
+# tác dụng phụ sys.path nữa.
+from ..adapters.legacy_eta import (
+    AlertConfig, CostConfig, GeoStop, OrderProgress, OsrmClient, OsrmConfig, OsrmError, ReoptConfig,
+    Stop, assess, decide_reoptimization, distance_to_segment_m, evaluate_order, matrices_from_osrm,
+    osrm_base_url, osrm_timeout_s, replan,
+)
 from ..core import config
 from ..core.db import ExtDB, now_iso
 from ..core.errors import ExtError
