@@ -10,7 +10,7 @@ Trạng thái dùng: NOT STARTED / IN PROGRESS / BLOCKED / WAITING FOR APPROVAL 
 | Phase 3 | Dọn vi phạm adapter (F-01/F-02/F-03) + race condition queue (F-04) + tài liệu (F-05/F-07) | **COMPLETED** | Người dùng duyệt phạm vi hẹp này (không duyệt Phase 4/6) bằng "tiếp tục" |
 | Phase 4 | Tách `services/` thành domain packages | **COMPLETED** | Người dùng chọn làm dù audit khuyến nghị không làm — xem ghi chú bên dưới |
 | Phase 5 | Test kiến trúc tự động (chặn import sai ra ngoài adapters) | **COMPLETED** | Làm cùng Phase 3 (độc lập với Phase 4) — `tests_ext/test_architecture_rules.py` |
-| Phase 6 | Tổ chức lại `frontend/` hoặc `logistics_ext/web/` theo feature/component | **WAITING FOR APPROVAL** | Khuyến nghị: KHÔNG làm |
+| Phase 6 | Tổ chức lại `frontend/` hoặc `logistics_ext/web/` theo feature/component | **NOT STARTED** (người dùng quyết định giữ nguyên, 2026-12-17) | Khuyến nghị: KHÔNG làm — người dùng đồng ý |
 
 **Chi tiết Phase 3 đã làm** (chỉ chạm `logistics_ext/` + tài liệu, không chạm `app/`/`src/`/`frontend/`):
 - F-01/F-02: `services/simulation.py`, `services/reopt.py`, `services/zones.py` đổi sang import
@@ -47,12 +47,17 @@ ban đầu):
 - Kiểm chứng: `pytest tests -q` 372 passed; `pytest tests_ext -q` 110 passed; coverage
   `logistics_ext` 93% (≥85% CI yêu cầu).
 
-**Quy tắc bắt buộc cho Phase 6 (còn lại)**: không bắt đầu thực hiện cho tới khi người dùng phê
-duyệt rõ ràng bằng lời. Bất kỳ thay đổi nào chạm tới `app/`, `src/`, `eta_model/`, `data/`,
-`gps_data/`, `frontend/` (vùng bảo vệ) cần phê duyệt riêng, từng thay đổi cụ thể, không suy luận từ
-việc phê duyệt một phase nói chung.
+**Phase 6 — quyết định cuối cùng (2026-12-17)**: sau khi nghe phân tích ưu/nhược (bao gồm cả góc
+nhìn "doanh nghiệp thực tế làm thế nào" — xem thảo luận cùng ngày), người dùng chọn **giữ nguyên**
+cả `frontend/` (page-based, không chuyển feature-based) và `logistics_ext/web/` (vanilla JS theo
+vai trò, không ép cấu trúc modules/components kiểu React) — đúng khuyến nghị của audit. Không có
+thay đổi code nào cho Phase 6. Kế hoạch migration 9 phần (Phase 0-6) coi như đã khép lại: 4/6 phase
+hoàn thành (0, 1, 2, 3+5 gộp chung đợt, và 4), Phase 6 dừng ở "không làm" theo lựa chọn của người
+dùng.
+
+Nếu trong tương lai `app/`, `src/`, `eta_model/`, `data/`, `gps_data/` hoặc `frontend/` (vùng bảo
+vệ) cần thay đổi, vẫn áp dụng quy tắc cũ: phải hỏi và được phê duyệt riêng, từng thay đổi cụ thể.
 
 Cập nhật lần cuối: 2026-12-17, sau khi hoàn thành Phase 0-2 (đọc/audit), Phase 3+5 (triển khai
-phạm vi hẹp đã được duyệt), và Phase 4 (tách domain packages, người dùng chọn làm dù audit khuyến
-nghị khác). Phase 6 vẫn ở trạng thái chờ duyệt, theo khuyến nghị là KHÔNG làm trừ khi quy mô dự án
-tăng đáng kể.
+phạm vi hẹp đã được duyệt), Phase 4 (tách domain packages, người dùng chọn làm dù audit khuyến nghị
+khác), và quyết định cuối cùng không làm Phase 6.
