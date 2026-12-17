@@ -54,3 +54,29 @@ Chạy `--offline` để đo đường ETA dự phòng; đặt `OSRM_BASE_URL` t
 ## Mô hình cảnh báo trễ bằng học máy (tùy chọn)
 Hồi quy phân vị cho cảnh báo trễ, tắt mặc định: `python scripts/train_risk_model.py --offline`, rồi chạy với `EXT_RISK_MODEL=1`.
 Kết quả đo và giới hạn: `docs/danh_gia_ml_dl.md`.
+
+## Bản đồ OpenGIS Việt Nam (12/2026)
+
+Bản đồ (MapLibre GL JS + OpenGIS Việt Nam, `maps.opengis.vn`) đã có sẵn từ trước: cấu hình tập
+trung ở `frontend/src/config/mapConfig.js`, component chính `frontend/src/components/map/OpenGisMap.jsx`
+(4 kiểu bản đồ: tiêu chuẩn/vệ tinh/địa hình/nền tối, vector tile + fallback raster khi lỗi mạng),
+dùng cho theo dõi 1 chuyến (`LiveVehicleMap` → trang "Theo dõi chuyến") và điểm giao hàng.
+
+Bổ sung đợt này — **bản đồ tổng quan đội xe (nhiều xe cùng lúc)**: trang "Trang chủ" (chỉ
+nhân viên/quản trị) giờ gọi `GET /ext/api/monitor` thật (trước đó card này chỉ hiển thị 4 điểm
+tĩnh giả lập) để vẽ vị trí GPS của TẤT CẢ xe đang chạy/chờ xuất phát cùng lúc, với màu phân biệt
+theo trạng thái xe (`frontend/src/config/mapConfig.js#VEHICLE_STATUS_COLORS`):
+đang di chuyển / đang đứng yên / có nguy cơ trễ / chưa xuất phát (suy luận ở tầng hiển thị từ
+`delay_risk` + thời điểm tín hiệu GPS gần nhất — xem `resolveVehicleStatus`), cộng với đường
+phác thảo kho→các điểm giao và quỹ đạo GPS thực tế từng xe
+(`frontend/src/components/map/FleetVehicleMarkers.js`). Backend: `routes_service.get_route()`
+có thêm tham số `with_trail` (mặc định tắt, chỉ bật trong `monitor()`) để kèm theo tối đa 40 điểm
+GPS gần nhất của mỗi tuyến đang chạy.
+
+Khách hàng/shipper vẫn thấy bản đồ mạng lưới minh hoạ tĩnh như trước (không đổi hành vi cho họ) —
+`/ext/api/monitor` chỉ cho phép nhân viên/quản trị gọi.
+
+Nguồn tile: dùng server `maps.opengis.vn` từ xa (không tự host) theo lựa chọn của người dùng.
+Hai file `vietnam.mbtiles`/`vietnam.pmtiles` (bản đồ vector Việt Nam, zoom 3-13, do người dùng
+cung cấp) chỉ được kiểm tra hợp lệ, không được tích hợp vào hệ thống — có thể dùng sau này nếu
+quyết định tự host.

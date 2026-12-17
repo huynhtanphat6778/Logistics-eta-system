@@ -98,6 +98,30 @@ export const DELIVERY_STATUS_COLORS = {
   PENDING: { color: "#6b7280", label: "Chưa thực hiện" },
 };
 
+// Trạng thái hiển thị cho MỘT CHIẾC XE trên bản đồ tổng quan đội xe (nhiều xe cùng lúc) — khác
+// với DELIVERY_STATUS_COLORS vốn là trạng thái của TỪNG ĐIỂM GIAO trong 1 tuyến đang theo dõi.
+export const VEHICLE_STATUS_COLORS = {
+  MOVING: { color: "#2563eb", label: "Đang di chuyển" },
+  IDLE: { color: "#6b7280", label: "Đang đứng yên" },
+  DELAYED: { color: "#dc2626", label: "Có nguy cơ trễ" },
+  PENDING: { color: "#eab308", label: "Chưa xuất phát" },
+};
+
+// Quá bao lâu không có tín hiệu GPS mới thì coi là xe đang đứng yên (không hẳn là mất kết nối —
+// backend không phân biệt rõ 2 trường hợp này, nên suy luận ở tầng hiển thị theo mốc thời gian).
+const IDLE_AFTER_MS = 15 * 60 * 1000;
+
+export function resolveVehicleStatus(route) {
+  const risk = String(route?.live?.delay_risk || "").toLowerCase();
+  if (risk === "at_risk" || risk === "late") return "DELAYED";
+  if (route?.status === "PLANNED") return "PENDING";
+  const lastTs = route?.live?.last_timestamp ? Date.parse(route.live.last_timestamp) : NaN;
+  if (!route?.live?.last_location || Number.isNaN(lastTs) || Date.now() - lastTs > IDLE_AFTER_MS) {
+    return "IDLE";
+  }
+  return "MOVING";
+}
+
 export function isValidLatLng(lat, lng) {
   return (
     typeof lat === "number" &&
