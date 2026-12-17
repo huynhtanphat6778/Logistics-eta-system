@@ -363,9 +363,7 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
     ],
     [],
   );
-  const fleetStops = isStaffOrAdmin
-    ? fleetRoutes.flatMap((r) => r.stops || [])
-    : illustrativeFleetStops;
+  const fleetStops = isStaffOrAdmin ? fleetRoutes.flatMap((r) => r.stops || []) : illustrativeFleetStops;
   const fleetFitPoints = useMemo(() => {
     if (isStaffOrAdmin) {
       const pts = fleetRoutes.flatMap((r) => (r.stops || []).map((s) => [Number(s.lng), Number(s.lat)]));
@@ -704,9 +702,7 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
       {/* Row 4: Fleet Overview Map */}
       <Card className="shadow-xs">
         <CardHeader>
-          <CardTitle>
-            {isStaffOrAdmin ? "Bản đồ tổng quan đội xe" : "Bản đồ tổng quan mạng lưới TP.HCM"}
-          </CardTitle>
+          <CardTitle>{isStaffOrAdmin ? "Bản đồ tổng quan đội xe" : "Bản đồ tổng quan mạng lưới TP.HCM"}</CardTitle>
           <CardDescription>
             {isStaffOrAdmin
               ? `${fleetRoutes.length} tuyến đang chạy/chờ xuất phát · vị trí GPS cập nhật mỗi 12 giây`

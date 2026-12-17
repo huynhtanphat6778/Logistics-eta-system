@@ -195,7 +195,6 @@ export default function OpenGisMap({
   // Cập nhật các lớp GeoJSON & Marker khi dữ liệu thay đổi
   useEffect(() => {
     renderAllOverlays();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeFeatures, stops, depot, origin, destination, nextStopId, delayRisk, driverLocation, lastTimestamp, routes]);
 
   // Tự động căn chỉnh khung nhìn theo khu vực các điểm giao hàng / tuyến đường

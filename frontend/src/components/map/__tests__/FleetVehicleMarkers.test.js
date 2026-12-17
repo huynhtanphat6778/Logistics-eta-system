@@ -33,7 +33,12 @@ describe("syncFleetVehicleMarkers", () => {
   it("chỉ vẽ marker cho xe có vị trí GPS hợp lệ, bỏ qua xe chưa có GPS", () => {
     const registry = [];
     const routes = [
-      { route_id: 1, vehicle_id: "TRUCK_01", status: "IN_PROGRESS", live: { last_location: { lat: 10.77, lng: 106.7 }, delay_risk: "on_time" } },
+      {
+        route_id: 1,
+        vehicle_id: "TRUCK_01",
+        status: "IN_PROGRESS",
+        live: { last_location: { lat: 10.77, lng: 106.7 }, delay_risk: "on_time" },
+      },
       { route_id: 2, vehicle_id: "TRUCK_02", status: "PLANNED", live: null },
     ];
     const result = syncFleetVehicleMarkers(fakeMap, registry, routes);

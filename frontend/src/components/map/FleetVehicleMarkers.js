@@ -104,7 +104,13 @@ export function buildFleetRouteFeatures(routes = []) {
     if (plannedCoords.length > 1) {
       features.push({
         type: "Feature",
-        properties: { route_id: `planned-${route.route_id}`, color: statusInfo.color, width: 3, opacity: 0.55, dashed: true },
+        properties: {
+          route_id: `planned-${route.route_id}`,
+          color: statusInfo.color,
+          width: 3,
+          opacity: 0.55,
+          dashed: true,
+        },
         geometry: { type: "LineString", coordinates: plannedCoords },
       });
     }
@@ -115,7 +121,13 @@ export function buildFleetRouteFeatures(routes = []) {
     if (trail.length > 1) {
       features.push({
         type: "Feature",
-        properties: { route_id: `trail-${route.route_id}`, color: statusInfo.color, width: 4, opacity: 0.9, dashed: false },
+        properties: {
+          route_id: `trail-${route.route_id}`,
+          color: statusInfo.color,
+          width: 4,
+          opacity: 0.9,
+          dashed: false,
+        },
         geometry: { type: "LineString", coordinates: trail },
       });
     }
