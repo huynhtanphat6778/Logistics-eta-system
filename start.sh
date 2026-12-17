@@ -78,10 +78,12 @@ fi
 # mở. Sinh 1 khoá ngẫu nhiên cho lần chạy `start.sh` này (không ghi vào .env, không dùng lại giữa
 # các lần chạy) để tiện phát triển mà không bị tự động đăng xuất liên tục.
 export EXT_SECRET="${EXT_SECRET:-$("$PY" -c 'import secrets; print(secrets.token_hex(32))')}"
-# Tài khoản nhân viên điều phối có sẵn để thử trang "Duyệt shipper" (chỉ tạo nếu chưa có).
-export EXT_STAFF_USER="${EXT_STAFF_USER:-nhanvien}"
-export EXT_STAFF_PASSWORD="${EXT_STAFF_PASSWORD:-nhanvien12345}"
-echo "      Tài khoản nhân viên demo: $EXT_STAFF_USER / $EXT_STAFF_PASSWORD"
+# audit 12/2026: trước đây LUÔN tự tạo tài khoản "nhanvien" (mặc định ngầm) — đổi thành tùy chọn,
+# giống EXT_ADMIN_USER/EXT_ADMIN_PASSWORD bên dưới (môi trường "sạch" chỉ có tài khoản được tạo rõ
+# ràng). Muốn có tài khoản nhân viên demo thì tự đặt 2 biến này TRƯỚC khi chạy start.sh.
+if [ -n "${EXT_STAFF_USER:-}" ] && [ -n "${EXT_STAFF_PASSWORD:-}" ]; then
+  echo "      Tài khoản nhân viên demo: $EXT_STAFF_USER / $EXT_STAFF_PASSWORD"
+fi
 
 if [ "$DEV_MODE" = 0 ]; then
   # Mặc định: 1 local duy nhất. Build frontend một lần rồi để backend tự phục vụ
