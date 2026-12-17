@@ -79,6 +79,56 @@ def mark_trip_stop(trip_id: Optional[str], order_code: str, status: str) -> None
         trip_state_service.save(trip)
 
 
+def append_trip_stop(trip_id: Optional[str], order_code: str, lat: float, lng: float,
+                     deadline: Optional[str]) -> None:
+    """Thêm một điểm PENDING vào CUỐI danh sách điểm của chuyến cũ (audit 12/2026: đơn mới thêm
+    giữa chừng / áp dụng kết quả what-if add_order). Dùng đúng mẫu đã có của mark_trip_stop ở
+    trên: lấy chuyến bằng API công khai, sửa dict trip["stops"] trong bộ nhớ, lưu lại bằng
+    save() — KHÔNG sửa trip_state_service.py. Nếu muốn chèn ở vị trí khác cuối danh sách, gọi
+    reorder_trip_stops() ngay sau. Không raise nếu trip_id không tồn tại/chưa có (im lặng bỏ qua,
+    giống mark_trip_stop — tuyến có thể chưa có chuyến trong hệ thống cũ)."""
+    if not trip_id:
+        return
+    with trip_state_service.trip_lock(trip_id):
+        trip = trip_state_service.get_trip(trip_id)
+        if not trip:
+            return
+        trip["stops"].append({"order_id": order_code, "lat": lat, "lng": lng, "deadline": deadline,
+                              "status": "PENDING"})
+        if trip.get("status") == "COMPLETED":
+            trip["status"] = "IN_TRANSIT"  # vừa có điểm PENDING mới, không thể coi là đã xong nữa
+        trip_state_service.save(trip)
+
+
+def reorder_trip_stops(trip_id: Optional[str], pending_order_codes: List[str]) -> None:
+    """Sắp lại thứ tự các điểm CÒN CHỜ GIAO (PENDING) trong chuyến cũ theo pending_order_codes
+    (audit 12/2026). Vá một lỗ hổng có sẵn: trước PR này, duyệt một đề xuất tính lại tuyến
+    (reopt_suggestions) chỉ đổi thứ tự trong route_stops (DB mở rộng, dùng để HIỂN THỊ) mà KHÔNG
+    đổi thứ tự trong trip["stops"] của hệ thống cũ — nơi process_gps_ping() thực sự dùng để biết
+    điểm PENDING nào là "điểm kế tiếp" khi tự động đánh dấu đã giao theo vị trí GPS. Tức là duyệt
+    một đề xuất chỉ đổi những gì nhân viên THẤY, không đổi cách hệ thống GPS cũ hoạt động — vá ở
+    đây và gọi lại trong services/routes.py (xem apply_stop_sequence) mỗi khi áp dụng một thứ tự
+    mới, thay vì sửa trực tiếp trip_state_service.py.
+
+    Các điểm đã COMPLETED/FAILED giữ nguyên trong danh sách (không bị động tới, thứ tự của chúng
+    không ảnh hưởng gì tới logic trong process_gps_ping), chỉ sắp lại phần PENDING theo
+    pending_order_codes. Nếu tập PENDING hiện tại không khớp pending_order_codes (vd. GPS vừa tự
+    hoàn thành một điểm trong lúc đang tính đề xuất) thì bỏ qua an toàn — không áp đặt một thứ tự
+    đã lỗi thời, giống cách reopt.decide_suggestion đã kiểm tra phía route_stops."""
+    if not trip_id:
+        return
+    with trip_state_service.trip_lock(trip_id):
+        trip = trip_state_service.get_trip(trip_id)
+        if not trip:
+            return
+        pending_by_code = {s["order_id"]: s for s in trip["stops"] if s["status"] == "PENDING"}
+        if sorted(pending_by_code) != sorted(pending_order_codes):
+            return
+        trip["stops"] = [s for s in trip["stops"] if s["status"] != "PENDING"]
+        trip["stops"] += [pending_by_code[c] for c in pending_order_codes]
+        trip_state_service.save(trip)
+
+
 def optimize_sequence(depot: Dict[str, float], orders: List[Dict[str, Any]]) -> Optional[List[str]]:
     """Dùng bộ tối ưu của hệ thống cũ (/routes/multistop). Lỗi hoặc ngoài 2..5 điểm: trả None (giữ thứ tự nhập)."""
     if len(orders) > MAX_OPTIMIZE_STOPS or len(orders) < 2:

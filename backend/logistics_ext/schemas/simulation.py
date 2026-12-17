@@ -16,3 +16,11 @@ class SimulateIn(BaseModel):
     vehicle_delay_min: Optional[float] = Field(None, ge=0, le=24 * 60, allow_inf_nan=False)
     remove_order_id: Optional[int] = None
     add_order: Optional[AddOrderSim] = None
+
+
+class ApplySimulateIn(BaseModel):
+    """Khác SimulateIn: add_order ở đây là add_order_id (đơn THẬT đã tồn tại), không phải toạ độ
+    giả định — apply cần gán một đơn có thật vào tuyến, xem services/simulation.apply_simulation."""
+    scenario: str = Field(..., description="remove_order | add_order (vehicle_delay không áp dụng được)")
+    remove_order_id: Optional[int] = None
+    add_order_id: Optional[int] = None
