@@ -1,6 +1,7 @@
 """Tuyến nhiều điểm: phân công, bắt đầu giao, báo thất bại, theo dõi."""
 
 import logging
+import math
 import secrets
 from typing import Any, Dict, List, Optional
 
@@ -156,6 +157,32 @@ def create_route(db: ExtDB, staff_user_id: int, *, shipper_id: int, order_ids: L
 _TRAIL_LIMIT = 40
 
 
+def simplify_linestring(geom: Optional[Dict[str, Any]], tol: float = 2e-5) -> Optional[Dict[str, Any]]:
+    """Douglas–Peucker (~2 m) cho đường OSRM overview=full trước khi gửi /monitor (poll 12 giây):
+    bỏ đỉnh gần thẳng hàng, giữ hai đầu và góc rẽ. Không phải LineString hợp lệ -> trả nguyên."""
+    if not geom or geom.get("type") != "LineString" or len(geom.get("coordinates") or []) <= 2:
+        return geom
+    pts = geom["coordinates"]
+    keep = {0, len(pts) - 1}
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        a, b = stack.pop()
+        (ax, ay), (bx, by) = pts[a][:2], pts[b][:2]
+        dx, dy = bx - ax, by - ay
+        l2 = dx * dx + dy * dy
+        best, idx = -1.0, -1
+        for i in range(a + 1, b):
+            px, py = pts[i][:2]
+            t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / l2)) if l2 else 0.0
+            d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+            if d > best:
+                best, idx = d, i
+        if best > tol:
+            keep.add(idx)
+            stack += [(a, idx), (idx, b)]
+    return {**geom, "coordinates": [pts[i] for i in sorted(keep)]}
+
+
 def get_route(db: ExtDB, route_id: int, with_live: bool = True, with_trail: bool = False) -> Dict[str, Any]:
     r = db.one("SELECT r.*, s.vehicle_id, s.user_id AS shipper_user_id, u.full_name AS shipper_name FROM routes r "
                "JOIN shippers s ON s.shipper_id = r.shipper_id JOIN users u ON u.user_id = s.user_id "
@@ -171,10 +198,11 @@ def get_route(db: ExtDB, route_id: int, with_live: bool = True, with_trail: bool
             r["live"] = {k: trip.get(k) for k in ("status", "last_location", "last_timestamp", "current_eta_min",
                                                  "remaining_distance_km", "delay_risk", "eta_source", "eta_to_last_stop_min",
                                                  "remaining_total_distance_km", "stop_etas")}
+            r["live"]["eta_stale"] = bool(trip.get("eta_stale"))
             if with_trail:
                 # Đường còn lại theo đường bộ do hệ thống ETA đã tính (OSRM; dự phòng = nối thẳng) — chỉ
                 # cho bản đồ tổng quan, không phải mọi danh sách tuyến (có thể vài nghìn điểm/tuyến).
-                r["live"]["remaining_geometry"] = trip.get("remaining_geometry")
+                r["live"]["remaining_geometry"] = simplify_linestring(trip.get("remaining_geometry"))
                 # Quỹ đạo thực tế xe đã đi (bản đồ tổng quan đội xe) — lấy từ các điểm GPS đã ghi
                 # nhận cho tuyến này, không phải từ trip_state_service (nơi chỉ giữ vị trí mới nhất).
                 r["live"]["trail"] = db.all(

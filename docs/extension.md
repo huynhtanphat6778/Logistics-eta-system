@@ -112,7 +112,7 @@ loại xe tải ngay trong máy định tuyến. **Tile OpenGIS chỉ là nền 
 |---|---|---|
 | Vẽ bản đồ | `frontend/src/components/map/*` (MapLibre + tile OpenGIS) | chỉ đọc JSON từ API |
 | Tính đường | `osm/routing/*` (OSRM) | không biết gì về bản đồ |
-| Theo dõi GPS | `app/services/trip_state_service.py`, `logistics_ext/services/tracking/` | không gọi OSRM |
+| Theo dõi GPS | `app/services/trip_state_service.py`, `logistics_ext/services/tracking/` | bộ lưu trạng thái không gọi OSRM; nhưng endpoint nhận GPS gọi ETA (OSRM + ML) đồng bộ ngay trong request |
 | Dự báo ETA | `app/services/realtime_eta_service.py` + `eta_model/` | gọi OSRM, dự phòng khi OSRM lỗi |
 | Tối ưu tuyến | `logistics_ext/services/route_optimization/*`, `/api/v1/multistop` | gọi OSRM (ma trận) |
 
@@ -122,7 +122,7 @@ loại xe tải ngay trong máy định tuyến. **Tile OpenGIS chỉ là nền 
 - Gom cụm điểm giao (`markerClustering.js`): chỉ khi ≥ 30 điểm và zoom < 14, gom theo lưới 48 px trên màn hình;
   bấm cụm để phóng to. Xe không gom (ít, và màu trạng thái từng xe là thông tin chính).
 - Vẽ tuyến: đường còn lại theo đường bộ (OSRM `overview=full`, có thể vài nghìn điểm) được rút gọn Douglas–Peucker
-  ~2 m trước khi vẽ; `setData` bị bỏ qua khi dữ liệu tuyến không đổi.
+  ~2 m ngay ở backend trước khi gửi `/monitor` (`simplify_linestring`), và lần nữa ở trình duyệt; `setData` bị bỏ qua khi dữ liệu tuyến không đổi.
 - Tải lười: trang chủ chỉ tải `maplibre-gl` (~318 KB gzip) khi tới phần bản đồ (`React.lazy`); phần dữ liệu thuần
   tách sang `fleetView.js` để không kéo theo maplibre.
 - Lỗi tile/style: style vector lỗi → tự chuyển tile raster OpenGIS; tile lỗi (HTTP ≥ 400) → thông báo + nút
@@ -154,3 +154,9 @@ lập — kiểm được code tích hợp, **không** kiểm được server Op
 - `frontend/src/pages/HomeDashboardPage.jsx` — bản đồ tải lười, điểm giao từ `buildFleetStops`.
 - Test: `backend/tests/test_stop_etas.py`, `tests_ext/test_ext_flow.py` (monitor),
   `frontend/src/components/map/__tests__/FleetVehicleMarkers.test.js`.
+
+**Sau review (12/2026):** đổi kế hoạch chuyến (điểm thất bại/hủy, thêm đơn, đổi thứ tự) giờ bỏ `stop_etas` và
+đường còn lại cũ, gắn cờ `eta_stale` tới lần nhận GPS kế tiếp — bản đồ hiện "Đang tính lại" thay vì số cũ
+(`logistics_ext/adapters/legacy_eta.py::_invalidate_live_eta`). Điểm thất bại/hủy có màu và nhãn riêng. Gom cụm
+tính lại cả khi kéo bản đồ. Còn biết: nhịp chạy dự phòng chỉ đếm điểm COMPLETED (điểm thất bại không có giờ tới),
+ảnh hưởng nhỏ nhờ tiên nghiệm và chặn biên.

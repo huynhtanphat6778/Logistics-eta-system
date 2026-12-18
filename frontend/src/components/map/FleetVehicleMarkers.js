@@ -1,6 +1,6 @@
 import * as maplibregl from "maplibre-gl";
 import { VEHICLE_STATUS_COLORS, isValidLatLng, resolveVehicleStatus } from "@/config/mapConfig";
-import { RISK_LABELS, etaLine, formatArrival } from "./fleetView";
+import { RISK_LABELS, etaLine, formatArrival, missingEtaText } from "./fleetView";
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -36,11 +36,16 @@ function buildVehiclePopupHtml(route, statusInfo) {
       ${route.shipper_name ? row("Shipper", route.shipper_name) : ""}
       ${row("Tiến độ", `${done}/${stops.length} điểm đã xử lý`)}
       ${nextStop ? row("Điểm tiếp theo", `#${nextStop.seq} · ${nextStop.order_code}`) : ""}
+      ${
+        live.eta_stale
+          ? row("ETA", missingEtaText(live))
+          : `
       ${row("ETA điểm tiếp theo", etaLine(live.last_timestamp, live.current_eta_min))}
       ${live.remaining_distance_km != null ? row("Còn tới điểm tiếp theo", `${live.remaining_distance_km} km`) : ""}
       ${live.eta_to_last_stop_min != null ? row("ETA điểm cuối", etaLine(live.last_timestamp, live.eta_to_last_stop_min)) : ""}
       ${live.remaining_total_distance_km != null ? row("Tổng quãng đường còn lại", `${live.remaining_total_distance_km} km`) : ""}
-      ${risk ? row("Rủi ro trễ (điểm tiếp theo)", risk) : ""}
+      ${risk ? row("Rủi ro trễ (điểm tiếp theo)", risk) : ""}`
+      }
       ${live.eta_source ? row("Nguồn ETA", ETA_SOURCE_LABELS[live.eta_source] || live.eta_source) : ""}
       ${updated ? `<div style="color:#64748b;margin-top:4px;">GPS cập nhật lúc ${escapeHtml(updated)}</div>` : ""}
     </div>

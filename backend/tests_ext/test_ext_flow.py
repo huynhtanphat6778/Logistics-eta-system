@@ -380,6 +380,24 @@ def test_monitor_shows_live_eta(client, world):
     assert client.get(f"{API}/monitor", headers=world["kh1"]).status_code == 403
 
 
+def test_plan_change_invalidates_per_stop_eta_until_next_gps(client, world):
+    """Đổi kế hoạch (điểm thất bại) -> ETA từng điểm và đường còn lại cũ phải bị bỏ, không hiện số cũ."""
+    a = confirmed(client, world, lat=10.7800, lng=106.7020)
+    b = confirmed(client, world, lat=10.7900, lng=106.7000)
+    rid = make_route(client, world, [a, b])["route_id"]
+    client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009, "timestamp": iso(-20)})
+    live = client.get(f"{API}/monitor", headers=world["nv1"]).json()[0]["live"]
+    assert len(live["stop_etas"]) == 2 and not live["eta_stale"]
+    r = client.post(f"{API}/routes/{rid}/orders/{a['order_id']}/fail", headers=world["ship1"], json={"reason": "Khách vắng"})
+    assert r.status_code == 200, r.text
+    live = client.get(f"{API}/monitor", headers=world["nv1"]).json()[0]["live"]
+    assert live["eta_stale"] and live["stop_etas"] is None and live["remaining_geometry"] is None
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7770, "lng": 106.7010, "timestamp": iso(-5)})
+    live = client.get(f"{API}/monitor", headers=world["nv1"]).json()[0]["live"]
+    assert not live["eta_stale"] and [e["order_id"] for e in live["stop_etas"]] == [b["order_code"]]
+
+
 def test_monitor_includes_gps_trail_for_fleet_map(client, world):
     """Bản đồ tổng quan đội xe (nhiều xe cùng lúc) cần quỹ đạo thực tế, không chỉ vị trí mới nhất."""
     a = confirmed(client, world, lat=10.8200, lng=106.7400)
@@ -1079,3 +1097,11 @@ def test_route_passes_order_service_time_to_eta_trip(client, world):
     expected = {o["order_code"]: client.get(f"{API}/orders/{o['order_id']}", headers=world["nv1"]).json()["service_s"]
                 for o in (a, b)}
     assert {s["order_id"]: s["service_s"] for s in stops} == expected and all(v > 0 for v in expected.values())
+
+
+def test_monitor_geometry_is_simplified_server_side():
+    from logistics_ext.services.route_optimization.routes_service import simplify_linestring
+    straight = [[106.70 + i * 1e-4, 10.77] for i in range(500)] + [[106.80, 10.80]]
+    out = simplify_linestring({"type": "LineString", "coordinates": straight})
+    assert out["coordinates"] == [straight[0], straight[499], straight[500]]
+    assert simplify_linestring(None) is None

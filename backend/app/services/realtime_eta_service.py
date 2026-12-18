@@ -265,6 +265,8 @@ def calculate_realtime_eta_and_risk(
         for part in (route["next"], route["all"]):
             part["distance_km"] = max(part["distance_km"], 0.05)
             part["osrm_duration_min"] = max(part["osrm_duration_min"], 0.2)
+        leg0_km, leg0_min = route["legs"][0]
+        route["legs"][0] = (max(leg0_km, 0.05), leg0_min)  # cùng mức chặn -> stop_etas[0] khớp remaining_distance_km
         etas = predict_route_etas([route["next"], route["all"]], now)
         if etas is None:
             source = SOURCE_OSRM
