@@ -102,18 +102,42 @@ def _osrm_remaining(current: Dict[str, float], stops: List[Dict[str, Any]]) -> O
     }
 
 
-def _fallback_remaining(current: Dict[str, float], stops: List[Dict[str, Any]]) -> Dict[str, Any]:
+def _fallback_remaining(current: Dict[str, float], stops: List[Dict[str, Any]],
+                        speed_kmh: float = FALLBACK_SPEED_KMH) -> Dict[str, Any]:
     points = [current] + stops
     legs_km = [
         haversine_km(a["lat"], a["lng"], b["lat"], b["lng"]) * ROAD_FACTOR
         for a, b in zip(points, points[1:])
     ]
-    to_min = lambda km: km / FALLBACK_SPEED_KMH * 60.0  # noqa: E731
+    to_min = lambda km: km / speed_kmh * 60.0  # noqa: E731
     return {
         "next": {"distance_km": legs_km[0], "osrm_duration_min": to_min(legs_km[0])},
         "all": {"distance_km": sum(legs_km), "osrm_duration_min": to_min(sum(legs_km))},
         "geometry": {"type": "LineString", "coordinates": [[p["lng"], p["lat"]] for p in points]},
     }
+
+
+# Nhịp chạy của chính chuyến (12/2026): 25 km/h chỉ là tiên nghiệm. Khi đã giao xong >= 1 điểm, trộn với
+# số phút/km đường chim bay xe THỰC SỰ đã chạy từ lúc rời kho (trừ thời gian giao dự kiến ở các điểm
+# trước). PACE_PRIOR_KM: tiên nghiệm có trọng lượng như ~2 km đã chạy — chọn trước, không dò theo dữ liệu
+# mô phỏng; chuyến càng đi xa thì nhịp thật càng át tiên nghiệm. Đo: docs/danh_gia_ml_dl.md mục 7.
+PACE_PRIOR_KM = 2.0
+PACE_SPEED_BOUNDS_KMH = (5.0, 60.0)  # chặn giá trị phi lý (đồng hồ GPS lệch, dữ liệu hỏng)
+
+
+def observed_fallback_speed_kmh(trip: Dict[str, Any]) -> Optional[float]:
+    """Tốc độ dự phòng theo nhịp chạy đã quan sát của chuyến; None = chưa đủ dữ liệu (dùng 25 km/h)."""
+    done = [s for s in trip.get("stops", []) if s.get("status") == "COMPLETED" and s.get("completed_at")]
+    if not done or not trip.get("departed_at") or not trip.get("depot"):
+        return None
+    points = [trip["depot"]] + done
+    dist_km = sum(haversine_km(a["lat"], a["lng"], b["lat"], b["lng"]) for a, b in zip(points, points[1:]))
+    drive_min = (parse_timestamp(done[-1]["completed_at"]) - parse_timestamp(trip["departed_at"])).total_seconds() / 60.0
+    drive_min -= sum(_service_min(s) for s in done[:-1])
+    prior_min_per_km = ROAD_FACTOR / FALLBACK_SPEED_KMH * 60.0
+    min_per_km = (prior_min_per_km * PACE_PRIOR_KM + max(drive_min, 0.0)) / (PACE_PRIOR_KM + dist_km)
+    lo, hi = PACE_SPEED_BOUNDS_KMH
+    return min(max(ROAD_FACTOR * 60.0 / min_per_km, lo), hi) if min_per_km > 0 else hi
 
 
 def _service_time_enabled() -> bool:
@@ -168,12 +192,14 @@ def calculate_realtime_eta_and_risk(
     timestamp: str = "2026-11-10T14:30:00Z",
     route_id: Optional[str] = None,
     last_completed_stop: Optional[Dict[str, Any]] = None,
+    fallback_speed_kmh: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     remaining_stops: các điểm chưa giao theo thứ tự, mỗi điểm có lat, lng
     (và có thể có "deadline" ISO, "service_s" giây). Rỗng = đã giao xong.
     last_completed_stop: điểm vừa giao gần nhất (có "completed_at", "service_s") — để cộng thời
     gian giao còn lại khi xe vẫn đang đứng ở đó. None = như cũ.
+    fallback_speed_kmh: tốc độ cho nhánh dự phòng khi OSRM lỗi (observed_fallback_speed_kmh); None = 25 km/h.
     """
     if not remaining_stops:
         return {
@@ -203,7 +229,7 @@ def calculate_realtime_eta_and_risk(
     is_peak = now.astimezone(VN_TZ).hour in {7, 8, 9, 15, 16, 17, 18, 19}
 
     if route is None:
-        route = _fallback_remaining(current, remaining_stops)
+        route = _fallback_remaining(current, remaining_stops, fallback_speed_kmh or FALLBACK_SPEED_KMH)
         source = SOURCE_FALLBACK
         eta_next = route["next"]["osrm_duration_min"]
         eta_all = route["all"]["osrm_duration_min"]
@@ -262,6 +288,8 @@ def calculate_realtime_eta_and_risk(
         confidence = "low"
         exp_source = "osrm_fallback"
         factors.insert(0, "OSRM không phản hồi, dùng ước lượng đường chim bay")
+        if fallback_speed_kmh:
+            factors.insert(1, f"Tốc độ ước lượng theo nhịp chạy thực tế của chuyến: {fallback_speed_kmh:.0f} km/h")
     elif source == SOURCE_OSRM:
         confidence = "medium"
         exp_source = "osrm_fallback"
