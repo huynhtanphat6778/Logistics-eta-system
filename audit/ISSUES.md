@@ -40,6 +40,10 @@ Trạng thái: MỞ · ĐANG ĐIỀU TRA · ĐÃ DUYỆT SỬA · ĐÃ SỬA · 
 | AUD-032 | Đơn `FAILED` là trạng thái cụt: không giao lại/hoàn kho, lý do tự do, không bằng chứng giao | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
 | AUD-033 | Chức năng điều phối có API nhưng không giao diện nào: duyệt đề xuất tính lại, sự cố, nhật ký, lịch sử ETA | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
 | AUD-034 | Không có vòng phản hồi chất lượng ETA/cảnh báo; mô hình rủi ro tắt mặc định và không đóng gói | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
+| AUD-035 | Hồ sơ dữ liệu lệch thực tế: từ điển dữ liệu cũ, báo cáo chất lượng GPS trỏ tới script/đường dẫn không còn, `gps_simulator build` không chạy được từ cấu trúc hiện tại | MEDIUM | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
+| AUD-036 | Gọi OSRM demo công cộng không User-Agent, không giới hạn tốc độ; TTL cache mặc định (60 s) lệch tài liệu (600 s) | LOW | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
+| AUD-037 | Geocode giữ khóa toàn cục khi gọi Nominatim (cả lượt trúng cache cũng chờ); client `fetch` không có timeout | LOW | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
+| AUD-038 | Hợp đồng ngầm: `order_id` mang hai nghĩa giữa các API (khóa số trong CSDL vs `order_code` trong `stop_etas`/chuyến), không có tài liệu | LOW | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
 
 <!-- Thêm vấn đề mới: một dòng vào bảng trên (AUD-006...) + một mục "## AUD-006" ở cuối file. -->
 
@@ -348,3 +352,39 @@ Trạng thái: MỞ · ĐANG ĐIỀU TRA · ĐÃ DUYỆT SỬA · ĐÃ SỬA · 
 - **Ảnh hưởng:** khi vận hành thật không biết ETA/cảnh báo đúng hay sai; không có dữ liệu để hiệu chỉnh (`REOPT_*` là giá trị "minh hoạ", `core/config.py:9-10`) hoặc huấn luyện lại; tính năng cảnh báo "có xét bất định" thực tế không chạy ở bản mặc định.
 - **Đề xuất:** (chờ duyệt) báo cáo ETA vs thực tế theo tuyến/khung giờ + KPI; ghi rõ trạng thái bật/tắt mô hình rủi ro trong tài liệu trình bày hoặc đóng gói quy trình huấn luyện.
 - **Ưu tiên:** trung bình (sau khi có GPS thật — AUD-030).
+
+## AUD-035 — Hồ sơ dữ liệu lệch thực tế; pipeline GPS mô phỏng không chạy lại được
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: DATA_INTEGRATION_REPORT §1.5)
+- **Vị trí:** `data/data_dictionary.xlsx` (sheet `Tu_dien_du_lieu`); `gps_data/reports/data_quality_report.md:3,27,207`; `gps_data/scripts/gps_simulator.py:330-331` (`build` đọc `PROCESSED / "traffic_observations.csv"`), `gps_data/scripts/traffic_summary.py:121`; `gps_data/processed/` (chỉ có `delivery_orders.csv`, `traffic_summary.csv`).
+- **Hiện trạng:** (1) pandas đọc từ điển: 20 cột; 6 cột không có trong `data/trips_history.csv` (`time_slot_label`, `osrm_est_duration_min`, `actual_duration_min`, `provider`, `raw_geometry_points`, `notes`) và 27/41 cột của CSV không được mô tả; từ điển ghi `route_id` mẫu `R01`, `time_slot` kiểu int, CSV dùng `R1` và chuỗi (`dem`, `toi`…). Từ điển quy định `actual_duration_min` "để trống nếu chỉ tra cứu bản đồ", nhưng `actual_travel_time` của `trips_history.csv` điền đủ 3.642/3.642 dòng và bằng `est_time_min` ở 100% dòng (nhãn là ước tính bản đồ). (2) `data_quality_report.md` nêu `prepare_week4_data.py` và đường dẫn `data/simulated/…`, `data/scripts/…`: `git ls-files | grep prepare_week4` rỗng, các file nay nằm ở `gps_data/`. (3) `gps_simulator.py build` và `traffic_summary.py` đọc `gps_data/processed/traffic_observations.csv`, file này không tồn tại (nằm ở `data/traffic_observations.csv`); chỉ kiểm bằng `ls`/đọc mã, không chạy script (script ghi file).
+- **Nguyên nhân:** dữ liệu và script được dời giữa `data/` ↔ `gps_data/` mà tài liệu/đường dẫn không cập nhật; từ điển viết trước khi thêm cột TomTom/nhãn (Tuần 3-5).
+- **Ảnh hưởng:** không tái lập được 19.645 điểm GPS mô phỏng và `traffic_summary.csv` từ mã trong repo; người đọc theo từ điển sẽ hiểu sai `actual_*` là thời gian đo thật (rủi ro khi trình bày độ chính xác). Dữ liệu hiện có vẫn đọc được và gắn cờ đúng (`is_simulated`, `data_source`).
+- **Đề xuất:** (chờ duyệt, chạm vùng bảo vệ `data/`, `gps_data/`) cập nhật từ điển theo 41 cột thực + định nghĩa `label_type`; sửa đường dẫn trong báo cáo và `ROOT`/`PROCESSED` của script hoặc ghi rõ "chỉ để lưu trữ"; thêm lại hoặc gỡ tham chiếu `prepare_week4_data.py`.
+- **Ưu tiên:** trung bình (trước khi nộp báo cáo dữ liệu).
+
+## AUD-036 — Gọi OSRM demo công cộng không User-Agent, không giới hạn tốc độ; TTL cache lệch tài liệu
+- **Mức / Trạng thái:** LOW / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: DATA_INTEGRATION_REPORT §3.1). Liên quan AUD-019 (hai client OSRM).
+- **Vị trí:** `osm/routing/osrm_config.py:15` (mặc định `https://router.project-osrm.org`); `osm/routing/route_service.py:44-48`, `osm/routing/osrm_cache.py:75` (`requests.get` không `headers`, nên User-Agent là mặc định của `requests`); `backend/src/osrm_client.py:185` (`headers={"Accept": "application/json"}`); `osm/routing/osrm_cache.py:11` (docstring "mặc định 600") so với `:33,35` (`"60"`); `backend/app/api/v1/geocode.py:26` (so sánh: Nominatim có `USER_AGENT` riêng).
+- **Hiện trạng:** mặc định trỏ máy chủ demo mà chính `osrm_config.py:4-6` ghi "giới hạn lượt gọi và có thể chậm/ngừng"; bản đồng thuận cộng đồng OSM mô tả demo chỉ để trình diễn và cấm dùng nhiều (nguồn web, xem báo cáo §3.1). Không nhánh nào gửi User-Agent định danh ứng dụng hay giới hạn tốc độ phía mình (Nominatim thì có: 1 req/s, `geocode.py:29`). Cache `osrm_get` có TTL 60 s trong mã, tài liệu ghi 600 s: xe đang chạy đổi tọa độ mỗi lần GPS nên cache gần như không trúng; số lượt gọi thật chưa đo.
+- **Nguyên nhân:** demo công cộng được dùng như mặc định cho đồ án; chỉ phần geocode được viết theo chính sách.
+- **Ảnh hưởng:** khi nhiều GPS/ETA đồng thời, nguy cơ bị giới hạn/chặn (ETA rơi về nhánh đường chim bay, nhãn `osrm_fallback`); tài liệu hứa cache lâu hơn thực tế.
+- **Đề xuất:** (chờ duyệt, chạm vùng bảo vệ) đặt User-Agent chung trong `osm/routing`; sửa docstring hoặc mặc định; ghi vào README mục "demo: chạy OSRM riêng (`osrm/`)".
+- **Ưu tiên:** thấp (trước khi demo với nhiều xe).
+
+## AUD-037 — Geocode giữ khóa toàn cục khi gọi mạng; client `fetch` không timeout
+- **Mức / Trạng thái:** LOW / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: DATA_INTEGRATION_REPORT §3.2). Cùng họ với AUD-015 (giữ khóa khi gọi dịch vụ ngoài).
+- **Vị trí:** `backend/app/api/v1/geocode.py:43-70` (`with _lock:` bao cả tra cache, `time.sleep`, `requests.get(timeout=10)`); `frontend/src/services/api.js:23` (`fetch` không `AbortController`/timeout).
+- **Hiện trạng:** đọc mã: kiểm cache nằm sau khi lấy `_lock` (`:43-46`), khóa chỉ nhả khi gọi Nominatim xong; mỗi lượt gọi mới chờ tối thiểu 1 s (`MIN_INTERVAL_S`) và tối đa 10 s timeout. Hai request đồng thời: request trúng cache vẫn chờ request kia. Phía client, mọi lời gọi `/api/v1` và `/ext/api` dùng `fetch` không timeout; backend treo (vd. OSRM 15 s, AUD-015) thì UI quay đến khi trình duyệt tự ngắt. Chưa chạy tải để đo.
+- **Nguyên nhân:** khóa đơn giản để tuân thủ 1 req/s; không có lớp timeout dùng chung ở `request()`.
+- **Ảnh hưởng:** tìm địa chỉ chậm bất thường khi có nhiều người dùng; UI không báo lỗi khi backend không phản hồi.
+- **Đề xuất:** (chờ duyệt) kiểm cache trước khi lấy khóa; thêm timeout 15-30 s trong `request()` kèm thông báo lỗi.
+- **Ưu tiên:** thấp.
+
+## AUD-038 — Hợp đồng ngầm: `order_id` mang hai nghĩa giữa các API
+- **Mức / Trạng thái:** LOW / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: DATA_INTEGRATION_REPORT §2.1)
+- **Vị trí:** `backend/logistics_ext/services/route_optimization/routes_service.py:128` (`"order_id": o["order_code"]` khi tạo chuyến cũ) và `:192-193` (`stops[].order_id` là khóa số, kèm `order_code`); `frontend/src/components/map/fleetView.js:39,42,45` (khớp `stop_etas[].order_id` với `s.order_code`, rồi đặt lại `order_id: s.order_code`); `frontend/src/services/vrpApi.js:9` (`order_ids` là khóa số).
+- **Hiện trạng:** cùng tên trường, hai kiểu/nghĩa: trong `/ext/api/routes` và `/orders` `order_id` là INTEGER (`db.py:orders.order_id`), còn trong kho chuyến cũ, `live.stop_etas[].order_id` và `/api/v1/routes/multistop` là chuỗi tự do (= `order_code` với chuyến tạo từ ext). Ánh xạ được kiểm bằng test (`tests_ext/test_ext_flow.py:377,398`; `FleetVehicleMarkers.test.js:188-196`) nhưng `docs/api-contract.md` và `docs/extension.md` không nêu quy ước (grep `order_code` trong `docs/` rỗng).
+- **Nguyên nhân:** hệ ETA cũ có trước, dùng `order_id` là chuỗi; phần mở rộng thêm `order_code` để nối.
+- **Ảnh hưởng:** dễ nhầm khi thêm tính năng (so khóa số với mã chuỗi cho kết quả rỗng, im lặng — `fleetView.js:42` trả "Chưa có ETA cho điểm này"); chưa thấy lỗi thật.
+- **Đề xuất:** (chờ duyệt) ghi quy ước vào `docs/extension.md`; về lâu dài đổi tên trường chuỗi thành `order_code` ở `stop_etas`.
+- **Ưu tiên:** thấp.
