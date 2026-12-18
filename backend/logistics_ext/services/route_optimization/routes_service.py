@@ -174,7 +174,7 @@ def get_route(db: ExtDB, route_id: int, with_live: bool = True, with_trail: bool
                 # nhận cho tuyến này, không phải từ trip_state_service (nơi chỉ giữ vị trí mới nhất).
                 r["live"]["trail"] = db.all(
                     "SELECT lat, lng, recorded_at FROM gps_locations WHERE route_id = ? "
-                    "ORDER BY recorded_at DESC LIMIT ?", (route_id, _TRAIL_LIMIT))[::-1]
+                    "ORDER BY gps_id DESC LIMIT ?", (route_id, _TRAIL_LIMIT))[::-1]
     r["open_alerts"] = db.all("SELECT alert_id, order_id, level, eta_min, slack_min, created_at FROM delay_alerts "
                               "WHERE route_id = ? AND status = 'OPEN'", (route_id,))
     return r

@@ -78,7 +78,9 @@ def test_train_save_load_roundtrip(enabled, monkeypatch, tmp_path):
     rng = np.random.default_rng(0)
     n = 300
     df = pd.DataFrame({"eta": rng.uniform(1, 30, n), "dist": rng.uniform(0.2, 8, n), "speed": rng.uniform(0, 40, n),
-                       "hour": rng.uniform(6, 20, n), "n_rem": rng.integers(1, 5, n), "warn_slow": rng.integers(0, 2, n)})
+                       "hour": rng.uniform(6, 20, n), "n_rem": rng.integers(1, 5, n), "warn_slow": rng.integers(0, 2, n),
+                       "stationary_min": rng.uniform(0, 10, n), "speed_5m_kmh": rng.uniform(0, 40, n),
+                       "off_route_m": np.where(rng.uniform(size=n) < 0.3, np.nan, rng.uniform(0, 300, n))})
     df["actual"] = df["eta"] * rng.uniform(0.9, 1.4, n)
     path = tmp_path / "m.joblib"
     joblib.dump(risk_model.train(df, 0.85), path)
@@ -97,9 +99,45 @@ def test_tracking_uses_quantile_level_only_when_enabled(monkeypatch):
     route = {"stops": [{"status": "PENDING", "order_code": "A"}, {"status": "PENDING", "order_code": "B"},
                        {"status": "COMPLETED", "order_code": "C"}]}
     order = {"deadline": (NOW + timedelta(minutes=20)).isoformat()}
+    route["route_id"] = 1
+    db = SimpleNamespace(all=lambda *a, **k: [])  # chưa có lịch sử GPS
+
+    def call(o, done):
+        return tracking._risk_level(db, route, resp, 10.77, 106.70, 20.0, NOW.isoformat(), o, done)
+
     monkeypatch.delenv("EXT_RISK_MODEL", raising=False)
-    assert tracking._risk_level(route, resp, 20.0, NOW.isoformat(), order, {"A"}) == "on_time"
+    assert call(order, {"A"}) == "on_time"
     monkeypatch.setenv("EXT_RISK_MODEL", "1")
     stub(monkeypatch, 30)
-    assert tracking._risk_level(route, resp, 20.0, NOW.isoformat(), order, {"A"}) == "at_risk"
-    assert tracking._risk_level(route, resp, 20.0, NOW.isoformat(), {"deadline": None}, set()) == "on_time"
+    assert call(order, {"A"}) == "at_risk"
+    assert call({"deadline": None}, set()) == "on_time"
+
+
+def test_gps_history_features():
+    t0 = NOW
+    hist = [(t0 + timedelta(seconds=s), 10.7700 + s * 1e-5, 106.7000) for s in range(0, 600, 60)]  # chạy ~1.1 m/s
+    hist += [(t0 + timedelta(seconds=600 + s), 10.7760, 106.7000) for s in range(0, 181, 60)]      # đứng yên 3 phút
+    now, lat, lon = hist[-1][0], 10.7760, 106.7000
+    f = risk_model.gps_history_features(hist, lat, lon, now, planned=[(10.7700, 106.7010), (10.7800, 106.7010)])
+    assert f["stationary_min"] == pytest.approx(3.0)
+    assert 0 < f["speed_5m_kmh"] < 5          # 5 phút gần nhất: phần lớn đứng yên
+    assert f["off_route_m"] == pytest.approx(109.4, abs=1.5)  # tuyến dự kiến lệch 0.001 độ kinh
+    f2 = risk_model.gps_history_features([], lat, lon, now, planned=None)
+    assert f2["stationary_min"] == 0 and np.isnan(f2["speed_5m_kmh"]) and np.isnan(f2["off_route_m"])
+
+
+def test_history_features_reach_model_and_old_models_still_work(enabled, monkeypatch):
+    seen = {}
+
+    class Recorder:
+        def predict(self, X):
+            seen["cols"] = list(X.columns)
+            seen["row"] = X.iloc[0].to_dict()
+            return np.array([5.0])
+    monkeypatch.setattr(risk_model, "load", lambda: {"model": Recorder(), "features": risk_model.FEATURES})
+    level("on_time", history_features={"stationary_min": 4.0, "speed_5m_kmh": 1.0, "off_route_m": 12.0})
+    assert seen["cols"] == risk_model.FEATURES and seen["row"]["stationary_min"] == 4.0
+    # model cũ chỉ có 6 đặc trưng: không nhận cột mới, vẫn chạy
+    monkeypatch.setattr(risk_model, "load", lambda: {"model": Recorder(), "features": risk_model.BASE_FEATURES})
+    level("on_time", history_features={"stationary_min": 4.0})
+    assert seen["cols"] == risk_model.BASE_FEATURES
