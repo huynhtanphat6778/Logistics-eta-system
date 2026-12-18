@@ -66,7 +66,8 @@ def sync_after_gps(db: ExtDB, route: Dict[str, Any], resp, lat: float, lng: floa
                 resp.remaining_distance_km, resp.delay_risk, resp.source, confidence, ts))
 
     if next_order:
-        update_alert(db, route_id, next_order, resp, ts, level=_risk_level(route, resp, speed, ts, next_order, done_codes))
+        update_alert(db, route_id, next_order, resp, ts,
+                     level=_risk_level(db, route, resp, lat, lng, speed, ts, next_order, done_codes))
     finish_route_if_done(db, route_id, route["shipper_id"])
     if db.one("SELECT 1 FROM route_stops WHERE route_id = ? AND status = 'PENDING'", (route_id,)):
         try:  # P0 (audit 12/2026): nối delay_risk_detector + replan() vào luồng GPS thật; không
@@ -76,7 +77,26 @@ def sync_after_gps(db: ExtDB, route: Dict[str, Any], resp, lat: float, lng: floa
             logger.exception("Đánh giá rủi ro trễ/đề xuất tính lại thất bại cho tuyến %s", route_id)
 
 
-def _risk_level(route: Dict[str, Any], resp, speed, ts: str, next_order: Dict[str, Any], done_codes) -> str:
+_HISTORY_POINTS = 400  # ~33 phút nếu GPS mỗi 5 giây: đủ cho cửa sổ 5 phút và thời gian đứng yên
+
+
+def _gps_history_features(db: ExtDB, route: Dict[str, Any], lat: float, lng: float, now) -> Dict[str, float]:
+    """Đặc trưng lịch sử GPS cho model rủi ro (cùng hàm với lúc huấn luyện). Lỗi -> {} (model dùng NaN)."""
+    try:
+        rows = db.all("SELECT lat, lng, recorded_at FROM gps_locations WHERE route_id = ? "
+                      "ORDER BY gps_id DESC LIMIT ?", (route["route_id"], _HISTORY_POINTS))[::-1]
+        history = [(legacy.parse_timestamp(r["recorded_at"]), r["lat"], r["lng"]) for r in rows]
+        trip = legacy.get_trip(route["trip_id"]) if route.get("trip_id") else None
+        geometry = (trip or {}).get("planned_geometry") or {}
+        planned = [(c[1], c[0]) for c in geometry.get("coordinates") or []] if geometry.get("type") == "LineString" else None
+        return risk_model.gps_history_features(history, lat, lng, now, planned)
+    except Exception:  # noqa: BLE001 - đặc trưng phụ, không được làm hỏng việc ghi nhận GPS
+        logger.exception("Không tính được đặc trưng lịch sử GPS cho tuyến %s", route.get("route_id"))
+        return {}
+
+
+def _risk_level(db: ExtDB, route: Dict[str, Any], resp, lat: float, lng: float, speed, ts: str,
+                next_order: Dict[str, Any], done_codes) -> str:
     """Mức rủi ro dùng để mở cảnh báo: mô hình phân vị nếu bật (EXT_RISK_MODEL=1), nếu không thì mức của hệ thống cũ."""
     if not risk_model.enabled() or not next_order["deadline"]:
         return resp.delay_risk
@@ -86,4 +106,5 @@ def _risk_level(route: Dict[str, Any], resp, speed, ts: str, next_order: Dict[st
     return risk_model.adjusted_level(resp.delay_risk, eta_min=resp.updated_eta_min, dist_km=resp.remaining_distance_km,
                                      speed_kmh=speed, hour=local.hour + local.minute / 60, n_rem=n_rem,
                                      slow_warning=resp.traffic_delay_warning, now=now,
-                                     deadline=legacy.parse_timestamp(next_order["deadline"]))
+                                     deadline=legacy.parse_timestamp(next_order["deadline"]),
+                                     history_features=_gps_history_features(db, route, lat, lng, now))

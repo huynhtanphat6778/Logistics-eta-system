@@ -24,7 +24,7 @@ không phải chỉ tồn tại trong `model.py`) — xem thêm ghi chú ở `in
 from . import data as _data
 from . import model as _model
 from .inference import adjusted_level
-from .preprocessing import FEATURES
+from .preprocessing import BASE_FEATURES, FEATURES, GPS_HISTORY_FEATURES, gps_history_features
 
 enabled = _data.enabled
 model_path = _data.model_path
@@ -32,4 +32,5 @@ train = _model.train
 load = _model.load
 _cache = _model._cache  # cùng 1 dict - test gọi risk_model._cache.clear() phải ảnh hưởng tới model.py
 
-__all__ = ["FEATURES", "enabled", "model_path", "train", "load", "adjusted_level", "_cache"]
+__all__ = ["FEATURES", "BASE_FEATURES", "GPS_HISTORY_FEATURES", "gps_history_features", "enabled",
+           "model_path", "train", "load", "adjusted_level", "_cache"]

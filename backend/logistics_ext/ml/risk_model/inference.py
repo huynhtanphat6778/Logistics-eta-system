@@ -19,8 +19,12 @@ logger = logging.getLogger(__name__)
 
 
 def adjusted_level(legacy_level: str, *, eta_min: float, dist_km: float, speed_kmh: Optional[float],
-                   hour: float, n_rem: int, slow_warning: bool, now, deadline) -> str:
-    """Trả về mức rủi ro (on_time/at_risk/late). Không bật hoặc thiếu dữ liệu: giữ mức của hệ thống cũ."""
+                   hour: float, n_rem: int, slow_warning: bool, now, deadline,
+                   history_features: Optional[dict] = None) -> str:
+    """Trả về mức rủi ro (on_time/at_risk/late). Không bật hoặc thiếu dữ liệu: giữ mức của hệ thống cũ.
+
+    history_features: kết quả `preprocessing.gps_history_features()` (bỏ trống -> NaN cho model mới,
+    không ảnh hưởng model cũ chỉ có 6 đặc trưng)."""
     from .. import risk_model as _pkg  # xem docstring module: để monkeypatch _pkg.load vẫn có hiệu lực
     from .preprocessing import build_feature_row
 
@@ -31,7 +35,8 @@ def adjusted_level(legacy_level: str, *, eta_min: float, dist_km: float, speed_k
         return legacy_level
     try:
         row = build_feature_row(eta_min=eta_min, dist_km=dist_km, speed_kmh=speed_kmh, hour=hour,
-                                n_rem=n_rem, slow_warning=slow_warning, features=bundle["features"])
+                                n_rem=n_rem, slow_warning=slow_warning, features=bundle["features"],
+                                history_features=history_features)
         q_arrival = float(bundle["model"].predict(row)[0])
     except Exception:  # noqa: BLE001
         logger.exception("Dự báo phân vị thất bại, dùng quy tắc cũ")
