@@ -80,3 +80,77 @@ Nguồn tile: dùng server `maps.opengis.vn` từ xa (không tự host) theo l�
 Hai file `vietnam.mbtiles`/`vietnam.pmtiles` (bản đồ vector Việt Nam, zoom 3-13, do người dùng
 cung cấp) chỉ được kiểm tra hợp lệ, không được tích hợp vào hệ thống — có thể dùng sau này nếu
 quyết định tự host.
+
+### Bản đồ thành lớp hiển thị vận hành (Phase 4–7, 12/2026)
+
+**Phase 4 — ETA trên bản đồ.** Mọi con số lấy từ hệ thống ETA có sẵn, không tự tính hay mô phỏng ở
+frontend:
+
+| Hiển thị | Xe (popup marker "XE") | Điểm giao (popup marker số) | Nguồn |
+|---|---|---|---|
+| Giờ tới dự kiến | điểm tiếp theo + điểm cuối | từng điểm | `last_timestamp` + số phút ETA (ETA tính tại thời điểm GPS đó) |
+| Thời gian chạy còn lại | điểm tiếp theo + điểm cuối | từng điểm | `current_eta_min`, `eta_to_last_stop_min`, `stop_etas[].eta_min` |
+| Quãng đường còn lại | tới điểm tiếp theo + tổng | từng điểm | `remaining_distance_km`, `remaining_total_distance_km`, `stop_etas[].distance_km` |
+| Thứ tự giao | điểm tiếp theo `#seq` | số trên marker = `seq` thật trong tuyến | `route_stops.seq` |
+| Rủi ro trễ | điểm tiếp theo | theo hạn riêng của điểm | `delay_risk`, `stop_etas[].delay_risk` |
+| Trạng thái | màu xe + tiến độ x/y điểm | màu điểm (đã giao/có nguy cơ/trễ/chưa) | `route_stops.status` |
+
+`stop_etas` (mới, `app/services/realtime_eta_service.py::_stop_etas`): ETA từng điểm còn lại **khớp đúng**
+ETA điểm tiếp theo và điểm cuối hệ thống đã tính; các điểm giữa nội suy theo thời gian từng chặng của chính
+đường OSRM/dự phòng đã dùng, cộng thời gian giao dự kiến các điểm phía trước — không thêm mô hình. Tuyến chưa
+nhận GPS: hiện "Chưa có", không suy ra số; xe chưa có GPS không được vẽ (vị trí trong trạng thái chuyến lúc đó
+chỉ là toạ độ kho đặt sẵn).
+
+**Phase 5 — Kiến trúc định tuyến.** Dự án **đã có** máy định tuyến: OSRM (`osm/routing/*`, cấu hình
+`OSRM_BASE_URL`; mặc định máy chủ demo công cộng `router.project-osrm.org` — giới hạn lượt gọi, không dành cho
+vận hành thật; tự host bằng `osrm/docker-compose.yml`). Không thêm GraphHopper: OSRM đã đáp ứng (đường đi + thời
+gian từng chặng + ma trận cho tối ưu nhiều điểm); GraphHopper chỉ đáng cân nhắc khi cần hạn chế theo tải trọng/
+loại xe tải ngay trong máy định tuyến. **Tile OpenGIS chỉ là nền bản đồ, không định tuyến** — mọi đường đi trên bản
+đồ đều do backend tính. Năm thành phần tách riêng:
+
+| Thành phần | Nơi ở | Phụ thuộc |
+|---|---|---|
+| Vẽ bản đồ | `frontend/src/components/map/*` (MapLibre + tile OpenGIS) | chỉ đọc JSON từ API |
+| Tính đường | `osm/routing/*` (OSRM) | không biết gì về bản đồ |
+| Theo dõi GPS | `app/services/trip_state_service.py`, `logistics_ext/services/tracking/` | không gọi OSRM |
+| Dự báo ETA | `app/services/realtime_eta_service.py` + `eta_model/` | gọi OSRM, dự phòng khi OSRM lỗi |
+| Tối ưu tuyến | `logistics_ext/services/route_optimization/*`, `/api/v1/multistop` | gọi OSRM (ma trận) |
+
+**Phase 6 — Hiệu năng.**
+- Cập nhật GPS: marker xe và điểm giao giữ theo khoá (`Map`), mỗi lần poll 12 giây chỉ dời vị trí/đổi màu/đổi nội
+  dung popup của marker thật sự đổi; popup đang mở không bị đóng; không tạo lại bản đồ, không nạp lại style.
+- Gom cụm điểm giao (`markerClustering.js`): chỉ khi ≥ 30 điểm và zoom < 14, gom theo lưới 48 px trên màn hình;
+  bấm cụm để phóng to. Xe không gom (ít, và màu trạng thái từng xe là thông tin chính).
+- Vẽ tuyến: đường còn lại theo đường bộ (OSRM `overview=full`, có thể vài nghìn điểm) được rút gọn Douglas–Peucker
+  ~2 m trước khi vẽ; `setData` bị bỏ qua khi dữ liệu tuyến không đổi.
+- Tải lười: trang chủ chỉ tải `maplibre-gl` (~318 KB gzip) khi tới phần bản đồ (`React.lazy`); phần dữ liệu thuần
+  tách sang `fleetView.js` để không kéo theo maplibre.
+- Lỗi tile/style: style vector lỗi → tự chuyển tile raster OpenGIS; tile lỗi (HTTP ≥ 400) → thông báo + nút
+  "Thử lại", marker vẫn hiển thị; lớp "Đang tải bản đồ OpenGIS…" khi khởi tạo và khi đổi kiểu bản đồ.
+- Ghi công: dòng ghi công bắt buộc hiển thị đầy đủ, nguyên văn (`compact: false`). Không tải hàng loạt tile:
+  MapLibre chỉ xin tile trong khung nhìn, một bản đồ dùng chung cho mọi lần cập nhật.
+
+**Phase 7 — Kiểm thử.** Chrome thật (headless, WebGL phần mềm), backend thật với dữ liệu dựng qua API (3 tuyến, 37
+điểm, 2 xe có GPS), 19/19 mục đạt + 2 mục lỗi style + 2 mục lỗi tile: bản đồ tải; đổi 3 kiểu bản đồ (nạp đúng style +
+tile, giữ marker, vẽ lại tuyến); marker xe = số xe có GPS; GPS mới không tạo lại canvas/không nạp lại style, marker xe
+dời chỗ, marker cũ được giữ; tuyến hiển thị; đủ 37 điểm, đánh số theo từng tuyến, gom cụm không làm mất điểm; ETA
+trong popup xe và điểm giao khớp `/ext/api/monitor` cả trước và sau GPS mới; trang Theo dõi GPS cũ vẫn chạy; không
+lỗi JavaScript. **Giới hạn:** máy kiểm thử không truy cập được `maps.opengis.vn`, nên style/tile OpenGIS được giả
+lập — kiểm được code tích hợp, **không** kiểm được server OpenGIS thật (cần mở trên máy có mạng để xác nhận).
+
+**File đã sửa (Phase 4–7):**
+- `backend/app/services/realtime_eta_service.py` — `stop_etas`, các chặng (`legs`) từ OSRM/dự phòng.
+- `backend/app/services/trip_state_service.py` — lưu `stop_etas` cùng các chỉ số ETA sống.
+- `backend/logistics_ext/services/route_optimization/routes_service.py` — `live` thêm `stop_etas`,
+  `remaining_total_distance_km`; riêng `/monitor` thêm `remaining_geometry`.
+- `frontend/src/components/map/FleetVehicleMarkers.js` — marker xe cập nhật tại chỗ, popup ETA đầy đủ, đường còn
+  lại theo đường bộ + rút gọn.
+- `frontend/src/components/map/fleetView.js` (mới) — `buildFleetStops`, `formatArrival` (không phụ thuộc maplibre).
+- `frontend/src/components/map/DeliveryMarkers.js` — marker điểm giao cập nhật tại chỗ theo khoá.
+- `frontend/src/components/map/DeliveryPopup.js` — rủi ro trễ riêng từng điểm, xe, quãng đường còn lại.
+- `frontend/src/components/map/markerClustering.js` (mới) — gom cụm điểm giao.
+- `frontend/src/components/map/RouteLayer.js` — bỏ qua `setData` khi không đổi.
+- `frontend/src/components/map/OpenGisMap.jsx` — registry theo khoá, gom cụm theo zoom, trạng thái tải, ghi công đầy đủ.
+- `frontend/src/pages/HomeDashboardPage.jsx` — bản đồ tải lười, điểm giao từ `buildFleetStops`.
+- Test: `backend/tests/test_stop_etas.py`, `tests_ext/test_ext_flow.py` (monitor),
+  `frontend/src/components/map/__tests__/FleetVehicleMarkers.test.js`.

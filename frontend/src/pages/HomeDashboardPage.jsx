@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -18,13 +18,16 @@ import { getTrafficSummary } from "@/services/trafficApi";
 import { getModelMetrics } from "@/services/modelApi";
 import { getFleetMonitor } from "@/services/fleetApi";
 import { MapFrame } from "@/components/common";
-import OpenGisMap from "@/components/map/OpenGisMap";
+import { buildFleetStops } from "@/components/map/fleetView";
 import { VEHICLE_STATUS_COLORS } from "@/config/mapConfig";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+
+// maplibre-gl (~1 MB) chỉ tải khi tới phần bản đồ, không chặn phần còn lại của trang chủ
+const OpenGisMap = lazy(() => import("@/components/map/OpenGisMap"));
 
 const TIME_SLOTS_ORDER = [
   { key: "sang_som", label: "Sáng sớm" },
@@ -363,7 +366,11 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
     ],
     [],
   );
-  const fleetStops = isStaffOrAdmin ? fleetRoutes.flatMap((r) => r.stops || []) : illustrativeFleetStops;
+  // Số thứ tự thật trong từng tuyến + ETA/quãng đường/rủi ro trễ riêng của từng điểm (live.stop_etas)
+  const fleetStops = useMemo(
+    () => (isStaffOrAdmin ? buildFleetStops(fleetRoutes) : illustrativeFleetStops),
+    [isStaffOrAdmin, fleetRoutes, illustrativeFleetStops],
+  );
   const fleetFitPoints = useMemo(() => {
     if (isStaffOrAdmin) {
       const pts = fleetRoutes.flatMap((r) => (r.stops || []).map((s) => [Number(s.lng), Number(s.lat)]));
@@ -716,12 +723,20 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
         </CardHeader>
         <CardContent>
           <MapFrame className="h-[320px]">
-            <OpenGisMap
-              stops={fleetStops}
-              fitPoints={fleetFitPoints}
-              routes={isStaffOrAdmin ? fleetRoutes : null}
-              controlsPosition="bottom-right"
-            />
+            <Suspense
+              fallback={
+                <div className="text-muted-foreground flex h-full items-center justify-center text-xs">
+                  Đang tải bản đồ…
+                </div>
+              }
+            >
+              <OpenGisMap
+                stops={fleetStops}
+                fitPoints={fleetFitPoints}
+                routes={isStaffOrAdmin ? fleetRoutes : null}
+                controlsPosition="bottom-right"
+              />
+            </Suspense>
           </MapFrame>
           {isStaffOrAdmin && (
             <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">

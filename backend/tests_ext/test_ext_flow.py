@@ -372,6 +372,11 @@ def test_monitor_shows_live_eta(client, world):
     client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009, "timestamp": iso(-5)})
     m = client.get(f"{API}/monitor", headers=world["nv1"]).json()
     assert len(m) == 1 and m[0]["live"]["current_eta_min"] > 0 and m[0]["live"]["status"] == "IN_TRANSIT"
+    # ETA từng điểm cho bản đồ điều phối: điểm đầu khớp ETA điểm tiếp theo, đủ mọi điểm còn chờ
+    live, pending = m[0]["live"], [s["order_code"] for s in m[0]["stops"] if s["status"] == "PENDING"]
+    assert [e["order_id"] for e in live["stop_etas"]] == pending
+    assert live["stop_etas"][0]["eta_min"] == live["current_eta_min"] and live["remaining_total_distance_km"] > 0
+    assert live["remaining_geometry"]["type"] == "LineString"
     assert client.get(f"{API}/monitor", headers=world["kh1"]).status_code == 403
 
 

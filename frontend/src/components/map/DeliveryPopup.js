@@ -1,6 +1,8 @@
 import { DELIVERY_STATUS_COLORS } from "@/config/mapConfig";
 
-function escapeHtml(value) {
+const RISK_TEXT = { on_time: "Đúng hạn", at_risk: "Có nguy cơ trễ", late: "Dự báo trễ" };
+
+export function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -17,6 +19,10 @@ export function resolveStopVisualStatus(stop, { nextStopId, delayRisk } = {}) {
   if (stop.late === true) {
     return "LATE";
   }
+  // Rủi ro trễ riêng của điểm (ETA từng điểm do backend tính, bản đồ đội xe)
+  const ownRisk = String(stop.delay_risk || "").toLowerCase();
+  if (ownRisk === "late") return "LATE";
+  if (ownRisk === "at_risk") return "AT_RISK";
   if (nextStopId && stop.order_id === nextStopId) {
     const risk = String(delayRisk || "").toLowerCase();
     if (risk === "late") return "LATE";
@@ -49,7 +55,10 @@ export function buildDeliveryPopupHtml(stop, index, visualStatus) {
       ${stop.address ? `<div><b>Địa chỉ:</b> ${escapeHtml(stop.address)}</div>` : ""}
       <div><b>Tọa độ GPS:</b> ${lat}, ${lng}</div>
       <div><b>Thứ tự giao:</b> Điểm số ${escapeHtml(seq)}</div>
+      ${stop.vehicle ? `<div><b>Xe:</b> ${escapeHtml(stop.vehicle)}</div>` : ""}
       <div><b>ETA dự kiến:</b> ${escapeHtml(etaText)}</div>
+      ${stop.distanceText ? `<div><b>Quãng đường còn lại:</b> ${escapeHtml(stop.distanceText)}</div>` : ""}
+      ${RISK_TEXT[stop.delay_risk] ? `<div><b>Rủi ro trễ:</b> ${escapeHtml(RISK_TEXT[stop.delay_risk])}</div>` : ""}
       <div><b>Deadline:</b> ${escapeHtml(deadlineText)}</div>
     </div>
   `;

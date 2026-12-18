@@ -1,67 +1,105 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildFleetRouteFeatures, syncFleetVehicleMarkers } from "../FleetVehicleMarkers";
+import { buildFleetRouteFeatures, simplifyLine, syncFleetVehicleMarkers } from "../FleetVehicleMarkers";
+import { buildFleetStops, formatArrival } from "../fleetView";
+import { syncDeliveryMarkers } from "../DeliveryMarkers";
+import { clusterPoints } from "../markerClustering";
 
 // maplibre-gl cần WebGL thật, không chạy được trong jsdom — giả lập tối thiểu phần API dùng tới.
 vi.mock("maplibre-gl", () => {
   class FakeMarker {
-    constructor() {
+    constructor(opts = {}) {
       this._lngLat = null;
+      this._el = opts.element || document.createElement("div");
+      this.removed = false;
+      FakeMarker.created += 1;
     }
     setLngLat(lngLat) {
       this._lngLat = lngLat;
       return this;
     }
-    setPopup() {
+    setPopup(p) {
+      this._popup = p;
       return this;
     }
     addTo() {
       return this;
     }
-    remove() {}
+    getElement() {
+      return this._el;
+    }
+    remove() {
+      this.removed = true;
+    }
   }
+  FakeMarker.created = 0;
   class FakePopup {
-    setHTML() {
+    setHTML(html) {
+      this.html = html;
+      this.setCount = (this.setCount || 0) + 1;
       return this;
     }
   }
   return { Marker: FakeMarker, Popup: FakePopup };
 });
 
-const fakeMap = {}; // syncFleetVehicleMarkers chỉ cần truyền map cho Marker.addTo, không gọi gì khác
+const fakeMap = {}; // các hàm sync chỉ truyền map cho Marker.addTo
+
+const movingRoute = (lat, eta = 5) => ({
+  route_id: 1,
+  vehicle_id: "TRUCK_01",
+  status: "IN_PROGRESS",
+  stops: [{ seq: 1, status: "PENDING", order_code: "DH1" }],
+  live: {
+    last_location: { lat, lng: 106.7 },
+    last_timestamp: "2026-12-18T03:00:00Z",
+    delay_risk: "on_time",
+    current_eta_min: eta,
+  },
+});
 
 describe("syncFleetVehicleMarkers", () => {
-  it("chỉ vẽ marker cho xe có vị trí GPS hợp lệ, bỏ qua xe chưa có GPS", () => {
-    const registry = [];
+  it("chỉ vẽ marker cho xe đã có GPS; chuyến chưa nhận GPS (vị trí = kho đặt sẵn) không vẽ", () => {
+    const registry = new Map();
     const routes = [
-      {
-        route_id: 1,
-        vehicle_id: "TRUCK_01",
-        status: "IN_PROGRESS",
-        live: { last_location: { lat: 10.77, lng: 106.7 }, delay_risk: "on_time" },
-      },
+      movingRoute(10.77),
       { route_id: 2, vehicle_id: "TRUCK_02", status: "PLANNED", live: null },
+      { route_id: 3, status: "PLANNED", live: { last_location: { lat: 10.77, lng: 106.7 }, last_timestamp: null } },
     ];
     const result = syncFleetVehicleMarkers(fakeMap, registry, routes);
-    expect(registry).toHaveLength(1);
+    expect(registry.size).toBe(1);
     expect(result).toHaveLength(1);
     expect(result[0].route.vehicle_id).toBe("TRUCK_01");
   });
 
-  it("xoá hết marker cũ trước khi vẽ lại (không rò rỉ marker qua các lần cập nhật)", () => {
-    const removed = [];
-    const registry = [{ remove: () => removed.push("old") }];
+  it("GPS mới chỉ dời marker cũ (không tạo lại), popup chỉ cập nhật khi nội dung đổi", () => {
+    const registry = new Map();
+    syncFleetVehicleMarkers(fakeMap, registry, [movingRoute(10.77)]);
+    const entry = registry.get(1);
+    syncFleetVehicleMarkers(fakeMap, registry, [movingRoute(10.78)]);
+    expect(registry.get(1).marker).toBe(entry.marker);
+    expect(entry.marker._lngLat).toEqual([106.7, 10.78]);
+    expect(entry.popup.setCount).toBe(1); // cùng ETA -> không setHTML lại
+    syncFleetVehicleMarkers(fakeMap, registry, [movingRoute(10.79, 9)]);
+    expect(entry.popup.setCount).toBe(2);
+    expect(entry.popup.html).toContain("9 phút");
+  });
+
+  it("gỡ marker của tuyến không còn trong danh sách", () => {
+    const registry = new Map();
+    syncFleetVehicleMarkers(fakeMap, registry, [movingRoute(10.77)]);
+    const marker = registry.get(1).marker;
     syncFleetVehicleMarkers(fakeMap, registry, []);
-    expect(removed).toEqual(["old"]);
-    expect(registry).toHaveLength(0);
+    expect(marker.removed).toBe(true);
+    expect(registry.size).toBe(0);
   });
 
   it("trả về mảng rỗng và không throw khi không có map", () => {
-    expect(syncFleetVehicleMarkers(null, [], [{ route_id: 1 }])).toEqual([]);
+    expect(syncFleetVehicleMarkers(null, new Map(), [{ route_id: 1 }])).toEqual([]);
   });
 });
 
 describe("buildFleetRouteFeatures", () => {
-  it("vẽ đường phác thảo kho -> các điểm giao theo thứ tự khi có từ 2 điểm hợp lệ trở lên", () => {
+  it("vẽ đường phác thảo kho -> các điểm giao theo thứ tự khi chưa có đường còn lại từ OSRM", () => {
     const routes = [
       {
         route_id: 1,
@@ -72,12 +110,36 @@ describe("buildFleetRouteFeatures", () => {
         live: { delay_risk: "on_time" },
       },
     ];
-    const features = buildFleetRouteFeatures(routes);
-    const planned = features.find((f) => f.properties.route_id === "planned-1");
+    const planned = buildFleetRouteFeatures(routes).find((f) => f.properties.route_id === "planned-1");
     expect(planned.geometry.coordinates).toEqual([
       [106.7, 10.77],
       [106.71, 10.78],
     ]);
+    expect(planned.properties.dashed).toBe(true);
+  });
+
+  it("ưu tiên đường còn lại theo đường bộ (remaining_geometry) thay cho đường phác thảo", () => {
+    const routes = [
+      {
+        route_id: 4,
+        status: "IN_PROGRESS",
+        depot_lat: 10.77,
+        depot_lng: 106.7,
+        stops: [{ lat: 10.78, lng: 106.71 }],
+        live: {
+          remaining_geometry: {
+            type: "LineString",
+            coordinates: [
+              [106.7, 10.77],
+              [106.705, 10.775],
+              [106.71, 10.78],
+            ],
+          },
+        },
+      },
+    ];
+    const ids = buildFleetRouteFeatures(routes).map((f) => f.properties.route_id);
+    expect(ids).toEqual(["remaining-4"]);
   });
 
   it("vẽ quỹ đạo thực tế (trail) khi có từ 2 điểm GPS đã ghi nhận trở lên", () => {
@@ -95,8 +157,7 @@ describe("buildFleetRouteFeatures", () => {
         },
       },
     ];
-    const features = buildFleetRouteFeatures(routes);
-    const trail = features.find((f) => f.properties.route_id === "trail-2");
+    const trail = buildFleetRouteFeatures(routes).find((f) => f.properties.route_id === "trail-2");
     expect(trail.geometry.coordinates).toEqual([
       [106.7, 10.77],
       [106.71, 10.78],
@@ -105,7 +166,90 @@ describe("buildFleetRouteFeatures", () => {
   });
 
   it("không vẽ đường nào khi tuyến không đủ toạ độ hợp lệ", () => {
-    const routes = [{ route_id: 3, status: "PLANNED", stops: [], live: {} }];
-    expect(buildFleetRouteFeatures(routes)).toEqual([]);
+    expect(buildFleetRouteFeatures([{ route_id: 3, status: "PLANNED", stops: [], live: {} }])).toEqual([]);
+  });
+});
+
+describe("simplifyLine", () => {
+  it("bỏ các đỉnh nằm gần như thẳng hàng, giữ góc rẽ và hai đầu", () => {
+    const straight = Array.from({ length: 101 }, (_, i) => [106.7 + i * 1e-4, 10.77]);
+    const withTurn = [...straight, [106.71, 10.78]];
+    expect(simplifyLine(straight)).toEqual([straight[0], straight[100]]);
+    expect(simplifyLine(withTurn)).toEqual([straight[0], straight[100], [106.71, 10.78]]);
+  });
+});
+
+describe("buildFleetStops", () => {
+  const route = {
+    route_id: 7,
+    vehicle_id: "VH7",
+    stops: [
+      { order_id: 11, order_code: "DH11", seq: 1, status: "COMPLETED", lat: 10.77, lng: 106.7 },
+      { order_id: 12, order_code: "DH12", seq: 2, status: "PENDING", lat: 10.78, lng: 106.7, deadline: "x" },
+      { order_id: 13, order_code: "DH13", seq: 3, status: "PENDING", lat: 10.79, lng: 106.7 },
+    ],
+    live: {
+      last_timestamp: "2026-12-18T03:00:00Z", // 10:00 giờ VN
+      stop_etas: [
+        { order_id: "DH12", eta_min: 12, distance_km: 2.5, delay_risk: "at_risk" },
+        { order_id: "DH13", eta_min: 30, distance_km: 5.1, delay_risk: "late" },
+      ],
+    },
+  };
+
+  it("lấy số thứ tự thật trong tuyến và ETA riêng từng điểm do backend tính", () => {
+    const [done, next, last] = buildFleetStops([route]);
+    expect([done.sequence, next.sequence, last.sequence]).toEqual([1, 2, 3]);
+    expect(done.etaText).toBe("Đã xử lý");
+    expect(next.etaText).toBe("12 phút · dự kiến tới 10:12");
+    expect(next.distanceText).toBe("2.5 km");
+    expect(last.delay_risk).toBe("late");
+    expect(next.key).toBe("7:12");
+  });
+
+  it("tuyến chưa nhận GPS: không tự suy ra ETA", () => {
+    const [, next] = buildFleetStops([{ ...route, live: null }]);
+    expect(next.etaText).toBe("Chưa có (tuyến chưa nhận GPS)");
+    expect(next.distanceText).toBeNull();
+    expect(next.delay_risk).toBeNull();
+  });
+
+  it("giờ tới dự kiến neo theo thời điểm GPS dùng để tính ETA", () => {
+    expect(formatArrival("2026-12-18T03:00:00Z", 75)).toBe("11:15");
+    expect(formatArrival(null, 5)).toBeNull();
+  });
+});
+
+describe("syncDeliveryMarkers", () => {
+  it("cập nhật marker điểm giao tại chỗ theo key, gỡ điểm không còn", () => {
+    const registry = new Map();
+    const stops = [
+      { key: "a", order_id: "A", lat: 10.77, lng: 106.7, status: "PENDING" },
+      { key: "b", order_id: "B", lat: 10.78, lng: 106.7, status: "PENDING" },
+    ];
+    const first = syncDeliveryMarkers(fakeMap, registry, stops);
+    expect(first).toHaveLength(2);
+    const markerA = registry.get("stop:a").marker;
+    syncDeliveryMarkers(fakeMap, registry, [{ ...stops[0], delay_risk: "late" }]);
+    expect(registry.get("stop:a").marker).toBe(markerA);
+    expect(registry.get("stop:a").el.style.backgroundColor).not.toBe("");
+    expect(registry.has("stop:b")).toBe(false);
+  });
+});
+
+describe("clusterPoints", () => {
+  it("gom các điểm cùng ô trên màn hình, tách điểm ở xa", () => {
+    const project = ([lng, lat]) => ({ x: lng, y: lat }); // toạ độ = pixel cho dễ kiểm tra
+    const groups = clusterPoints(
+      [
+        [1, 1],
+        [10, 10],
+        [200, 200],
+      ],
+      project,
+      48,
+    );
+    expect(groups.map((g) => g.members)).toEqual([[0, 1], [2]]);
+    expect(groups[0].lngLat).toEqual([5.5, 5.5]);
   });
 });

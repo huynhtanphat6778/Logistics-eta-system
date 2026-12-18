@@ -27,7 +27,7 @@ import math
 import os
 from datetime import datetime, timedelta, timezone
 from math import asin, cos, radians, sin, sqrt
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.services.stop_rules import STOP_ARRIVAL_RADIUS_M
 from eta_model.inference.route_eta_model import (
@@ -84,18 +84,17 @@ def _osrm_remaining(current: Dict[str, float], stops: List[Dict[str, Any]]) -> O
         return None
     route = result["routes"][0]
     legs = route.get("legs") or []
-    if legs:
-        first_km, first_min = legs[0]["distance"] / 1000.0, legs[0]["duration"] / 60.0
+    if len(legs) == len(stops):
+        leg_list = [(leg["distance"] / 1000.0, leg["duration"] / 60.0) for leg in legs]
     else:  # OSRM không trả legs: chia theo tỷ lệ đường chim bay
-        straight = [haversine_km(current["lat"], current["lng"], stops[0]["lat"], stops[0]["lng"])]
-        prev = stops[0]
-        for s in stops[1:]:
-            straight.append(haversine_km(prev["lat"], prev["lng"], s["lat"], s["lng"]))
-            prev = s
-        share = straight[0] / sum(straight) if sum(straight) > 0 else 1.0
-        first_km = route["distance"] / 1000.0 * share
-        first_min = route["duration"] / 60.0 * share
+        points = [current] + stops
+        straight = [haversine_km(a["lat"], a["lng"], b["lat"], b["lng"]) for a, b in zip(points, points[1:])]
+        total = sum(straight)
+        shares = [x / total for x in straight] if total > 0 else [1.0 / len(stops)] * len(stops)
+        leg_list = [(route["distance"] / 1000.0 * f, route["duration"] / 60.0 * f) for f in shares]
+    first_km, first_min = leg_list[0]
     return {
+        "legs": leg_list,
         "next": {"distance_km": first_km, "osrm_duration_min": first_min},
         "all": {"distance_km": route["distance"] / 1000.0, "osrm_duration_min": route["duration"] / 60.0},
         "geometry": route.get("geometry"),
@@ -111,6 +110,7 @@ def _fallback_remaining(current: Dict[str, float], stops: List[Dict[str, Any]],
     ]
     to_min = lambda km: km / speed_kmh * 60.0  # noqa: E731
     return {
+        "legs": [(km, to_min(km)) for km in legs_km],
         "next": {"distance_km": legs_km[0], "osrm_duration_min": to_min(legs_km[0])},
         "all": {"distance_km": sum(legs_km), "osrm_duration_min": to_min(sum(legs_km))},
         "geometry": {"type": "LineString", "coordinates": [[p["lng"], p["lat"]] for p in points]},
@@ -184,6 +184,32 @@ def _delay_risk(eta_min: float, now: datetime, deadline_iso: Optional[str]) -> s
     return "on_time"
 
 
+def _stop_etas(legs: List[Tuple[float, float]], stops: List[Dict[str, Any]], travel_next: float,
+               travel_all: float, extra_min: float, now: datetime) -> List[Dict[str, Any]]:
+    """ETA từng điểm còn lại, khớp đúng ETA điểm tiếp theo và điểm cuối mà hệ thống đã tính.
+
+    Thời gian chạy tới điểm i nội suy giữa travel_next và travel_all theo thời gian đường đi (OSRM/dự phòng)
+    tích luỹ của từng chặng — không thêm mô hình mới; cộng extra_min (phạt xe chậm + phần giao còn lại ở
+    điểm hiện tại) và thời gian giao dự kiến của các điểm phía trước."""
+    cum_km, cum_min, out = [], [], []
+    km = mins = 0.0
+    for leg_km, leg_min in legs:
+        km += leg_km
+        mins += leg_min
+        cum_km.append(km)
+        cum_min.append(mins)
+    span = cum_min[-1] - cum_min[0]
+    service = 0.0
+    for i, stop in enumerate(stops):
+        frac = (cum_min[i] - cum_min[0]) / span if span > 0 else (1.0 if i else 0.0)
+        eta = travel_next + (travel_all - travel_next) * frac + extra_min + service
+        out.append({"order_id": stop.get("order_id"), "eta_min": round(eta, 1),
+                    "distance_km": round(cum_km[i], 2), "delay_risk": _delay_risk(eta, now, stop.get("deadline"))})
+        if _service_time_enabled():
+            service += _service_min(stop)
+    return out
+
+
 def calculate_realtime_eta_and_risk(
     current_lat: float,
     current_lng: float,
@@ -207,6 +233,7 @@ def calculate_realtime_eta_and_risk(
             "updated_eta_min": 0.0,
             "remaining_total_distance_km": 0.0,
             "eta_to_last_stop_min": 0.0,
+            "stop_etas": [],
             "source": SOURCE_ML,
             "delay_risk": "on_time",
             "traffic_delay_warning": False,
@@ -251,6 +278,7 @@ def calculate_realtime_eta_and_risk(
             out_of_domain = meta.get("out_of_domain", False)
             is_peak = meta.get("is_peak", is_peak)
 
+    travel_next, travel_all = eta_next, eta_all  # chỉ thời gian chạy, trước phạt xe chậm / giao hàng
     dwell_min = mid_service_min = 0.0
     if _service_time_enabled():
         dwell_min = _remaining_dwell_min(last_completed_stop, current_lat, current_lng, now)
@@ -328,6 +356,8 @@ def calculate_realtime_eta_and_risk(
         "updated_eta_min": round(eta_next, 1),
         "remaining_total_distance_km": round(route["all"]["distance_km"], 2),
         "eta_to_last_stop_min": round(eta_all, 1),
+        "stop_etas": _stop_etas(route["legs"], remaining_stops, travel_next, travel_all,
+                                (SLOW_PENALTY_MIN if traffic_warning else 0.0) + dwell_min, now),
         "source": source,
         "delay_risk": _delay_risk(eta_next, now, remaining_stops[0].get("deadline")),
         "traffic_delay_warning": traffic_warning,
