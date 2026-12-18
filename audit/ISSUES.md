@@ -26,6 +26,14 @@ Trạng thái: MỞ · ĐANG ĐIỀU TRA · ĐÃ DUYỆT SỬA · ĐÃ SỬA · 
 | AUD-018 | Tài liệu kiến trúc lệch thực tế sau Phase 4 (tên file phẳng, "vi phạm F-01" đã dọn, 376 test, bảng OSRM chỉ 1 client) | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-019 | Hai client OSRM chạy ở runtime với chính sách timeout/thử lại/cache khác nhau | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-020 | Adapter `legacy_eta.py` gọi handler HTTP của `app` và sửa tay dict trạng thái; test kiến trúc chỉ quét `services/`; `main.py` có tác dụng phụ khi import | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
+| AUD-021 | Đơn `IN_DELIVERY` không có lối thoát khi xe hỏng / shipper bị khóa: không đổi ngược trạng thái, không hủy/gán lại tuyến | HIGH | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
+| AUD-022 | Xe chạy ngang trong bán kính 150 m (1 lần GPS) là tự động `DELIVERED` và báo khách "giao thành công"; shipper không sửa được | HIGH | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
+| AUD-023 | Cảnh báo trễ chỉ xét điểm kế tiếp; điểm phía sau sẽ trễ không báo; ngưỡng at_risk và cách tính "giao xong" lệch giữa 3 nơi | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
+| AUD-024 | Tuyến > 5 điểm: không tối ưu thứ tự (im lặng) và không bao giờ có đề xuất tính lại, dù cho phép tới 20 điểm | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
+| AUD-025 | Kiểm tải trọng / vùng cấm bị bỏ qua khi shipper chưa gán xe hoặc đơn không khai cân; xe `MAINTENANCE` vẫn nhận tuyến mới | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
+| AUD-026 | Trang giao thông hiển thị 100% dữ liệu mô phỏng (2.964/2.964 dòng) mà không gắn nhãn; ETA không dùng giao thông trực tiếp | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
+| AUD-027 | `create_route` kiểm điều kiện ngoài giao dịch: hai nhân viên giao cùng lúc → một shipper có 2 tuyến (đã tái hiện) | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
+| AUD-028 | Sự cố: không chống báo trùng, không nối với giao thất bại/trạng thái đơn, `resolve` không hoàn trả xe | LOW | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
 
 <!-- Thêm vấn đề mới: một dòng vào bảng trên (AUD-006...) + một mục "## AUD-006" ở cuối file. -->
 
@@ -207,4 +215,76 @@ Trạng thái: MỞ · ĐANG ĐIỀU TRA · ĐÃ DUYỆT SỬA · ĐÃ SỬA · 
 - **Nguyên nhân:** tối thiểu hóa chỉnh sửa vùng bảo vệ nên đẩy mọi chỗ "dính" sang một file; quy tắc kiểm tự động viết cho đúng 3 vi phạm F-01.
 - **Ảnh hưởng:** thấp: vi phạm mới ngoài `services/` (vd. `api/` import `route_selector`) sẽ không bị test bắt; test/công cụ import `logistics_ext.main` có tác dụng phụ ghi DB nếu đặt `EXT_ADMIN_*` (cũng liên quan cách điều tra AUD-005). Chưa thấy lỗi thật.
 - **Đề xuất:** (chờ duyệt) mở rộng `_FORBIDDEN_ROOTS` (+ `eta_model`, `route_selector`, `multistop_optimizer`, `osrm_client`) và quét cả `api/`, `ml/`; chuyển `bootstrap_*()` vào sự kiện `startup`; sửa docstring adapter cho đúng thực tế.
+- **Ưu tiên:** thấp.
+
+## AUD-021 — Đơn `IN_DELIVERY` không có lối thoát khi xe hỏng / shipper bị khóa
+- **Mức / Trạng thái:** HIGH / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §Exception, §Delivery)
+- **Vị trí:** `backend/logistics_ext/services/shared/lifecycle.py:15-21` (`TRANSITIONS`: `IN_DELIVERY → {DELIVERED, FAILED}` và `ASSIGNED → {IN_DELIVERY, CANCELLED}`, không có cạnh quay về `CONFIRMED`); `routes_service.py:113,302` (`create_route`/`add_order_to_route` chỉ nhận đơn `CONFIRMED`); `routes_service.py:265-282` (`fail_stop` chỉ cho vai `shipper` sở hữu tuyến); `orders_service.py:152-161` (`cancel_assigned_stop`: tuyến đã chạy → 409); `risk_management/exceptions_service.py:6-10` (docstring: "nhân viên thực hiện thủ công (gán shipper/xe khác cho các đơn còn lại)"); `decision_support/simulation_service.py:14-15,211` ("đổi shipper/xe" ghi là CHƯA làm; "rút đơn khỏi xe đang chạy … qua báo sự cố + nhân viên xử lý thủ công"); không có route nào hủy/đổi shipper của tuyến (`api/routes.py`: chỉ create, multi-vehicle, list/get, eta-history, start, gps, fail, add-order).
+- **Hiện trạng:** thăm dò chạy thật (test tạm ngoài repo, `tests_ext` fixture, OSRM tắt): shipper báo `VEHICLE_BREAKDOWN` giữa tuyến → xe thành `MAINTENANCE`, đơn còn lại vẫn `IN_DELIVERY`; nhân viên hủy đơn → 409, gán đơn cho shipper khác → 409, thêm vào tuyến khác → 409. Khóa tài khoản shipper đang giao (`/shippers/{id}/lock` → 200): đơn vẫn `IN_DELIVERY`, tuyến `IN_PROGRESS`, shipper vẫn `BUSY`; hủy → 409, gán lại → 409; shipper bị khóa không đăng nhập được nên không tự báo thất bại được. Lối thoát duy nhất: chính shipper báo thất bại từng điểm → đơn `FAILED` (trạng thái cuối, khách phải tạo đơn mới). Test hiện có chỉ ghim "xe hỏng → MAINTENANCE + tạo đề xuất" (`tests_ext/test_ext_flow.py:737`), không ghim việc xử lý tiếp.
+- **Nguyên nhân:** vòng đời chỉ đi một chiều; tài liệu mã giả định có thao tác điều phối thủ công nhưng API chưa cung cấp.
+- **Ảnh hưởng:** kịch bản vận hành điển hình (xe hỏng, shipper nghỉ/bị khóa giữa chuyến) làm đơn kẹt `IN_DELIVERY` và shipper kẹt `BUSY`, nhân viên không xử lý được qua hệ thống (chỉ sửa trực tiếp CSDL). Tần suất thực tế: chưa đo (dữ liệu mô phỏng).
+- **Đề xuất:** (chờ duyệt) thêm thao tác nhân viên "hủy/ngắt tuyến": đơn chưa giao → về `CONFIRMED` (hoặc cạnh `IN_DELIVERY → CONFIRMED` có ghi lý do, có audit), điểm `CANCELLED`, trả shipper `AVAILABLE`; cho nhân viên đánh dấu điểm thất bại thay shipper. Sửa docstring nếu chưa làm.
+- **Ưu tiên:** cao.
+
+## AUD-022 — Xe chạy ngang điểm giao (≤150 m, 1 lần GPS) là tự động `DELIVERED`
+- **Mức / Trạng thái:** HIGH / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §Delivery, §GPS)
+- **Vị trí:** `backend/app/services/stop_rules.py:9` (`STOP_ARRIVAL_RADIUS_M = 150.0`); `backend/app/services/trip_state_service.py:379-401` (khoảng cách đoạn [ping trước → ping này] tới điểm ≤ bán kính ⇒ `COMPLETED`, không xét thời gian dừng/tốc độ); `backend/logistics_ext/services/tracking/service.py:50-58` (điểm `COMPLETED` ⇒ `set_order_status(... "DELIVERED", "Xe đã tới điểm giao")` + thông báo khách "Giao hàng thành công"); `routes_service.py:271` (`fail_stop` chỉ nhận điểm `PENDING`).
+- **Hiện trạng:** thăm dò: điểm giao (10.7790, 106.7020), một ping tại (10.7800, 106.7020) (~110 m, 40 km/h) → `completed_stops=['ORD000001']`, đơn `DELIVERED`, khách nhận "Giao hàng thành công"; shipper báo thất bại sau đó → 409. Không có bước xác nhận của shipper/khách, không bằng chứng giao (ảnh/chữ ký/mã), không có thời gian dừng tối thiểu; `service_s` chỉ dùng cho ETA. Docs ghi bán kính là "giữ nguyên giá trị nhóm đã chọn" (`stop_rules.py:8`); các số đo ở `docs/danh_gia_ml_dl.md` §5.2 là trên GPS mô phỏng. Ngoài ra `route_stops.completed_at` ghi giờ máy chủ (`tracking/service.py:53`) còn `trip["stops"][].completed_at` ghi giờ GPS (`trip_state_service.py:398`): hai mốc giao khác nhau khi GPS gửi bù trễ.
+- **Nguyên nhân:** "đã tới" (địa lý) được coi là "đã giao" (nghiệp vụ); 150 m phủ cả tòa nhà/hẻm lân cận ở đô thị.
+- **Ảnh hưởng:** đơn bị đánh dấu giao thành công khi chưa giao (xe đi ngang, kẹt xe gần đó), khách nhận thông báo sai, KPI đúng giờ/giao thành công sai, không sửa được (không có thao tác hoàn tác). Mức sai thực tế: chưa đo (chưa có GPS thật).
+- **Đề xuất:** (chờ duyệt, chạm vùng bảo vệ `app/`) tách "đã tới" khỏi "đã giao": tới → trạng thái `ARRIVED`, shipper xác nhận giao (hoặc dừng ≥ N giây trong bán kính nhỏ hơn); cho phép sửa trong thời gian ngắn.
+- **Ưu tiên:** cao.
+
+## AUD-023 — Cảnh báo trễ chỉ xét điểm kế tiếp; định nghĩa "trễ" lệch giữa các nơi
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §ETA, §Real-time Monitoring)
+- **Vị trí:** `backend/logistics_ext/services/tracking/service.py:60-70` (chỉ `next_order` được `update_alert`); `realtime_eta_service.py:364` (`delay_risk` theo điểm kế tiếp), `:187-210` (`stop_etas[].delay_risk` có tính cho mọi điểm nhưng không tạo cảnh báo); `app/services/realtime_eta_service.py:47` (`AT_RISK_BUFFER_MIN = 5`) so với `logistics_ext/core/config.py:12` (`REOPT_AT_RISK_BUFFER_S = 600`); `reopt_service.py:107` (`GeoStop(..., 0.0, deadline_s)` → `service_s = 0`) so với `src/delay_risk_detector.py:3-4` (ETA = "đến nơi + thời gian dừng").
+- **Hiện trạng:** thăm dò: tuyến 2 điểm, điểm 2 hạn sau 120 s nhưng cách ~8 km: sau 1 ping, `stop_etas` = [on_time, **late**] nhưng `/alerts` rỗng, `delay_risk` tổng = `on_time`, không có đề xuất tính lại. Cảnh báo đơn chỉ xuất hiện khi điểm 2 trở thành điểm kế tiếp (lúc xe đã đi tới đó). Đề xuất tính lại có xét mọi điểm (`assess`) nhưng chỉ tạo khi tìm được thứ tự tốt hơn (`res.adopted`) — nếu không có thứ tự tốt hơn thì không có tín hiệu nào. Ba nơi dùng ba quy ước: cảnh báo = giờ đến vs hạn, đệm 5 phút; reopt = ETA không cộng thời gian dừng, đệm 10 phút; `docs` của detector = giờ giao xong.
+- **Nguyên nhân:** cảnh báo cũ (một điểm) giữ nguyên, phần nhiều điểm bổ sung sau nhưng chưa nối vào `delay_alerts`.
+- **Ảnh hưởng:** điều phối viên nhận cảnh báo muộn cho điểm phía sau (mất cơ hội báo khách/đổi tuyến sớm); cùng một đơn có thể "sắp trễ" ở màn này nhưng "đúng giờ" ở màn khác.
+- **Đề xuất:** (chờ duyệt) mở/đóng `delay_alerts` cho mọi điểm PENDING theo `stop_etas`; thống nhất một ngưỡng đệm và một định nghĩa ("đến nơi" hoặc "giao xong") ở một hằng số; truyền `service_s` thật vào `GeoStop`.
+- **Ưu tiên:** trung bình.
+
+## AUD-024 — Tuyến > 5 điểm không được tối ưu (im lặng) và không có đề xuất tính lại
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §Route Optimization, §Multi-stop)
+- **Vị trí:** `backend/logistics_ext/core/config.py:6` (`MAX_OPTIMIZE_STOPS = 5`); `backend/app/api/v1/trips.py:30` (`MAX_STOPS_PER_TRIP = 20`); `adapters/legacy_eta.py:160-162` (`optimize_sequence` trả `None` khi > 5 điểm); `routes_service.py:119-125` (không báo gì, chỉ `optimized=0`); `vrp_service.py:66` (`group_size = min(max_stop, …)` với `max_stop = max_stops_per_trip() = 20`, vẫn gọi `create_route(optimize=True)`); `backend/src/delay_risk_detector.py:238-239` (blocker "còn N đơn, vượt giới hạn 5"), `src/multistop_optimizer.py:51,320` (vét cạn hoán vị, `MAX_STOPS = 5`).
+- **Hiện trạng:** thăm dò: 6 đơn, `optimize=true` → `optimized = 0` (giữ thứ tự nhập), 3 đơn → `optimized = 1`. Tuyến 6–20 điểm: thứ tự = thứ tự nhập tay (hoặc góc quét ở VRP), tính lại không bao giờ được cho phép khi còn > 5 điểm (kể cả `new_order`, `vehicle_breakdown`). `docs/extension.md` ghi giới hạn 5 điểm của bộ tối ưu; API/giao diện không cảnh báo khi người dùng đặt `optimize=true` cho tuyến lớn. Kết quả số liệu ở `docs/danh_gia_ml_dl.md` là đo trên mô phỏng (≤ 5 điểm).
+- **Nguyên nhân:** bộ tối ưu của hệ gốc dùng vét cạn (≤ 5! hoán vị), trong khi lớp mở rộng cho phép tuyến dài hơn.
+- **Ảnh hưởng:** giao hàng đô thị thường > 5 điểm/chuyến: tính năng tối ưu tuyến và tính lại gần như không có tác dụng ở quy mô thực, nhưng giao diện/API vẫn nhận cờ `optimize`. Không sai kết quả (thứ tự vẫn hợp lệ), chỉ kém hiệu quả và dễ gây hiểu nhầm.
+- **Đề xuất:** (chờ duyệt) ít nhất trả cảnh báo "không tối ưu: > 5 điểm" trong phản hồi tạo tuyến; về dài hạn thay vét cạn bằng heuristic (nearest-neighbour + 2-opt) cho tuyến lớn; ghi giới hạn vào README.
+- **Ưu tiên:** trung bình.
+
+## AUD-025 — Kiểm tải trọng / vùng cấm bị bỏ qua trong nhiều trường hợp; xe `MAINTENANCE` vẫn nhận tuyến
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §Fleet, §Transportation)
+- **Vị trí:** `backend/logistics_ext/services/route_optimization/routes_service.py:20-43` (`_check_capacity`: `if not vehicle or capacity_kg is None: return`), `:46-58` (`_check_restricted_zones`: `if not vehicle: return`), `:106` (chỉ kiểm `shippers.status`, không kiểm `vehicles.status`); `schemas/orders.py:11` (`weight_kg` mặc định 0.0); `fleet_management/vehicles_service.py:49-65` (`status`/`capacity_kg` đổi tự do, `COALESCE` không cho xoá giá trị); `risk_management/exceptions_service.py:80` (đặt `MAINTENANCE`, `resolve_exception` `:95-107` không hoàn trả); `fleet_management/zones_service.py:91-106` (chỉ khoảng cách tới tâm vùng, không có khung giờ).
+- **Hiện trạng:** thăm dò: shipper chưa gán xe nhận tuyến chứa đơn 90.000 kg → 201; sau sự cố xe hỏng và kết thúc tuyến, shipper có xe `MAINTENANCE` vẫn nhận tuyến mới → 201. Đơn không khai cân (mặc định 0) không bao giờ chạm trần tải. Test hiện có ghim đúng hành vi bỏ qua "khi không có dữ liệu" (`tests_ext/test_fleet_and_shippers.py:111`). Vùng cấm chỉ kiểm điểm giao và kho, không kiểm đường đi, và không có thời gian trong ngày (docstring `zones_service.py:3-4` nói "giờ cao điểm").
+- **Nguyên nhân:** thiết kế "thiếu dữ liệu thì bỏ qua" để không chặn người dùng; xe và shipper là hai thực thể gán lỏng (`shippers.vehicle_id` tự khai khác `vehicles`).
+- **Ảnh hưởng:** ràng buộc tải/vùng cấm — điểm mạnh được quảng bá của phần Fleet — chỉ có hiệu lực khi nhân viên nhập đủ dữ liệu; xe hỏng vẫn được xếp việc.
+- **Đề xuất:** (chờ duyệt) cảnh báo (không nhất thiết chặn) khi tạo tuyến cho shipper chưa có xe/xe không khai tải/đơn không khai cân; chặn xe `MAINTENANCE`/`INACTIVE`; hiển thị trạng thái này cho nhân viên khi chọn shipper.
+- **Ưu tiên:** trung bình.
+
+## AUD-026 — Trang giao thông hiển thị 100% dữ liệu mô phỏng mà không gắn nhãn
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §Traffic Integration)
+- **Vị trí:** `backend/app/api/v1/endpoints.py:243` (`df[df['observation_level'] == 'segment']`), `:217` (`source = "TRAFFIC_OBSERVATIONS_CSV"`), `:254-269` (không có `is_simulated`/`data_source` trong phản hồi); `frontend/src/pages/TrafficDashboard.jsx:217-218` (hiện "Nguồn dữ liệu: TRAFFIC_OBSERVATIONS_CSV"); `data/traffic_observations.csv` (vùng bảo vệ).
+- **Hiện trạng:** đọc CSV bằng pandas (chỉ đọc): `observation_level = segment` có 2.964 dòng, tất cả `is_simulated = 1`, `data_source = simulated`; 741 dòng `route` (đo thủ công) bị loại ngay bởi bộ lọc của endpoint. Tức mọi số liệu tốc độ theo đoạn/khung giờ trên trang là mô phỏng. Evidence 18/12 §5.2 ghi "80% mô phỏng" tính trên cả file; phần endpoint thực sự phục vụ là 100%. Ngoài trang này, ETA không dùng nguồn giao thông trực tiếp: `traffic_delay_warning` chỉ là ngưỡng tốc độ < 10 km/h cộng 4 phút (`realtime_eta_service.py:43-44,290-293`), hệ số kẹt xe lấy từ mô hình theo giờ trong ngày; TomTom chỉ dùng ở script thu thập/huấn luyện offline (grep `tomtom` trong `backend/app`, `logistics_ext` không có).
+- **Nguyên nhân:** endpoint dựng từ dữ liệu có sẵn; chưa có trường nguồn trong hợp đồng API.
+- **Ảnh hưởng:** người xem (giảng viên, điều phối) có thể coi đây là tình trạng giao thông thật; "Traffic Integration" thực chất là bảng thống kê tĩnh mô phỏng + hệ số theo giờ.
+- **Đề xuất:** (chờ duyệt) thêm `is_simulated`/`data_source` vào phản hồi và nhãn "Mô phỏng" trên trang (như badge ở `LiveTrackingPage.jsx:676`); đổi tên "Traffic Integration" trong tài liệu cho đúng hoặc nối nguồn trực tiếp.
+- **Ưu tiên:** trung bình (trước khi trình bày).
+
+## AUD-027 — `create_route` kiểm điều kiện ngoài giao dịch: một shipper có thể nhận 2 tuyến
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §Transportation)
+- **Vị trí:** `backend/logistics_ext/services/route_optimization/routes_service.py:102-125` (kiểm shipper `AVAILABLE`, đơn `CONFIRMED`, tải, vùng cấm, rồi `optimize_sequence` gọi OSRM — tất cả ngoài `db.tx()`), `:133` (`with db.tx()` chỉ bọc phần ghi); `core/db.py:273-290` (`tx()` giữ khóa chỉ trong khối ghi). Tương tự `add_order_to_route` `:296-306` kiểm trước `:308` ghi.
+- **Hiện trạng:** tái hiện có điều kiện (test tạm ngoài repo): hai luồng gọi `POST /routes` cho cùng shipper với 2 tập đơn khác nhau, `optimize_sequence` được chèn trễ 0,5 s để mô phỏng độ trễ OSRM → cả hai 201, `GET /routes` thấy hai tuyến `PLANNED` cùng `shipper_id = 1`. Cửa sổ race = thời gian gọi OSRM (tối đa vài giây khi OSRM chậm). Nếu hai luồng cùng một đơn thì lần hai bị `set_order_status` từ chối 409 (an toàn), nhưng kiểm tải trọng tổng không thấy đơn của luồng kia. Một nhân viên gọi tuần tự không gặp.
+- **Nguyên nhân:** các kiểm tra "đọc rồi quyết định" không nằm trong cùng giao dịch `BEGIN IMMEDIATE` với phần ghi.
+- **Ảnh hưởng:** shipper bận 2 tuyến (cùng thiết bị GPS), hoàn tất tuyến này đặt shipper `AVAILABLE` khi tuyến kia còn chạy; vượt tải gộp. Xác suất thực tế thấp (cần 2 nhân viên cùng lúc), chỉ 1 worker nên không có race giữa tiến trình.
+- **Đề xuất:** (chờ duyệt) dời các kiểm tra vào trong `db.tx()` (gọi OSRM trước, kiểm lại và ghi trong giao dịch), hoặc ràng buộc duy nhất "một tuyến PLANNED/IN_PROGRESS mỗi shipper" ở mức CSDL (chạm schema — cần duyệt).
+- **Ưu tiên:** thấp–trung bình.
+
+## AUD-028 — Quản lý sự cố: báo trùng, không nối với giao thất bại, không hoàn trả khi xử lý
+- **Mức / Trạng thái:** LOW / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §Exception)
+- **Vị trí:** `backend/logistics_ext/services/risk_management/exceptions_service.py:49-92` (`report_exception`: không kiểm sự cố cùng loại/cùng tuyến đang mở; mỗi lần `notify_staff` cho mọi nhân viên), `:70-72` (loại `WRONG_ADDRESS`, `CUSTOMER_UNAVAILABLE`, `CAPACITY_VIOLATION`, `MISSED_WINDOW` chỉ ghi + thông báo), `:95-107` (`resolve_exception` chỉ đổi cột `status`); `routes_service.py:265-282` (`fail_stop` — luồng giao thất bại riêng, lý do tự do, không tạo bản ghi `exceptions`); `api/exceptions.py` (không có client UI: evidence §4.2).
+- **Hiện trạng:** hai cơ chế song song cho cùng sự kiện ("khách vắng"): báo thất bại (`FAILED`, đơn cuối) và báo sự cố (chỉ ghi chú); không cái nào gọi cái kia. Báo `GPS_LOST` hoàn toàn thủ công — không có phát hiện mất GPS tự động (không có kiểm tra "lần GPS cuối quá N phút" trong `logistics_ext`, grep `last_timestamp` chỉ dùng để hiển thị). Đề xuất `resolve` không hoàn trả xe `MAINTENANCE` (AUD-025).
+- **Nguyên nhân:** sự cố được thêm sau như nhật ký + thông báo, chưa là một phần của máy trạng thái đơn/tuyến.
+- **Ảnh hưởng:** nhiễu thông báo khi shipper báo lặp; dữ liệu sự cố không dùng để thống kê/quyết định; không có tín hiệu sớm khi xe mất GPS. Không sai dữ liệu chính.
+- **Đề xuất:** (chờ duyệt) chống trùng (cùng route+loại+đơn đang `OPEN`), nối `WRONG_ADDRESS/CUSTOMER_UNAVAILABLE` với `fail_stop`, cảnh báo "mất GPS > N phút" từ `/monitor`.
 - **Ưu tiên:** thấp.
