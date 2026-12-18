@@ -24,7 +24,7 @@ client = TestClient(app)
 # ---------------------------------------------------------------------------
 # Khóa theo chuyến
 # ---------------------------------------------------------------------------
-def _slow_eta(current_lat, current_lng, remaining_stops, speed_kmh, timestamp):
+def _slow_eta(current_lat, current_lng, remaining_stops, speed_kmh, timestamp, **_):
     """ETA giả = vĩ độ hiện tại. GPS càng sớm càng chậm, nên nếu không có khóa thì GPS cũ
     sẽ ghi ETA sau cùng, đè lên kết quả của GPS mới."""
     time.sleep(max(0.0, (10.712 - current_lat)) * 10)

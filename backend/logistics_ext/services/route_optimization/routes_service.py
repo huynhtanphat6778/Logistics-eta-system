@@ -124,7 +124,8 @@ def create_route(db: ExtDB, staff_user_id: int, *, shipper_id: int, order_ids: L
             optimized = True
 
     # Chuyến trong hệ thống ETA cũ: dùng hàm công khai (OSRM tính đường dự kiến, lỗi thì dùng đường thẳng)
-    trip_stops = [{"order_id": o["order_code"], "lat": o["lat"], "lng": o["lng"], "deadline": o["deadline"]} for o in orders]
+    trip_stops = [{"order_id": o["order_code"], "lat": o["lat"], "lng": o["lng"], "deadline": o["deadline"],
+                   "service_s": o["service_s"]} for o in orders]
     route_id: Optional[int] = None
     trip_id: Optional[str] = None
     try:
@@ -276,7 +277,8 @@ def add_order_to_route(db: ExtDB, user: Dict[str, Any], route_id: int, order_id:
         next_seq = max((s["seq"] for s in route["stops"]), default=0) + 1
         db.execute("INSERT INTO route_stops(route_id, order_id, seq) VALUES (?,?,?)", (route_id, order_id, next_seq))
         set_order_status(db, order_id, "ASSIGNED", user["user_id"], f"Thêm vào tuyến #{route_id} đang chạy")
-        legacy.append_trip_stop(route["trip_id"], order["order_code"], order["lat"], order["lng"], order["deadline"])
+        legacy.append_trip_stop(route["trip_id"], order["order_code"], order["lat"], order["lng"], order["deadline"],
+                                service_s=order["service_s"])
         # legacy.append_trip_stop() ở trên không nằm trong transaction sqlite này (store riêng của
         # trip_state_service, không tự rollback cùng). audit.record() hiếm khi raise, nhưng nếu nó
         # (hoặc bất kỳ bước nào thêm vào sau này) raise, bù lại bằng CANCELLED để trip["stops"] cũ

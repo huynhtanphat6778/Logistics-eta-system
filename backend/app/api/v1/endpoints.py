@@ -34,7 +34,8 @@ from app.services.multistop_optimizer import (
 )
 
 # Import Services Tuần 4
-from app.services.trip_state_service import TripCompletedError, TripNotFoundError, trip_state_service
+from app.services.trip_state_service import (TripCompletedError, TripNotFoundError, last_completed_stop,
+                                             trip_state_service)
 from app.services.realtime_eta_service import calculate_realtime_eta_and_risk
 from app.services.realtime_eta_service import parse_timestamp as parse_gps_timestamp
 from app.services.trip_replay_service import planned_route
@@ -394,6 +395,7 @@ def _ingest_locked(payload: GpsIngestRequest) -> GpsIngestResponse:
         remaining_stops=remaining_stops,
         speed_kmh=payload.speed_kmh,
         timestamp=payload.timestamp,
+        last_completed_stop=last_completed_stop(trip),
     )
 
     # Cập nhật các chỉ số mới vào lưu trữ trạng thái chuyến đi dưới khóa

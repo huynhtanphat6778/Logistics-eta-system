@@ -96,7 +96,7 @@ def mark_trip_stop(trip_id: Optional[str], order_code: str, status: str) -> None
 
 
 def append_trip_stop(trip_id: Optional[str], order_code: str, lat: float, lng: float,
-                     deadline: Optional[str]) -> None:
+                     deadline: Optional[str], service_s: Optional[float] = None) -> None:
     """Thêm một điểm PENDING vào CUỐI danh sách điểm của chuyến cũ (audit 12/2026: đơn mới thêm
     giữa chừng / áp dụng kết quả what-if add_order). Dùng đúng mẫu đã có của mark_trip_stop ở
     trên: lấy chuyến bằng API công khai, sửa dict trip["stops"] trong bộ nhớ, lưu lại bằng
@@ -110,7 +110,7 @@ def append_trip_stop(trip_id: Optional[str], order_code: str, lat: float, lng: f
         if not trip:
             return
         trip["stops"].append({"order_id": order_code, "lat": lat, "lng": lng, "deadline": deadline,
-                              "status": "PENDING"})
+                              "service_s": service_s, "status": "PENDING"})
         if trip.get("status") == "COMPLETED":
             trip["status"] = "IN_TRANSIT"  # vừa có điểm PENDING mới, không thể coi là đã xong nữa
         trip_state_service.save(trip)

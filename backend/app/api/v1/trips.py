@@ -46,6 +46,10 @@ class LatLng(BaseModel):
 class TripStopIn(LatLng):
     order_id: str = Field(..., min_length=1)
     deadline: Optional[str] = Field(None, description="Hạn giao, ISO 8601, vd. 2026-12-01T18:00:00+07:00")
+    # 12/2026: thời gian dừng giao hàng dự kiến tại điểm — ETA tới điểm cuối cộng thời gian giao ở các
+    # điểm trước đó, và cộng phần còn lại khi xe đang đứng giao ở điểm vừa tới. Bỏ trống = 0 (như cũ).
+    service_s: Optional[float] = Field(None, ge=0.0, le=86400.0, allow_inf_nan=False,
+                                       description="Thời gian giao hàng dự kiến tại điểm (giây)")
 
     @field_validator("deadline")
     @classmethod

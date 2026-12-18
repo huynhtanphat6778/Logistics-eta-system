@@ -163,3 +163,65 @@ nước/ranh giới mà bộ kiểm tra dùng). Tập lỗi: tiêm lỗi nhập 
 Mọi con số ở mục 5 vẫn đo trên GPS **mô phỏng** và ETA ở chế độ dự phòng (OSRM tắt), giống mục 3. Chúng
 cho thấy thay đổi tốt hơn hệ thống cũ **trên cùng dữ liệu**, nhưng mức cải thiện thật ngoài đường phố cần
 được đo lại khi có GPS thật và giờ tới thật (mục 4.1 vẫn là việc có lợi nhất).
+
+## 6. Đợt nâng cấp thứ hai (12/2026): ETA có tính thời gian giao hàng tại điểm
+
+Nhóm cho phép sửa code chính; nguyên tắc vẫn là chỉ giữ thay đổi đo được tốt hơn. Dữ liệu (`data/`, `gps_data/`)
+không bị sửa.
+
+### 6.1. Vấn đề
+
+ETA thời gian thực (`app/services/realtime_eta_service.py`) chỉ tính thời gian **chạy xe**, bỏ qua thời gian
+**dừng giao hàng** tại mỗi điểm — dù đơn hàng trong `logistics_ext` đã có `service_s` và bộ tối ưu tuyến có dùng.
+Hệ quả: ETA tới điểm cuối luôn sớm hơn thực tế (thiếu thời gian giao ở các điểm giữa); xe vừa tới một điểm và
+đang giao thì ETA tới điểm kế tiếp vẫn tính như thể xe chạy đi ngay.
+
+### 6.2. Thay đổi
+
+- Điểm dừng của chuyến nhận thêm `service_s` (giây, tuỳ chọn); `logistics_ext` truyền `service_s` của đơn khi tạo
+  tuyến và khi thêm đơn vào tuyến đang chạy.
+- `trip_state_service` ghi `completed_at` (giờ GPS) khi đánh dấu đã giao; hàm `last_completed_stop()` lấy điểm vừa giao.
+- ETA điểm cuối cộng thời gian giao của các điểm còn lại phía trước nó; xe còn trong bán kính 150 m của điểm vừa
+  giao thì cộng phần thời gian giao còn lại vào cả hai ETA. Bán kính dùng chung một hằng số với bước đánh dấu đã giao
+  (`app/services/stop_rules.py`). Tắt bằng `ETA_SERVICE_TIME=0`. Điểm không có `service_s` → như cũ.
+
+### 6.3. Kết quả đo
+
+`python scripts/eval_service_time.py --bootstrap 2000`: phát lại 6 kịch bản qua đúng luồng `POST /api/v1/gps/ingest`
+(đã bật lọc GPS và phân định điểm giao); thời gian giao lấy theo kế hoạch (`service_time_s`), không dùng thời gian
+dừng thật.
+
+| | Hiện tại | Có thời gian giao | Chênh lệch MAE (KTC 95%, bootstrap theo chuyến) |
+|---|---|---|---|
+| MAE ETA điểm tiếp theo (sai lệch TB) | 3.63 (−3.14) | **3.27** (−2.57) | −0.35 [−0.44, −0.27] |
+| MAE ETA điểm cuối (sai lệch TB) | 19.63 (−19.54) | **11.12** (−10.97) | −8.51 [−9.59, −7.42] |
+| Mức rủi ro trễ đúng (điểm tiếp theo) | 0.909 | **0.933** | |
+| Bắt được trễ thật | 0.738 | **0.856** | |
+| Báo "late" nhầm | 3 / 336 | 3 / 389 | |
+
+Cải thiện ở cả 6 kịch bản (MAE điểm cuối: bình thường 15.35 → 5.97, dừng lâu 31.21 → 23.76, kẹt xe 17.40 → 8.85,
+mất GPS 19.87 → 9.26, lệch tuyến 14.51 → 6.63, GPS lỗi 11.98 → 5.00). Sai lệch còn lại (vẫn dự báo sớm ~2.6 / ~11
+phút) đến từ tốc độ dự phòng 25 km/h khi OSRM tắt — không chỉnh hằng số này vì học từ GPS mô phỏng là học lại chính
+bộ mô phỏng (mục 1).
+
+**Mô hình cảnh báo trễ** (`logistics_ext`) dùng ETA làm đặc trưng, nên dữ liệu huấn luyện giờ dựng giống lúc chạy
+(`scripts/eval_risk_features.py`, mặc định có thời gian giao; `--no-service-time` tái hiện đúng số ở mục 5.3):
+
+| Tách theo chuyến: MAE / phủ q0.85 / recall / báo nhầm | Tách theo kịch bản |
+|---|---|
+| Ban đầu (ETA cũ, 6 đặc trưng): 2.06 / 0.811 / 0.933 / 0.200 | 2.11 / 0.809 / 0.927 / 0.200 |
+| ETA mới, 6 đặc trưng: 1.89 / 0.812 / 0.933 / 0.170 | 1.94 / 0.810 / 0.930 / 0.172 |
+| **ETA mới + lịch sử GPS**: **1.78** / 0.819 / **0.941** / **0.169** | 1.95 / 0.810 / 0.929 / **0.156** |
+
+Với ETA mới, lịch sử GPS vẫn có ích (bootstrap `--bootstrap 2000`): tách theo chuyến MAE −0.100 [−0.215, −0.010];
+tách theo kịch bản báo nhầm −0.016 [−0.027, −0.006], MAE +0.010 [−0.011, +0.031] (không kém đi có ý nghĩa). Mô hình người dùng đã huấn luyện trước đó nên huấn luyện lại: `python scripts/train_risk_model.py --offline`.
+
+### 6.4. Đã thử, không giữ / không làm
+
+- **Bỏ "cộng 4 phút khi xe chậm" lúc xe đang đứng giao** (lo cộng trùng với thời gian giao): kém hơn (MAE điểm tiếp
+  theo 3.64, điểm cuối 11.76) → không giữ.
+- **Bỏ hẳn hằng số "cộng 4 phút khi xe chậm"**: MAE điểm tiếp theo 3.63 → 4.54 → hằng số này được dữ liệu ủng hộ, giữ.
+- **Cảnh báo trễ cho các điểm phía sau** (hiện ETA cũ chỉ xét hạn của điểm kế tiếp; 700/2 373 lần lấy mẫu có điểm
+  kế tiếp kịp nhưng điểm sau trễ): **không thêm vào ETA cũ** vì `logistics_ext/services/route_optimization/reopt_service.py`
+  đã dựng lại ETA cho mọi điểm còn lại và đánh giá rủi ro từng đơn mỗi lần nhận GPS (khi có OSRM) — thêm một cơ chế
+  nữa sẽ trùng lặp (xem docs/extension.md, "Ba cơ chế rủi ro trễ").
