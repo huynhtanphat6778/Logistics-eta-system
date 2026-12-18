@@ -23,10 +23,20 @@ export function etaLine(lastTimestamp, etaMin) {
 /** Điểm giao của mọi tuyến cho lớp marker điểm giao: số thứ tự THẬT trong tuyến (seq), trạng thái,
  * và ETA/quãng đường/rủi ro trễ riêng của từng điểm do backend tính (live.stop_etas). Điểm chưa có
  * ETA (tuyến chưa nhận GPS) hiển thị "chưa có" — không tự suy ra số. */
+const DONE_TEXT = { COMPLETED: "Đã giao", FAILED: "Giao thất bại", CANCELLED: "Đã hủy" };
+
+/** Lý do một điểm chưa có ETA — mỗi trường hợp một câu, không gộp chung. */
+export function missingEtaText(live) {
+  if (!live?.last_timestamp) return "Chưa có (tuyến chưa nhận GPS)";
+  if (live.eta_stale) return "Đang tính lại (kế hoạch vừa đổi, chờ GPS kế tiếp)";
+  return "Chưa có ETA cho điểm này";
+}
+
 export function buildFleetStops(routes = []) {
   return routes.flatMap((route) => {
     const live = route.live || {};
-    const etaByCode = new Map((live.stop_etas || []).map((e) => [e.order_id, e]));
+    // eta_stale: kế hoạch vừa đổi, ETA cũ không còn đúng -> không dùng (backend cũng đã bỏ stop_etas)
+    const etaByCode = new Map((live.eta_stale ? [] : live.stop_etas || []).map((e) => [e.order_id, e]));
     const vehicle = route.vehicle_id || `Tuyến #${route.route_id}`;
     return (route.stops || []).map((s) => {
       const eta = s.status === "PENDING" ? etaByCode.get(s.order_code) : null;
@@ -43,10 +53,10 @@ export function buildFleetStops(routes = []) {
         delay_risk: eta?.delay_risk ?? null,
         etaText:
           s.status !== "PENDING"
-            ? "Đã xử lý"
+            ? DONE_TEXT[s.status] || s.status
             : eta
               ? etaLine(live.last_timestamp, eta.eta_min)
-              : "Chưa có (tuyến chưa nhận GPS)",
+              : missingEtaText(live),
         distanceText: eta ? `${eta.distance_km} km` : null,
       };
     });

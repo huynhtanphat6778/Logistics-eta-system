@@ -96,6 +96,8 @@ export const DELIVERY_STATUS_COLORS = {
   AT_RISK: { color: "#eab308", label: "Có nguy cơ giao trễ" },
   LATE: { color: "#dc2626", label: "Đã trễ hạn" },
   PENDING: { color: "#6b7280", label: "Chưa thực hiện" },
+  FAILED: { color: "#7c3aed", label: "Giao thất bại" },
+  CANCELLED: { color: "#94a3b8", label: "Đã hủy" },
 };
 
 // Trạng thái hiển thị cho MỘT CHIẾC XE trên bản đồ tổng quan đội xe (nhiều xe cùng lúc) — khác

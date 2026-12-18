@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildFleetRouteFeatures, simplifyLine, syncFleetVehicleMarkers } from "../FleetVehicleMarkers";
 import { buildFleetStops, formatArrival } from "../fleetView";
 import { syncDeliveryMarkers } from "../DeliveryMarkers";
+import { resolveStopVisualStatus } from "../DeliveryPopup";
 import { clusterPoints } from "../markerClustering";
 
 // maplibre-gl cần WebGL thật, không chạy được trong jsdom — giả lập tối thiểu phần API dùng tới.
@@ -200,7 +201,7 @@ describe("buildFleetStops", () => {
   it("lấy số thứ tự thật trong tuyến và ETA riêng từng điểm do backend tính", () => {
     const [done, next, last] = buildFleetStops([route]);
     expect([done.sequence, next.sequence, last.sequence]).toEqual([1, 2, 3]);
-    expect(done.etaText).toBe("Đã xử lý");
+    expect(done.etaText).toBe("Đã giao");
     expect(next.etaText).toBe("12 phút · dự kiến tới 10:12");
     expect(next.distanceText).toBe("2.5 km");
     expect(last.delay_risk).toBe("late");
@@ -212,6 +213,19 @@ describe("buildFleetStops", () => {
     expect(next.etaText).toBe("Chưa có (tuyến chưa nhận GPS)");
     expect(next.distanceText).toBeNull();
     expect(next.delay_risk).toBeNull();
+  });
+
+  it("kế hoạch vừa đổi (eta_stale): không dùng ETA cũ, nói rõ đang tính lại", () => {
+    const [, next] = buildFleetStops([{ ...route, live: { ...route.live, eta_stale: true } }]);
+    expect(next.etaText).toBe("Đang tính lại (kế hoạch vừa đổi, chờ GPS kế tiếp)");
+    expect(next.delay_risk).toBeNull();
+  });
+
+  it("điểm thất bại/hủy hiện đúng trạng thái và màu riêng, không lẫn với 'chưa thực hiện'", () => {
+    const failed = { ...route, stops: [{ ...route.stops[1], status: "FAILED" }] };
+    const [stop] = buildFleetStops([failed]);
+    expect(stop.etaText).toBe("Giao thất bại");
+    expect(resolveStopVisualStatus(stop)).toBe("FAILED");
   });
 
   it("giờ tới dự kiến neo theo thời điểm GPS dùng để tính ETA", () => {

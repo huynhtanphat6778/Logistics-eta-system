@@ -24,6 +24,7 @@ services:
       - EXT_SECRET=${EXT_SECRET:-}
       # Trạng thái chuyến (hệ thống ETA cũ) phải nằm cùng volume với CSDL tuyến, nếu không sau khi
       # tạo lại container tuyến vẫn còn mà chuyến của nó mất -> GPS báo "Không tìm thấy chuyến".
+      # Container tạo trước bản sửa này để trips.db ngoài volume -> chuyến cũ đã mất; tuyến cũ sẽ không còn chuyến.
       - TRIP_DB_PATH=/app/backend/logistics_ext/core/data/trips.db
     volumes:
       # Giữ CSDL sqlite qua các lần `docker compose down/up` (mặc định sẽ mất nếu không mount).

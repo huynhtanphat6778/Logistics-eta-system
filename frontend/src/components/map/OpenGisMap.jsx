@@ -135,7 +135,8 @@ export default function OpenGisMap({
       renderAllOverlays();
     });
 
-    map.on("zoomend", () => applyStopClustering(map, stopEntriesRef.current, clusterMarkersRef.current));
+    // moveend (gồm cả zoom và kéo): lưới gom cụm tính theo pixel màn hình nên phải tính lại khi kéo
+    map.on("moveend", () => applyStopClustering(map, stopEntriesRef.current, clusterMarkersRef.current));
 
     map.on("click", (e) => {
       latestDataRef.current.onMapClick?.({ lat: e.lngLat.lat, lng: e.lngLat.lng });

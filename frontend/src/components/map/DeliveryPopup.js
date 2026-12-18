@@ -16,6 +16,9 @@ export function resolveStopVisualStatus(stop, { nextStopId, delayRisk } = {}) {
   if (raw === "COMPLETED" || raw === "DELIVERED") {
     return "COMPLETED";
   }
+  if (raw === "FAILED" || raw === "CANCELLED") {
+    return raw;
+  }
   if (stop.late === true) {
     return "LATE";
   }

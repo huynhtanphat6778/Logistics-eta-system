@@ -79,6 +79,15 @@ def ingest_gps(*, trip_id: str, device_id: str, lat: float, lng: float, speed_km
         raise ExtError(exc.status_code, str(exc.detail))
 
 
+def _invalidate_live_eta(trip: Dict[str, Any]) -> None:
+    """Kế hoạch chuyến vừa đổi (điểm thất bại/hủy, thêm đơn, đổi thứ tự): ETA từng điểm và đường còn lại
+    tính theo kế hoạch cũ không còn đúng -> bỏ đi, gắn cờ eta_stale tới lần nhận GPS kế tiếp (update_live_eta
+    tính lại và xoá cờ). Giữ current_eta_min... vì API cũ /api/v1 cần số; bản đồ đọc cờ để không hiện chúng."""
+    trip.pop("stop_etas", None)
+    trip.pop("remaining_geometry", None)
+    trip["eta_stale"] = True
+
+
 def mark_trip_stop(trip_id: Optional[str], order_code: str, status: str) -> None:
     """Đánh dấu điểm dừng (FAILED/CANCELLED) trong chuyến cũ bằng các hàm công khai của kho trạng thái."""
     if not trip_id:
@@ -92,6 +101,7 @@ def mark_trip_stop(trip_id: Optional[str], order_code: str, status: str) -> None
                 s["status"] = status
         if not any(s["status"] == "PENDING" for s in trip["stops"]):
             trip["status"] = "COMPLETED"
+        _invalidate_live_eta(trip)
         trip_state_service.save(trip)
 
 
@@ -113,6 +123,7 @@ def append_trip_stop(trip_id: Optional[str], order_code: str, lat: float, lng: f
                               "service_s": service_s, "status": "PENDING"})
         if trip.get("status") == "COMPLETED":
             trip["status"] = "IN_TRANSIT"  # vừa có điểm PENDING mới, không thể coi là đã xong nữa
+        _invalidate_live_eta(trip)
         trip_state_service.save(trip)
 
 
@@ -142,6 +153,7 @@ def reorder_trip_stops(trip_id: Optional[str], pending_order_codes: List[str]) -
             return
         trip["stops"] = [s for s in trip["stops"] if s["status"] != "PENDING"]
         trip["stops"] += [pending_by_code[c] for c in pending_order_codes]
+        _invalidate_live_eta(trip)
         trip_state_service.save(trip)
 
 
