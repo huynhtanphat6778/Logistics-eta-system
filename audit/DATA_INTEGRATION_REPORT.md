@@ -1,6 +1,6 @@
 # Báo cáo dữ liệu & tích hợp (mục E) — Lần #1, 18/12/2026
 
-Commit được kiểm: `c8d60b5`. Phạm vi: (1) chất lượng/nhất quán `data/`, `gps_data/`; (2) luồng frontend ↔ backend ↔ DB và hợp đồng ngầm; (3) dịch vụ ngoài và hành vi khi chúng sập; (4) nơi dữ liệu mô phỏng thay dữ liệu thật lúc chạy. Cách làm: pandas đọc trong bộ nhớ (không ghi vào repo), đọc mã, grep cả `backend/app`+`backend/src`, `backend/logistics_ext`, `frontend/src`. Số liệu nền (kiểm thử, bản đồ endpoint, kho dữ liệu mô phỏng) lấy từ `evidence/2026-12-18.md` §2-§5, không đo lại. Chi tiết vấn đề mới ở `ISSUES.md` (AUD-035..038). Không chạy script nào ghi file; không gọi mạng ra dịch vụ ngoài (sandbox chặn `router.project-osrm.org`, `maps.opengis.vn` — xác nhận bằng một lần `curl`, HTTP 403 từ proxy).
+Commit được kiểm: `c8d60b5`. Phạm vi: (1) chất lượng/nhất quán `data/`, `gps_data/`; (2) luồng frontend ↔ backend ↔ DB và hợp đồng ngầm; (3) dịch vụ ngoài và hành vi khi chúng sập; (4) nơi dữ liệu mô phỏng thay dữ liệu thật lúc chạy. Cách làm: pandas đọc trong bộ nhớ (không ghi vào repo), đọc mã, grep cả `backend/app`+`backend/src`, `backend/logistics_ext`, `frontend/src`. Số liệu nền (kiểm thử, bản đồ endpoint, kho dữ liệu mô phỏng) lấy từ `evidence/2026-12-18.md` §2-§5, không đo lại. Chi tiết vấn đề mới ở `ISSUES.md` (AUD-035..039). Không chạy script nào ghi file; không gọi mạng ra dịch vụ ngoài (sandbox chặn `router.project-osrm.org`, `maps.opengis.vn` — xác nhận bằng một lần `curl`, HTTP 403 từ proxy).
 
 **Kết luận ngắn:** cờ nguồn (`is_simulated`, `data_source`, `label_type`) nhất quán và trung thực trong mọi file kiểm; không có null/trùng/tọa độ sai trong các bảng chính; mâu thuẫn nằm ở **ý nghĩa của nhãn** (toàn ước tính bản đồ, 0 dòng đo thật), **hồ sơ dữ liệu cũ** (AUD-035) và **các điểm phụ thuộc dịch vụ công cộng** (AUD-036/037). Không phát hiện vấn đề CRITICAL/HIGH mới ở mục này.
 
@@ -16,7 +16,7 @@ Commit được kiểm: `c8d60b5`. Phạm vi: (1) chất lượng/nhất quán `
 | Tọa độ | Mỗi tuyến R1-R3 đúng 1 cặp điểm đi/đến cố định (3 cặp O-D), trong khung HCM (lat 10.769-10.799, lon 106.700-106.723) |
 | Múi giờ | `departure_time_full` không có múi giờ = giờ Việt Nam: thu thập dùng `VN_TZ` (`data/scripts/collect_tomtom.py`, raw lưu `+07:00`); runtime mặc định naive = UTC+7 (`trip_state_service.py:58-66`, `realtime_eta_service.py:74-75`). `hour`, `day_of_week`, `date` khớp `departure_time_full` 100%; `is_peak=1` đúng các giờ 7-9, 15-19 = `PEAK_HOURS` (`eta_features.py:25`). Không thấy lệch múi giờ |
 | Đơn vị | phút / km / km/h nhất quán; `avg_speed_kmh` = `distance_km` ÷ (`actual_travel_time`/60) với sai khác ≤ 1 ở 3.642 dòng. `avg_speed_kmh`, `status` là hàm của nhãn: **không dùng làm đặc trưng** — đã đúng (`FEATURES`, `eta_features.py:23`, không chứa chúng) |
-| Rò rỉ nhãn | `actual_travel_time == est_time_min` ở 100% dòng (nhãn chính là ước tính bản đồ, tên cột "actual" dễ gây hiểu nhầm — AUD-035). Đặc trưng huấn luyện không chứa nhãn. Rò rỉ nhẹ do `distance_km` phân biệt nguồn đã biết: `docs/data-notes.md` §3 (đã biết, không lập mã mới) |
+| Rò rỉ nhãn | `actual_travel_time == est_time_min` ở 100% dòng (nhãn chính là ước tính bản đồ, tên cột "actual" dễ gây hiểu nhầm — AUD-035, AUD-039). Đặc trưng huấn luyện không chứa nhãn. Rò rỉ nhẹ do `distance_km` phân biệt nguồn đã biết: `docs/data-notes.md` §3 (đã biết, không lập mã mới) |
 
 **Nhãn mâu thuẫn giữa nguồn (đã biết từ `docs/data-notes.md` §3; số liệu đo lại hôm nay):**
 
@@ -28,7 +28,7 @@ Commit được kiểm: `c8d60b5`. Phạm vi: (1) chất lượng/nhất quán `
 
 - `map_api_live` (TomTom 3 ngày 7-10/12) chỉ phủ thứ 2-5 (20:00 7/12 → 21:30 10/12), không có cuối tuần; `map_api_forecast` phủ đủ tuần 7-13/12 nhưng theo `collect_tomtom.py` là dự báo lịch sử gần như cố định theo (thứ, giờ). Dữ liệu `map_estimate` thuộc 19-31/10.
 - `R2 map_api_live` có `distance_km` 3,71-7,91 (61 giá trị, 37 dòng > 5 km) trong khi forecast 3,80-3,82: TomTom trả tuyến khác lúc kẹt, nên "cùng tuyến" không cùng quãng đường.
-- Số liệu mô hình công bố (`route_eta_model.metrics.json`): MAE time-split 1,14 phút (n=326) nhưng **leave-one-route-out** 7,93 / 3,25 / 6,58 phút (R1/R2/R3) — vì chỉ có 3 cặp O-D (`data/raw/osrm_reference.csv` 3 dòng). Trang `ModelEvaluationPage.jsx:214-215` ghi đúng "chưa có dữ liệu đo thật". Hệ quả cho vận hành: mọi con số ETA/độ chính xác là "mô hình học lại ước tính bản đồ" — liên quan AUD-034.
+- Số liệu mô hình công bố (`route_eta_model.metrics.json`): MAE time-split 1,14 phút (n=326) nhưng **leave-one-route-out** 7,93 / 3,25 / 6,58 phút (R1/R2/R3) — vì chỉ có 3 cặp O-D (`data/raw/osrm_reference.csv` 3 dòng). Trang `ModelEvaluationPage.jsx:214-215` ghi đúng "chưa có dữ liệu đo thật". Hệ quả: mọi con số ETA/độ chính xác là "mô hình học lại ước tính bản đồ" — **AUD-039** (kèm README `eta_model/README.md:44-52` lỗi thời: 741 chuyến, 1,43/2,67/2,9 so với 3.642 dòng, 7,93/3,25/6,58 trong `metrics.json`; `docs/danh_gia_ml_dl.md:241,252` viết "dữ liệu thật"); liên quan AUD-034.
 - Tái lập huấn luyện phụ thuộc trạng thái: `osrm_time_min` rỗng nên `ref_time_min` lấy từ cache `osrm_reference.csv` (3 dòng) hoặc gọi OSRM thật; nếu cả hai thiếu rơi về `no_traffic_time_min` rồi `route_p05_approx` (`train_route_eta_model.py:150-176`) — số liệu `reference: osrm 3642` trong metrics không tái hiện được nếu cache mất và OSRM không truy cập được (chưa chạy lại, vì script ghi file).
 
 ### 1.2 `traffic_observations.csv`, `tomtom_*.csv`, `road_segments.csv`, ma trận
@@ -99,8 +99,9 @@ Từ điển `data_dictionary.xlsx` lệch 6/20 cột và bỏ sót 27/41 cột;
 | AUD-036 | LOW | OSRM demo công cộng không User-Agent/giới hạn tốc độ; TTL cache 60 s lệch tài liệu 600 s |
 | AUD-037 | LOW | Geocode giữ khóa toàn cục khi gọi mạng (cache cũng chờ); `fetch` không timeout |
 | AUD-038 | LOW | `order_id` hai nghĩa giữa các API (số vs `order_code`), không có tài liệu |
+| AUD-039 | MEDIUM | Nhãn ETA 100% là ước tính bản đồ (3.642/3.642 bằng nhau, 0 dòng đo thật); MAE 1,14 là độ khớp với ước tính; README mô hình và chữ "dữ liệu thật" lỗi thời. Dự án đã công bố bản chất nhãn ở nhiều nơi nhưng không đồng nhất |
 
-Điều đã biết, không lập mã mới: nhãn ước tính bản đồ/hai nguồn mâu thuẫn (`docs/data-notes.md` §3, `metrics.json` `note`, `ModelEvaluationPage.jsx:214`); AUD-004, 002, 010, 015, 016, 017, 019, 026, 029, 030, 033, 034.
+Điều đã biết, không lập mã mới: hai nguồn nhãn mâu thuẫn (`docs/data-notes.md` §3); AUD-004, 002, 010, 015, 016, 017, 019, 026, 029, 030, 033, 034.
 
 ## 5. Không phát hiện / chưa kiểm
 - Không phát hiện: trùng lặp, null bất thường, tọa độ ngoài HCM, lệch đơn vị/múi giờ, rò rỉ nhãn vào đặc trưng, cờ `is_simulated` sai ở các file kiểm.

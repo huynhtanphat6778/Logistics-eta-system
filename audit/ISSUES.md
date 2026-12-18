@@ -44,6 +44,7 @@ Trạng thái: MỞ · ĐANG ĐIỀU TRA · ĐÃ DUYỆT SỬA · ĐÃ SỬA · 
 | AUD-036 | Gọi OSRM demo công cộng không User-Agent, không giới hạn tốc độ; TTL cache mặc định (60 s) lệch tài liệu (600 s) | LOW | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
 | AUD-037 | Geocode giữ khóa toàn cục khi gọi Nominatim (cả lượt trúng cache cũng chờ); client `fetch` không có timeout | LOW | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
 | AUD-038 | Hợp đồng ngầm: `order_id` mang hai nghĩa giữa các API (khóa số trong CSDL vs `order_code` trong `stop_etas`/chuyến), không có tài liệu | LOW | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
+| AUD-039 | Mọi nhãn ETA là ước tính của nhà cung cấp bản đồ (0 dòng đo thật): MAE 1,14 phút là độ khớp với ước tính; README mô hình và tài liệu có số/chữ "dữ liệu thật" lỗi thời | MEDIUM | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
 
 <!-- Thêm vấn đề mới: một dòng vào bảng trên (AUD-006...) + một mục "## AUD-006" ở cuối file. -->
 
@@ -388,3 +389,12 @@ Trạng thái: MỞ · ĐANG ĐIỀU TRA · ĐÃ DUYỆT SỬA · ĐÃ SỬA · 
 - **Ảnh hưởng:** dễ nhầm khi thêm tính năng (so khóa số với mã chuỗi cho kết quả rỗng, im lặng — `fleetView.js:42` trả "Chưa có ETA cho điểm này"); chưa thấy lỗi thật.
 - **Đề xuất:** (chờ duyệt) ghi quy ước vào `docs/extension.md`; về lâu dài đổi tên trường chuỗi thành `order_code` ở `stop_etas`.
 - **Ưu tiên:** thấp.
+
+## AUD-039 — Nhãn ETA toàn là ước tính của bản đồ; số liệu/chữ "dữ liệu thật" lỗi thời
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: DATA_INTEGRATION_REPORT §1.1). Liên quan AUD-034, AUD-035.
+- **Vị trí:** `data/trips_history.csv` (cột `actual_travel_time`, `est_time_min`, `label_type`); `eta_model/models/route_eta_model.metrics.json` (`rows_by_source`, `metrics`, `note`); `eta_model/README.md:44-52`; `docs/danh_gia_ml_dl.md:241,252`.
+- **Hiện trạng:** pandas đọc `trips_history.csv`: `actual_travel_time == est_time_min` ở 3.642/3.642 dòng, sai khác tối đa 0,0; `label_type` chỉ có `map_api_forecast` 2.016 / `map_api_live` 885 / `map_estimate` 741, không dòng `measured` (`data/measured/` không có dữ liệu). Nên MAE 1,14 phút (time-split, n=326, `metrics.json`) là độ khớp giữa model và ước tính bản đồ, không phải sai số so với thời gian chạy thực. Bảng "Kết quả hiện tại" ở `eta_model/README.md:44-52` lỗi thời: ghi 741 chuyến (train 2026-11-28), leave-route-out R1/R2/R3 = 1,43/2,67/2,9; `metrics.json` (train 2026-12-12) ghi 3.642 dòng và 7,93/3,25/6,58 phút. `docs/danh_gia_ml_dl.md:241,252` viết "trên dữ liệu thật" cho `trips_history.csv` (3642 chuyến TomTom/Google Maps) — nguồn là thời gian của nhà cung cấp bản đồ, chữ "thật" dễ bị đọc là đo thật. Dự án đã công bố bản chất nhãn ở `docs/data-notes.md` §4 (phần nhãn ước tính), `eta_model/README.md:55`, `docs/danh_gia_ml_dl.md:31`, `frontend/src/pages/ModelEvaluationPage.jsx:214-215`; phần chưa có là đồng nhất 100% nhãn = ước tính và số liệu README/chữ "thật" mâu thuẫn các chỗ đó. `docs/data-notes.md` §3 chỉ nói nguồn nhãn chênh nhau, không nêu điều này.
+- **Nguyên nhân:** chưa thu được chuyến đo thật; README không cập nhật sau lần huấn luyện 12/12; cách viết "dữ liệu thật" để phân biệt với GPS mô phỏng.
+- **Ảnh hưởng:** người đọc README thấy leave-route-out 1,43-2,9 phút (lạc quan, so với 3,25-7,93) và có thể coi MAE 1,14 là độ chính xác thực tế khi trình bày/bảo vệ.
+- **Đề xuất:** (chờ duyệt, chạm vùng bảo vệ `eta_model/`, `docs/`) cập nhật bảng README theo `metrics.json`; thay "dữ liệu thật" bằng "nhãn của nhà cung cấp bản đồ"; thu 30-60 chuyến đo thật theo `data/measured/README.md` rồi báo MAE riêng cho nguồn `measured`.
+- **Ưu tiên:** trung bình (trước khi trình bày/bảo vệ).
