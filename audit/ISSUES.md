@@ -34,6 +34,12 @@ Trạng thái: MỞ · ĐANG ĐIỀU TRA · ĐÃ DUYỆT SỬA · ĐÃ SỬA · 
 | AUD-026 | Trang giao thông hiển thị 100% dữ liệu mô phỏng (2.964/2.964 dòng) mà không gắn nhãn; ETA không dùng giao thông trực tiếp | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
 | AUD-027 | `create_route` kiểm điều kiện ngoài giao dịch: hai nhân viên giao cùng lúc → một shipper có 2 tuyến (đã tái hiện) | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
 | AUD-028 | Sự cố: không chống báo trùng, không nối với giao thất bại/trạng thái đơn, `resolve` không hoàn trả xe | LOW | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
+| AUD-029 | Trang chủ: bộ lọc Hôm nay/7 ngày/30 ngày chỉ nhân hệ số cứng, số dự phòng cứng hiển thị như thật | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
+| AUD-030 | Không có client gửi GPS thật: mọi nguồn GPS là phát lại mô phỏng hoặc nhập tay | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
+| AUD-031 | Khách không thấy ETA và không được báo nguy cơ trễ (cảnh báo chỉ gửi nhân viên) | LOW | MỞ | FEATURE_GAP_REPORT | Lần #1 |
+| AUD-032 | Đơn `FAILED` là trạng thái cụt: không giao lại/hoàn kho, lý do tự do, không bằng chứng giao | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
+| AUD-033 | Chức năng điều phối có API nhưng không giao diện nào: duyệt đề xuất tính lại, sự cố, nhật ký, lịch sử ETA | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
+| AUD-034 | Không có vòng phản hồi chất lượng ETA/cảnh báo; mô hình rủi ro tắt mặc định và không đóng gói | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
 
 <!-- Thêm vấn đề mới: một dòng vào bảng trên (AUD-006...) + một mục "## AUD-006" ở cuối file. -->
 
@@ -288,3 +294,57 @@ Trạng thái: MỞ · ĐANG ĐIỀU TRA · ĐÃ DUYỆT SỬA · ĐÃ SỬA · 
 - **Ảnh hưởng:** nhiễu thông báo khi shipper báo lặp; dữ liệu sự cố không dùng để thống kê/quyết định; không có tín hiệu sớm khi xe mất GPS. Không sai dữ liệu chính.
 - **Đề xuất:** (chờ duyệt) chống trùng (cùng route+loại+đơn đang `OPEN`), nối `WRONG_ADDRESS/CUSTOMER_UNAVAILABLE` với `fail_stop`, cảnh báo "mất GPS > N phút" từ `/monitor`.
 - **Ưu tiên:** thấp.
+
+## AUD-029 — Trang chủ: bộ lọc thời gian không lọc dữ liệu, số liệu dự phòng cứng hiển thị như thật
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: FEATURE_GAP_REPORT §1 #11)
+- **Vị trí:** `frontend/src/pages/HomeDashboardPage.jsx:48-52` (`RANGE_OPTIONS`: `factor` 1,0/0,96/0,92, `target` 28/27/26), `:307-309` (tốc độ TB), `:313-319` (biểu đồ, mảng dự phòng `[31,18,26,16,24,34]`), `:329-333` (R1/R2/R3 dự phòng 24,5/21,2/27,8), `:476` (`trafficRows.length || 18`), `:360-380` (4 điểm "minh hoạ" cho khách/shipper).
+- **Hiện trạng:** `listTrips()` và `getTrafficSummary({})` gọi không tham số (`:276-279`) nên không có lọc theo khoảng thời gian; chọn "7 ngày"/"30 ngày" chỉ nhân tốc độ với 0,96/0,92 và đổi đường mục tiêu. Khi API lỗi/rỗng, `.catch(() => {})` (đã biết AUD-010) rồi dùng số cứng, vẫn hiện như số thật, không nhãn.
+- **Nguyên nhân:** dữ liệu mẫu cho giao diện chưa được thay bằng truy vấn theo khoảng thời gian.
+- **Ảnh hưởng:** người xem tin rằng tốc độ hành lang thay đổi theo khoảng thời gian; số liệu trình bày không trung thực. Nguồn tốc độ đã là mô phỏng (AUD-026).
+- **Đề xuất:** (chờ duyệt) bỏ bộ lọc hoặc cho API lọc theo ngày; hiện "—"/nhãn "mô phỏng" thay vì số dự phòng; nhãn bản đồ minh hoạ cho khách/shipper.
+- **Ưu tiên:** trung bình (trước khi trình bày).
+
+## AUD-030 — Không có client gửi GPS thật
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: FEATURE_GAP_REPORT §1 #6)
+- **Vị trí:** `backend/logistics_ext/web/shipper.js:15,32-48` (nút "Mô phỏng chạy theo đường dự kiến" phát lại `GET /api/v1/trips/{id}/replay`); `frontend/src/pages/LiveTrackingPage.jsx:207-237` (phát lại), `:240-262` (nhập tay lat/lng/tốc độ).
+- **Hiện trạng:** grep `geolocation` trong `frontend/src` và `backend/logistics_ext/web` không có kết quả; không có ứng dụng/thiết bị trong repo gọi `POST /ext/api/routes/{id}/gps` với vị trí thật. Toàn bộ ETA/cảnh báo được chạy bằng GPS tổng hợp (cũng nêu ở evidence §5.1; `trips.py:119` mặc định `simulated: true`). Chưa kiểm: có thiết bị/ứng dụng ngoài repo hay không.
+- **Nguyên nhân:** đề tài tập trung mô hình ETA và API; phần thiết bị chưa làm.
+- **Ảnh hưởng:** chưa chứng minh được hệ thống chạy với vị trí thật (nhiễu, mất sóng, tần suất); số đo độ chính xác chỉ trên mô phỏng.
+- **Đề xuất:** (chờ duyệt) trang shipper gửi vị trí bằng `navigator.geolocation` (HTTPS/localhost), có chỉnh tần suất; hoặc ghi rõ giới hạn khi trình bày.
+- **Ưu tiên:** trung bình.
+
+## AUD-031 — Khách không thấy ETA, không được báo nguy cơ trễ
+- **Mức / Trạng thái:** LOW / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: FEATURE_GAP_REPORT §1 #8)
+- **Vị trí:** `backend/logistics_ext/services/risk_management/alerts_service.py:44` (`notify_staff`, không báo khách); `backend/logistics_ext/services/shipment_management/orders_service.py:62-77` (`get_order` chỉ trả `route_id/seq/stop_status`); `backend/logistics_ext/web/customer.js` (không có ETA — grep `eta` = 0).
+- **Hiện trạng:** ETA từng điểm đã tính (`stop_etas`) nhưng chỉ nhân viên thấy; khách chỉ nhận thông báo tuyến bắt đầu/giao xong/thất bại.
+- **Nguyên nhân:** mục tiêu đề tài là điều phối viên; phía khách chưa làm.
+- **Ảnh hưởng:** khách không biết giờ đến dự kiến và không được báo trước khi trễ; giá trị ETA không tới người nhận.
+- **Đề xuất:** (chờ duyệt) trả `eta_min`/giờ dự kiến cho khách sở hữu đơn và gửi thông báo khi mở cảnh báo `late`.
+- **Ưu tiên:** thấp (ngoài trọng tâm điều phối).
+
+## AUD-032 — Đơn `FAILED` là trạng thái cụt; thiếu bằng chứng giao
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: FEATURE_GAP_REPORT §1 #8, #9)
+- **Vị trí:** `backend/logistics_ext/services/shared/lifecycle.py:20` (`"FAILED": set()`); `backend/logistics_ext/services/route_optimization/routes_service.py:265-275` (`fail_stop`, `reason` chuỗi tự do).
+- **Hiện trạng:** sau thất bại không có chuyển trạng thái (giao lại/hoàn kho); grep `redeliver|reschedule|retry_delivery` rỗng; không trường ảnh/chữ ký/mã xác nhận (grep `photo|signature|proof` không khớp ở `logistics_ext` ngoài `audit_service.py`). Nhân viên phải tạo đơn mới thủ công. (Một phần đã nêu "gap" ở BUSINESS_LOGIC_REVIEW; chưa có mã.)
+- **Nguyên nhân:** vòng đời chỉ mô hình hóa đường thuận.
+- **Ảnh hưởng:** giao thất bại (khách vắng, sai địa chỉ) là tình huống thường gặp ở giao đô thị, nhưng đơn thành ngõ cụt; lý do không chuẩn nên không thống kê được; không chứng minh được đã giao (liên quan AUD-022).
+- **Đề xuất:** (chờ duyệt) trạng thái `RETURNING`/đặt lại `CONFIRMED` có giới hạn lần thử; danh mục lý do chuẩn (nối AUD-028); trường xác nhận giao.
+- **Ưu tiên:** trung bình.
+
+## AUD-033 — Chức năng điều phối có API nhưng không giao diện nào
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: FEATURE_GAP_REPORT §1 #4, #10)
+- **Vị trí:** API: `backend/logistics_ext/api/` (reopt: `/routes/{id}/reopt-suggestions` + `approve`/`reject`; `/routes/{id}/exceptions`, `/exceptions`, `/exceptions/{id}/resolve`; `/audit-log`; `/routes/{id}/eta-history`). Giao diện: `frontend/src`, `backend/logistics_ext/web/*.js` (không có).
+- **Hiện trạng:** đối chiếu evidence §4.2 và grep lại cả hai UI hôm nay: `reopt`, `exceptions`, `audit-log`, `eta-history` không xuất hiện ở `frontend/src` lẫn `web/*.js`. Hệ thống gửi thông báo "Có đề xuất tính lại" cho nhân viên nhưng không có nơi duyệt; xe hỏng/sự cố chỉ báo được bằng gọi API. (UI tĩnh `staff.js` có what-if `simulate`, danh sách cảnh báo; React không có trang tuyến/đơn/cảnh báo.)
+- **Nguyên nhân:** giao diện React tập trung phân tích/quản trị; UI tĩnh chỉ phủ luồng chính.
+- **Ảnh hưởng:** bước "xử lý" sau cảnh báo trễ (đề xuất tính lại) và quản lý sự cố không dùng được bằng giao diện; các API đó (có test) không được kiểm trong thao tác thật.
+- **Đề xuất:** (chờ duyệt) màn hình đề xuất tính lại (xem thứ tự cũ/mới, duyệt/từ chối), màn sự cố + nhật ký, biểu đồ ETA theo thời gian.
+- **Ưu tiên:** cao nhất trong nhóm thiếu chức năng (P1-2 ở FEATURE_GAP_REPORT).
+
+## AUD-034 — Không có vòng phản hồi chất lượng ETA/cảnh báo; mô hình rủi ro tắt mặc định
+- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: FEATURE_GAP_REPORT §1 #5, #11)
+- **Vị trí:** `backend/logistics_ext/services/tracking/service.py:63` (ghi `eta_logs`); `routes_service.py:224-234` (`eta_history`, chỉ đọc lại thô); `backend/logistics_ext/ml/risk_model/data.py:17` (`EXT_RISK_MODEL` mặc định `0`); `docker-compose.yml:21-28` (không đặt biến); `backend/logistics_ext/data/.gitignore:3` (`risk_model.joblib`).
+- **Hiện trạng:** `eta_logs` và `route_stops.completed_at` được ghi nhưng không có phép so ETA dự báo với giờ giao thực, không KPI đúng giờ/trễ/thất bại (grep `kpi|on_time_rate|statistics|/stats|/reports` ở backend rỗng; grep `mae|accuracy` trong `logistics_ext` chỉ ở `ml/risk_model/`). Mô hình phân vị cảnh báo trễ chỉ bật khi có biến môi trường và file không theo dõi git; docs ghi "mặc định tắt" và huấn luyện trên GPS mô phỏng (`__init__.py:8`).
+- **Nguyên nhân:** giai đoạn hiện tại đánh giá ngoại tuyến trên dữ liệu mô phỏng.
+- **Ảnh hưởng:** khi vận hành thật không biết ETA/cảnh báo đúng hay sai; không có dữ liệu để hiệu chỉnh (`REOPT_*` là giá trị "minh hoạ", `core/config.py:9-10`) hoặc huấn luyện lại; tính năng cảnh báo "có xét bất định" thực tế không chạy ở bản mặc định.
+- **Đề xuất:** (chờ duyệt) báo cáo ETA vs thực tế theo tuyến/khung giờ + KPI; ghi rõ trạng thái bật/tắt mô hình rủi ro trong tài liệu trình bày hoặc đóng gói quy trình huấn luyện.
+- **Ưu tiên:** trung bình (sau khi có GPS thật — AUD-030).
