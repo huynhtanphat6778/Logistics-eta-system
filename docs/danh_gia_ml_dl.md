@@ -225,3 +225,10 @@ tách theo kịch bản báo nhầm −0.016 [−0.027, −0.006], MAE +0.010 [�
   kế tiếp kịp nhưng điểm sau trễ): **không thêm vào ETA cũ** vì `logistics_ext/services/route_optimization/reopt_service.py`
   đã dựng lại ETA cho mọi điểm còn lại và đánh giá rủi ro từng đơn mỗi lần nhận GPS (khi có OSRM) — thêm một cơ chế
   nữa sẽ trùng lặp (xem docs/extension.md, "Ba cơ chế rủi ro trễ").
+
+### 6.5. Sửa dữ liệu mẫu trong code
+
+Kho của chuyến mẫu `TRIP_101` và kho mặc định trên trang "Tối ưu nhiều điểm" (10.7691, 106.7064) nằm trên sông Sài
+Gòn ~34 m theo bản đồ → dời lên bờ (10.7698, 106.7061), cạnh đường Tôn Đức Thắng, Phường Sài Gòn. Các test vẫn dùng
+toạ độ cũ làm dữ liệu cố định (không ảnh hưởng kết quả). Năm điểm giao mô phỏng nằm trên sông (mục 5.4) **chưa sửa**
+vì nằm trong `gps_data/` (dữ liệu) — sửa cần sinh lại toàn bộ dữ liệu mô phỏng, làm đổi mọi con số đã công bố.

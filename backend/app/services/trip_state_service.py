@@ -156,7 +156,9 @@ SAMPLE_TRIP = {
     "trip_id": "TRIP_101",
     "vehicle_id": "TRUCK_01",
     "status": "IN_TRANSIT",
-    "depot": {"lat": 10.7691, "lng": 106.7064},
+    # 12/2026: kho cũ (10.7691, 106.7064) nằm trên sông Sài Gòn ~34 m theo bản đồ OpenGIS; dời lên bờ,
+    # cạnh đường Tôn Đức Thắng (cách mép nước ~33 m, Phường Sài Gòn) — kiểm bằng geo_quality.
+    "depot": {"lat": 10.7698, "lng": 106.7061},
     "stops": [
         {"order_id": "ORD_01", "lat": 10.7760, "lng": 106.7062, "status": "COMPLETED"},
         {"order_id": "ORD_02", "lat": 10.7843, "lng": 106.7064, "status": "PENDING"},
