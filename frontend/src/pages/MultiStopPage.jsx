@@ -156,7 +156,7 @@ function QuickAddressSearch({ placeholder = "Tìm địa chỉ TP.HCM để đi�
 }
 
 export default function MultiStopPage({ onOpenTrip }) {
-  const [depot, setDepot] = useState({ lat: "10.7691", lng: "106.7064" });
+  const [depot, setDepot] = useState({ lat: "10.7698", lng: "106.7061" });
   const [stops, setStops] = useState([blank(), { ...blank(), order_id: "ORD_02", lat: "10.7843", lng: "106.7064" }]);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
@@ -248,7 +248,7 @@ export default function MultiStopPage({ onOpenTrip }) {
             variant="outline"
             size="sm"
             onClick={() => {
-              setDepot({ lat: "10.7691", lng: "106.7064" });
+              setDepot({ lat: "10.7698", lng: "106.7061" });
               setStops(SAMPLE_STOPS);
             }}
           >
