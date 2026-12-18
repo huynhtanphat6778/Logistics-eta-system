@@ -74,7 +74,7 @@ Chỉ ghi điều đã kiểm bằng cách đọc code hoặc chạy lệnh (ghi
 - [x] AI_AUDIT_REPORT: tổng quan lần kiểm định #1 (commit, phạm vi, điểm số mức hoàn thiện theo nghiệp vụ, số vấn đề theo mức) + nhật ký các lần kiểm định.
 
 ### Task 9: Kiểm lại và bàn giao
-- [ ] Tự đối chiếu: mỗi `AUD` có đủ 7 trường và bằng chứng; mỗi đường dẫn file:dòng trỏ đúng (script nhỏ chạy ngoài repo kiểm các tham chiếu tồn tại).
-- [ ] Một reviewer độc lập (requesting-code-review) đọc lại báo cáo, xác minh ngẫu nhiên các phát hiện.
-- [ ] Kiểm `git status` chỉ có `audit/`; mở PR; **chờ duyệt mới merge**.
+- [x] Tự đối chiếu: mỗi `AUD` có đủ 7 trường và bằng chứng; mỗi đường dẫn file:dòng trỏ đúng (script nhỏ chạy ngoài repo kiểm các tham chiếu tồn tại).
+- [x] Một reviewer độc lập (requesting-code-review) đọc lại báo cáo, xác minh ngẫu nhiên các phát hiện.
+- [x] Kiểm `git status` chỉ có `audit/`; mở PR; **chờ duyệt mới merge**.
 - [ ] Đề xuất skill `project-audit` (thẻ lưu skill) để chạy lại các lần sau.
