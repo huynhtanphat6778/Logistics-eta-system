@@ -169,8 +169,12 @@ def get_route(db: ExtDB, route_id: int, with_live: bool = True, with_trail: bool
         trip = legacy.get_trip(r["trip_id"])
         if trip:
             r["live"] = {k: trip.get(k) for k in ("status", "last_location", "last_timestamp", "current_eta_min",
-                                                 "remaining_distance_km", "delay_risk", "eta_source", "eta_to_last_stop_min")}
+                                                 "remaining_distance_km", "delay_risk", "eta_source", "eta_to_last_stop_min",
+                                                 "remaining_total_distance_km", "stop_etas")}
             if with_trail:
+                # Đường còn lại theo đường bộ do hệ thống ETA đã tính (OSRM; dự phòng = nối thẳng) — chỉ
+                # cho bản đồ tổng quan, không phải mọi danh sách tuyến (có thể vài nghìn điểm/tuyến).
+                r["live"]["remaining_geometry"] = trip.get("remaining_geometry")
                 # Quỹ đạo thực tế xe đã đi (bản đồ tổng quan đội xe) — lấy từ các điểm GPS đã ghi
                 # nhận cho tuyến này, không phải từ trip_state_service (nơi chỉ giữ vị trí mới nhất).
                 r["live"]["trail"] = db.all(

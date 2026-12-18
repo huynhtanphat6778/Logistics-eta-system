@@ -5,6 +5,7 @@
 const SOURCE_ID = "logistics-routes-source";
 const LAYER_ID_SOLID = "logistics-routes-solid";
 const LAYER_ID_DASHED = "logistics-routes-dashed";
+const lastDataKey = new WeakMap();
 
 export function syncRouteLayers(map, routesGeoJsonFeatures = [], onSelectRoute) {
   if (!map || !map.isStyleLoaded()) return;
@@ -14,11 +15,18 @@ export function syncRouteLayers(map, routesGeoJsonFeatures = [], onSelectRoute) 
     features: routesGeoJsonFeatures,
   };
 
+  // Bỏ qua setData khi dữ liệu không đổi (poll 12 giây thường trả lại đúng các đường cũ) — tránh
+  // MapLibre phải cắt lại tile GeoJSON trong worker. Đổi style thì source mất -> thêm lại bên dưới.
+  const key = JSON.stringify(routesGeoJsonFeatures);
   const existingSource = map.getSource(SOURCE_ID);
   if (existingSource) {
-    existingSource.setData(featureCollection);
+    if (lastDataKey.get(map) !== key) {
+      existingSource.setData(featureCollection);
+      lastDataKey.set(map, key);
+    }
     return;
   }
+  lastDataKey.set(map, key);
 
   map.addSource(SOURCE_ID, {
     type: "geojson",

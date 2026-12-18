@@ -16,6 +16,7 @@ import MapControls from "./MapControls";
 import { syncRouteLayers } from "./RouteLayer";
 import { syncDeliveryMarkers } from "./DeliveryMarkers";
 import { syncDriverMarker } from "./DriverMarker";
+import { applyStopClustering } from "./markerClustering";
 import { buildFleetRouteFeatures, syncFleetVehicleMarkers } from "./FleetVehicleMarkers";
 
 let protocolRegistered = false;
@@ -51,12 +52,16 @@ export default function OpenGisMap({
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
-  const markersRef = useRef([]);
-  const fleetMarkersRef = useRef([]);
+  // Map key -> marker: cập nhật tại chỗ mỗi lần GPS/ETA đổi, không xoá-vẽ lại (xem DeliveryMarkers.js)
+  const markersRef = useRef(new Map());
+  const fleetMarkersRef = useRef(new Map());
+  const stopEntriesRef = useRef([]);
+  const clusterMarkersRef = useRef([]);
   const driverRef = useRef({ marker: null, lngLat: null, animId: null });
 
   const [styleId, setStyleId] = useState(defaultStyleId);
   const [mapError, setMapError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [gpsWarning, setGpsWarning] = useState("");
   const fallbackUsedRef = useRef({});
   const currentStyleIdRef = useRef(defaultStyleId);
@@ -87,24 +92,25 @@ export default function OpenGisMap({
       const fleetFeatures = data.routes ? buildFleetRouteFeatures(data.routes) : [];
       syncRouteLayers(map, [...data.routeFeatures, ...fleetFeatures], data.onSelectRoute);
     }
-    syncDeliveryMarkers(map, markersRef.current, data.stops, {
+    stopEntriesRef.current = syncDeliveryMarkers(map, markersRef.current, data.stops, {
       depot: data.depot,
       origin: data.origin,
       destination: data.destination,
       nextStopId: data.nextStopId,
       delayRisk: data.delayRisk,
     });
+    applyStopClustering(map, stopEntriesRef.current, clusterMarkersRef.current);
     const driverRes = syncDriverMarker(map, driverRef, data.driverLocation, data.lastTimestamp);
     setGpsWarning(driverRes.valid ? "" : driverRes.reason);
-    if (data.routes) {
-      syncFleetVehicleMarkers(map, fleetMarkersRef.current, data.routes);
-    }
+    syncFleetVehicleMarkers(map, fleetMarkersRef.current, data.routes || []);
   };
 
   // Khởi tạo MapLibre GL JS đúng một lần
   useEffect(() => {
     if (!containerRef.current) return;
     ensureMapLibreSetup();
+    const markers = markersRef.current;
+    const fleetMarkers = fleetMarkersRef.current;
     const initialStyle = getMapStyleById(styleId);
 
     const map = new maplibregl.Map({
@@ -118,14 +124,18 @@ export default function OpenGisMap({
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-left");
     map.addControl(
-      new maplibregl.AttributionControl({ compact: true, customAttribution: OPENGIS_ATTRIBUTION }),
+      // compact: false — luôn hiện đủ dòng ghi công bắt buộc của OpenGIS (không thu vào nút "i")
+      new maplibregl.AttributionControl({ compact: false, customAttribution: OPENGIS_ATTRIBUTION }),
       "bottom-left",
     );
 
     map.on("style.load", () => {
       setMapError("");
+      setLoading(false);
       renderAllOverlays();
     });
+
+    map.on("zoomend", () => applyStopClustering(map, stopEntriesRef.current, clusterMarkersRef.current));
 
     map.on("click", (e) => {
       latestDataRef.current.onMapClick?.({ lat: e.lngLat.lat, lng: e.lngLat.lng });
@@ -146,8 +156,10 @@ export default function OpenGisMap({
       }
       const status = e?.error?.status;
       if (status && status >= 400) {
+        setLoading(false);
         setMapError("Không thể tải dữ liệu bản đồ từ OpenGIS Việt Nam. Vui lòng kiểm tra kết nối mạng hoặc thử lại.");
       } else if (!map.isStyleLoaded()) {
+        setLoading(false);
         setMapError("Dịch vụ bản đồ OpenGIS Việt Nam hiện không phản hồi.");
       }
     });
@@ -165,10 +177,12 @@ export default function OpenGisMap({
       if (driverRef.current.animId) {
         cancelAnimationFrame(driverRef.current.animId);
       }
-      markersRef.current.forEach((m) => m.remove());
-      markersRef.current = [];
-      fleetMarkersRef.current.forEach((m) => m.remove());
-      fleetMarkersRef.current = [];
+      markers.forEach((e) => e.marker.remove());
+      markers.clear();
+      fleetMarkers.forEach((e) => e.marker.remove());
+      fleetMarkers.clear();
+      clusterMarkersRef.current.forEach((m) => m.remove());
+      clusterMarkersRef.current = [];
       driverRef.current.marker?.remove();
       driverRef.current.marker = null;
       map.remove();
@@ -182,6 +196,7 @@ export default function OpenGisMap({
     currentStyleIdRef.current = nextStyleId;
     setStyleId(nextStyleId);
     setMapError("");
+    setLoading(true);
     const map = mapRef.current;
     if (!map) return;
     const nextStyle = getMapStyleById(nextStyleId);
@@ -225,6 +240,16 @@ export default function OpenGisMap({
   return (
     <div className={`relative z-0 h-full w-full ${className}`}>
       <div ref={containerRef} className="h-full w-full" />
+
+      {loading && !mapError && (
+        <div
+          role="status"
+          className="bg-background/60 text-muted-foreground pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 text-xs font-medium"
+        >
+          <RefreshCw className="size-3.5 animate-spin" />
+          Đang tải bản đồ OpenGIS…
+        </div>
+      )}
 
       <div className={`absolute z-10 max-w-[calc(100%-1.5rem)] ${controlsPosClass}`}>
         <MapControls activeStyleId={styleId} onChangeStyle={handleChangeStyle} />

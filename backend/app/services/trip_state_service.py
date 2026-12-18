@@ -173,7 +173,7 @@ SAMPLE_TRIP = {
 
 # Các chỉ số tính lại sau mỗi GPS; xóa khi đặt lại chuyến
 _LIVE_FIELDS = ("eta_source", "remaining_total_distance_km", "eta_to_last_stop_min", "remaining_geometry",
-                "eta_explanation", "gps_rejected_recent", "departed_at")
+                "eta_explanation", "gps_rejected_recent", "departed_at", "stop_etas")
 
 
 def _now_iso() -> str:
@@ -442,6 +442,7 @@ class TripStateStore:
             trip["eta_to_last_stop_min"] = eta_res["eta_to_last_stop_min"]
             trip["remaining_geometry"] = eta_res["remaining_geometry"]
             trip["eta_explanation"] = eta_res.get("eta_explanation")
+            trip["stop_etas"] = eta_res.get("stop_etas")
             if is_completed:
                 trip["status"] = "COMPLETED"
             self._persist_locked(trip)
