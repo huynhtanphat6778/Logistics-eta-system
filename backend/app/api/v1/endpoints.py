@@ -337,6 +337,13 @@ def ingest_gps_telemetry(payload: GpsIngestRequest):
         return _ingest_locked(payload)
 
 
+_IGNORED_MESSAGES = {
+    "trip_completed": "Chuyến đã hoàn thành",
+    "gps_null_island": "Bỏ qua tín hiệu GPS lỗi: toạ độ (0, 0)",
+    "gps_outlier_jump": "Bỏ qua tín hiệu GPS bất thường: vị trí nhảy quá xa so với lần trước",
+}
+
+
 def _ingest_locked(payload: GpsIngestRequest) -> GpsIngestResponse:
     try:
         processed = trip_state_service.process_gps_ping(
@@ -371,7 +378,7 @@ def _ingest_locked(payload: GpsIngestRequest) -> GpsIngestResponse:
             delay_risk=trip.get("delay_risk", "on_time"),
             source=trip.get("eta_source") or "IGNORED",
             traffic_delay_warning=False,
-            message="Chuyến đã hoàn thành",
+            message=_IGNORED_MESSAGES.get(processed.get("reason"), "Bỏ qua tín hiệu GPS"),
             remaining_total_distance_km=trip.get("remaining_total_distance_km", 0.0),
             eta_to_last_stop_min=trip.get("eta_to_last_stop_min", 0.0),
             ignored=True,

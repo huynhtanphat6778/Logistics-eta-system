@@ -27,6 +27,22 @@ DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "trips.db"
 VN_TZ = timezone(timedelta(hours=7))
 MAX_FUTURE_TIMESTAMP_DRIFT = timedelta(minutes=5)
 
+# Bán kính coi là xe đã tới điểm giao (giữ nguyên giá trị nhóm đã chọn).
+STOP_ARRIVAL_RADIUS_M = 150.0
+# Hai điểm giao cách nhau không quá mức này coi là cùng một chỗ (cùng toà nhà) -> được giao cùng lúc.
+CO_LOCATED_STOPS_M = 30.0
+
+# Lọc GPS bất thường (12/2026, đo bằng scripts/eval_gps_filter.py trên kịch bản S06_bad_gps):
+# điểm nhảy vị trí và toạ độ (0,0) từng làm hệ thống đánh dấu "đã giao" sớm 10-16 phút và ETA sai
+# hàng trăm phút. Tốc độ ngụ ý giữa hai lần GPS vượt ngưỡng (sau khi trừ sai số GPS) -> bỏ qua điểm.
+GPS_MAX_PLAUSIBLE_SPEED_KMH = 130.0   # trên mức giới hạn cao tốc VN (120 km/h)
+GPS_NOISE_ALLOWANCE_M = 50.0          # sai số GPS thông thường ~5-20 m, để dư
+GPS_REANCHOR_POINTS = 3               # bấy nhiêu điểm liên tiếp nhất quán với nhau -> tin vị trí mới
+
+
+def _env_flag(name: str, default: str = "1") -> bool:
+    return os.environ.get(name, default).strip() != "0"
+
 
 class TripNotFoundError(Exception):
     """Không tìm thấy chuyến đi."""
@@ -78,6 +94,54 @@ def _point_to_segment_m(
     return hypot(ax + t * dx, ay + t * dy)
 
 
+def _plausible_move(a: Dict[str, Any], b: Dict[str, Any], dt_s: float) -> bool:
+    """Xe có thể đi từ a tới b trong dt_s giây không (tốc độ ngụ ý, đã trừ sai số GPS)."""
+    if dt_s <= 0:
+        return False
+    dist_m = haversine(a["lat"], a["lng"], b["lat"], b["lng"]) * 1000.0
+    return max(0.0, dist_m - GPS_NOISE_ALLOWANCE_M) / dt_s * 3.6 <= GPS_MAX_PLAUSIBLE_SPEED_KMH
+
+
+def _gps_outlier_reason(trip: Dict[str, Any], lat: float, lng: float, new_dt: datetime) -> Optional[str]:
+    """Lý do bỏ qua điểm GPS (None = hợp lệ). Có thể sửa trip["gps_rejected_recent"]."""
+    if abs(lat) < 1e-6 and abs(lng) < 1e-6:
+        return "gps_null_island"  # (0,0): giá trị lỗi phổ biến của thiết bị GPS
+    last_ts, last = trip.get("last_timestamp"), trip.get("last_location")
+    if not last_ts or not last:
+        return None  # lần GPS đầu tiên: chưa có mốc thời gian để tính tốc độ
+    new = {"lat": lat, "lng": lng, "timestamp": new_dt.isoformat()}
+    last_dt, _ = _parse_utc_timestamp(last_ts)
+    if _plausible_move(last, new, (new_dt - last_dt).total_seconds()):
+        trip.pop("gps_rejected_recent", None)
+        return None
+    # Không khớp vị trí đã tin trước đó. Nếu nhiều điểm liên tiếp nhất quán với nhau thì có lẽ
+    # vị trí cũ mới là điểm sai (vd. lần GPS đầu bị nhảy) -> chấp nhận để không "khoá chết" chuyến.
+    recent = list(trip.get("gps_rejected_recent") or [])
+    if recent:
+        prev = recent[-1]
+        prev_dt, _ = _parse_utc_timestamp(prev["timestamp"])
+        if not _plausible_move(prev, new, (new_dt - prev_dt).total_seconds()):
+            recent = []
+    recent.append(new)
+    if len(recent) >= GPS_REANCHOR_POINTS:
+        trip.pop("gps_rejected_recent", None)
+        return None
+    trip["gps_rejected_recent"] = recent
+    return "gps_outlier_jump"
+
+
+def _still_at_previous_stop(lat: float, lng: float, stop: Dict[str, Any], anchor: Dict[str, Any]) -> bool:
+    """Xe gần điểm vừa giao (hoặc kho) hơn điểm đang xét -> chưa tới điểm đang xét.
+
+    Trường hợp hai điểm giao cách nhau < STOP_ARRIVAL_RADIUS_M: trước đây xe đang giao điểm trước
+    là điểm sau cũng bị đánh dấu đã giao (sớm 6-7 phút trong dữ liệu mô phỏng). Hai điểm gần như
+    trùng chỗ (cùng toà nhà) vẫn được giao cùng lúc như cũ.
+    """
+    if haversine(stop["lat"], stop["lng"], anchor["lat"], anchor["lng"]) * 1000.0 <= CO_LOCATED_STOPS_M:
+        return False
+    return haversine(lat, lng, anchor["lat"], anchor["lng"]) < haversine(lat, lng, stop["lat"], stop["lng"])
+
+
 # Chuyến mẫu để demo trang "Theo dõi chuyến"; được tạo lại nếu không có trong DB
 SAMPLE_TRIP = {
     "trip_id": "TRIP_101",
@@ -97,7 +161,8 @@ SAMPLE_TRIP = {
 }
 
 # Các chỉ số tính lại sau mỗi GPS; xóa khi đặt lại chuyến
-_LIVE_FIELDS = ("eta_source", "remaining_total_distance_km", "eta_to_last_stop_min", "remaining_geometry", "eta_explanation")
+_LIVE_FIELDS = ("eta_source", "remaining_total_distance_km", "eta_to_last_stop_min", "remaining_geometry",
+                "eta_explanation", "gps_rejected_recent")
 
 
 def _now_iso() -> str:
@@ -276,17 +341,33 @@ class TripStateStore:
                         )
                     raise ValueError("Tín hiệu GPS có timestamp cũ hoặc trùng lặp với thời gian trước đó")
 
+            if _env_flag("GPS_OUTLIER_FILTER"):
+                reason = _gps_outlier_reason(trip, lat, lng, new_dt)
+                if reason:
+                    self._persist_locked(trip)  # lưu các điểm bị loại gần nhất (để neo lại nếu cần)
+                    pending = [s for s in trip["stops"] if s["status"] == "PENDING"]
+                    return {
+                        "trip": copy.deepcopy(trip),
+                        "completed_stops": [s["order_id"] for s in trip["stops"] if s["status"] == "COMPLETED"],
+                        "next_stop": copy.deepcopy(pending[0]) if pending else None,
+                        "ignored": True,
+                        "reason": reason,
+                    }
+
             prev_loc = trip.get("last_location")
             has_prev_ping = prev_loc is not None and trip.get("last_timestamp") is not None
             use_segment = has_prev_ping or (prev_loc is not None and _use_depot_on_first_ping())
+            disambiguate = _env_flag("STOP_ARRIVAL_DISAMBIGUATION")
 
             completed = []
             next_stop = None
             blocked_by_pending = False
+            anchor = trip.get("depot")  # nơi xe vừa rời: kho, rồi điểm vừa giao gần nhất
 
             for stop in trip["stops"]:
                 if stop["status"] == "COMPLETED":
                     completed.append(stop["order_id"])
+                    anchor = stop
                 elif stop["status"] == "PENDING":
                     if not blocked_by_pending:
                         if use_segment:
@@ -297,9 +378,13 @@ class TripStateStore:
                             )
                         else:
                             dist_m = haversine(lat, lng, stop["lat"], stop["lng"]) * 1000.0
-                        if dist_m <= 150.0:
+                        reached = dist_m <= STOP_ARRIVAL_RADIUS_M
+                        if reached and disambiguate and anchor is not None:
+                            reached = not _still_at_previous_stop(lat, lng, stop, anchor)
+                        if reached:
                             stop["status"] = "COMPLETED"
                             completed.append(stop["order_id"])
+                            anchor = stop
                             continue
                     blocked_by_pending = True
                     if not next_stop:
