@@ -1,6 +1,6 @@
 # Báo cáo kiến trúc (mục B) — Lần #1, 18/12/2026
 
-Commit được kiểm: `7eb9cbf`. Phạm vi: so kiến trúc mô tả (`docs/architecture/*`, `docs/cau-truc-du-an.md`, `docs/extension.md` kể cả bảng Phase 5, `docs/migration/*`) với bản đồ phụ thuộc thật (`evidence/2026-12-18.md` §3–4) và mã. Chỉ đọc mã + `git grep` + một phép đo tổng hợp ngoài repo (§4.3). Chi tiết từng vấn đề ở `ISSUES.md`; báo cáo chỉ dẫn mã. Vấn đề đã có (AUD-001..013, F-01..F-09) được dẫn lại, không tính mới.
+Code được kiểm: `16e746f` (các commit nhánh audit chỉ thêm `audit/`; đã xác minh `git diff --stat 16e746f HEAD -- . ':!audit'` rỗng). Phạm vi: so kiến trúc mô tả (`docs/architecture/*`, `docs/cau-truc-du-an.md`, `docs/extension.md` kể cả bảng Phase 5, `docs/migration/*`) với bản đồ phụ thuộc thật (`evidence/2026-12-18.md` §3–4) và mã. Chỉ đọc mã + `git grep` + một phép đo tổng hợp ngoài repo (§4.3). Chi tiết từng vấn đề ở `ISSUES.md`; báo cáo chỉ dẫn mã. Vấn đề đã có (AUD-001..013, F-01..F-09) được dẫn lại, không tính mới.
 
 ## Tóm tắt
 | Nhóm | Kết luận | Mã |

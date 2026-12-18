@@ -1,6 +1,6 @@
 # Lộ trình cải tiến — lần kiểm định #1 (18/12/2026)
 
-Code được kiểm: `16e746f` (main) / `48a90d5` (nhánh audit, chỉ thêm `audit/`; `git diff --stat 16e746f 48a90d5 -- . ':!audit'` rỗng). Chi tiết từng vấn đề: `ISSUES.md`. Danh sách bổ sung P1/P2/P3 gốc: `FEATURE_GAP_REPORT.md` §3.
+Code được kiểm: `16e746f` (các commit nhánh audit chỉ thêm `audit/`; đã xác minh `git diff --stat 16e746f HEAD -- . ':!audit'` rỗng). Chi tiết từng vấn đề: `ISSUES.md`. Danh sách bổ sung P1/P2/P3 gốc: `FEATURE_GAP_REPORT.md` §3.
 
 **Quy tắc:** AI chỉ kiểm định. **Mọi thay đổi code/cấu hình/dữ liệu nằm ngoài `audit/` đều cần người dùng duyệt trước** (cột "Cần duyệt" bên dưới là việc cụ thể, không phải ngoại lệ). Công sức: S ≤ 0,5 ngày · M ≈ 1–3 ngày · L > 3 ngày (ước lượng thô, chưa đo).
 
@@ -27,7 +27,7 @@ Code được kiểm: `16e746f` (main) / `48a90d5` (nhánh audit, chỉ thêm `a
 
 ## Đợt 1 — Trung thực số liệu + chốt cổng ghi
 - **Mục tiêu:** không để dữ liệu mô phỏng/hệ số bịa hiển thị như thật; đóng cổng ghi không đăng nhập.
-- **AUD:** AUD-006 (HIGH), AUD-026, AUD-029, AUD-039 (MEDIUM), AUD-035, AUD-018 (tài liệu).
+- **AUD:** AUD-006 (HIGH), AUD-026, AUD-029, AUD-039, AUD-035 (MEDIUM), AUD-018 (LOW) — AUD-035 và AUD-018 là sửa tài liệu.
 - **Cần duyệt:**
   - AUD-006: chọn phương án (a) token/khóa dịch vụ cho route ghi của `app`, (b) rate limit + giới hạn kích thước, hoặc (c) chỉ ghi chú không mở cổng 8000 ra ngoài. Sửa `app/` (vùng bảo vệ) và `frontend/src/services/trackingApi.js` nếu chọn (a).
   - AUD-026, AUD-029: gắn nhãn "mô phỏng" trang giao thông; bỏ hệ số 1,0/0,96/0,92 và số dự phòng cứng ở trang chủ, hoặc lọc thật theo ngày (sửa `frontend/`).

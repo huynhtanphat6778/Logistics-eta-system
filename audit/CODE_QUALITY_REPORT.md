@@ -1,6 +1,6 @@
 # Báo cáo chất lượng mã (mục A) — Lần #1, 18/12/2026
 
-Commit được kiểm: `d8600c8`. Phạm vi: `backend/app`, `backend/src`, `backend/logistics_ext`, `eta_model`, `osm`, `scripts`, `frontend/src` (cả `data/`, `gps_data/` khi trùng lặp). Chỉ đọc mã + `git grep`/`wc`/script đọc file; không sửa gì. Chi tiết từng vấn đề ở `ISSUES.md` (báo cáo chỉ dẫn mã). Số liệu nền (kích thước, coverage, ESLint) lấy từ `evidence/2026-12-18.md`.
+Code được kiểm: `16e746f` (các commit nhánh audit chỉ thêm `audit/`; đã xác minh `git diff --stat 16e746f HEAD -- . ':!audit'` rỗng). Phạm vi: `backend/app`, `backend/src`, `backend/logistics_ext`, `eta_model`, `osm`, `scripts`, `frontend/src` (cả `data/`, `gps_data/` khi trùng lặp). Chỉ đọc mã + `git grep`/`wc`/script đọc file; không sửa gì. Chi tiết từng vấn đề ở `ISSUES.md` (báo cáo chỉ dẫn mã). Số liệu nền (kích thước, coverage, ESLint) lấy từ `evidence/2026-12-18.md`.
 
 ## Tóm tắt
 | Nhóm | Kết luận | Mã |

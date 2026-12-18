@@ -37,7 +37,7 @@ Bộ phận QA độc lập: đọc mã, chạy kiểm tra không làm đổi d�
 Thêm vấn đề mới: thêm một dòng vào bảng tóm tắt (mã kế tiếp) và một mục chi tiết ở cuối file.
 
 ## Chạy lại một lần kiểm định
-Ghi commit được kiểm: `git rev-parse --short HEAD`. Lệnh được phép:
+Ghi commit code được kiểm: `git rev-parse --short <commit gốc của main>` (nhánh audit chỉ thêm `audit/`). Lệnh được phép:
 ```
 cd backend
 python -m pytest -q                                   # backend (app, src)
@@ -48,10 +48,11 @@ cd ../frontend
 npx vitest run; npx eslint .; npx prettier --check .; npm run build
 git grep -n "<từ khoá>"                               # grep cả app/ lẫn logistics_ext/ trước khi kết luận "chưa có"
 ```
+Thăm dò nghiệp vụ đã lưu: [`probes/README.md`](probes/README.md) (`cd backend && PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -s ../audit/probes -p no:cacheprovider`) (chạy lại trước khi chuyển một AUD-021..027 sang `ĐÃ SỬA`).
 Không chạy script ghi file vào repo (vd. `train_risk_model.py` không có `--out` ra ngoài repo).
 Trước khi commit: `git status --short | grep -v '^?? audit/\|^ M audit/\|^A  audit/'` phải rỗng.
 
 ## Các lần kiểm định
 | Lần | Ngày | Commit | Ghi chú |
 |---|---|---|---|
-| #1 | 18/12/2026 | b11ce06 (khung) | Dựng khung + nạp AUD-001..005; báo cáo chi tiết do các task sau bổ sung |
+| #1 | 18/12/2026 | `16e746f` (main; nhánh audit chỉ thêm `audit/`) | 39 mã mới (AUD-001..039), 0 đã đóng, 39 còn mở (38 MỞ + 1 ĐANG ĐIỀU TRA) — chi tiết: `AI_AUDIT_REPORT.md` §6 |
