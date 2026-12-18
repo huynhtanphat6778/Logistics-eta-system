@@ -334,14 +334,16 @@ def test_delay_alert_lifecycle_and_notification_dedupe(client, world):
     a = confirmed(client, world, lat=10.8200, lng=106.7400, deadline=iso(60))
     rid = make_route(client, world, [a])["route_id"]
     client.post(f"{API}/routes/{rid}/start", headers=world["ship1"])
-    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009, "speed_kmh": 30, "timestamp": iso(-20)})
+    # Hai lần GPS đầu cách lúc tới nơi ~6.5 phút: quãng ~6.3 km phải đi trong thời gian hợp lý,
+    # nếu không bộ lọc GPS (trip_state_service) sẽ bỏ qua điểm tới nơi như một cú nhảy vị trí.
+    r = client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7769, "lng": 106.7009, "speed_kmh": 30, "timestamp": iso(-400)})
     assert r.status_code == 200 and r.json()["delay_risk"] == "late"
     alerts = client.get(f"{API}/alerts", headers=world["nv1"]).json()
     assert len(alerts) == 1 and alerts[0]["level"] == "late" and alerts[0]["status"] == "OPEN" and alerts[0]["slack_min"] < 0
     staff_notes = [n for n in notes(client, world, "nv1") if n["type"] == "DELAY_ALERT"]
     assert len(staff_notes) == 1 and a["order_code"] in staff_notes[0]["message"]
     # ping thứ hai cùng mức: không thêm cảnh báo hay thông báo
-    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7775, "lng": 106.7015, "speed_kmh": 30, "timestamp": iso(-10)})
+    client.post(f"{API}/routes/{rid}/gps", headers=world["ship1"], json={"lat": 10.7775, "lng": 106.7015, "speed_kmh": 30, "timestamp": iso(-390)})
     assert len(client.get(f"{API}/alerts", headers=world["nv1"]).json()) == 1
     assert len([n for n in notes(client, world, "nv1") if n["type"] == "DELAY_ALERT"]) == 1
     # cảnh báo trễ chỉ gửi nhân viên, không gửi khách hàng hay shipper
