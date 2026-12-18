@@ -44,34 +44,34 @@ Chỉ ghi điều đã kiểm bằng cách đọc code hoặc chạy lệnh (ghi
 
 ### Task 1: Khung `audit/` + sổ vấn đề
 **Files:** tạo `audit/README.md`, `audit/ISSUES.md`.
-- [ ] README: quy tắc ở trên, thang mức độ, mẫu một vấn đề, cách chạy lại một lần kiểm định (danh sách lệnh).
-- [ ] ISSUES.md: bảng tóm tắt (mã · tên · mức · trạng thái · báo cáo · lần phát hiện) + mục chi tiết theo mẫu 7 trường.
-- [ ] Nạp sẵn các vấn đề đã biết: 2 điểm tồn từ review 18/12 (nhịp dự phòng với điểm thất bại; tile OpenGIS chưa kiểm thật), 4 test lỗi khi chạy chung 1 tiến trình, 5 điểm giao mô phỏng trên sông, vụ mất tài khoản (đang điều tra).
+- [x] README: quy tắc ở trên, thang mức độ, mẫu một vấn đề, cách chạy lại một lần kiểm định (danh sách lệnh).
+- [x] ISSUES.md: bảng tóm tắt (mã · tên · mức · trạng thái · báo cáo · lần phát hiện) + mục chi tiết theo mẫu 7 trường.
+- [x] Nạp sẵn các vấn đề đã biết: 2 điểm tồn từ review 18/12 (nhịp dự phòng với điểm thất bại; tile OpenGIS chưa kiểm thật), 4 test lỗi khi chạy chung 1 tiến trình, 5 điểm giao mô phỏng trên sông, vụ mất tài khoản (đang điều tra).
 
 ### Task 2: Thu thập bằng chứng nền (chỉ đọc)
 **Files:** tạo `audit/evidence/2026-12-18.md`.
-- [ ] Ghi commit, số file/dòng theo thư mục, kết quả: `pytest tests`, `pytest tests_ext`, `pytest --cov` (tỷ lệ phủ theo package), vitest, eslint, prettier, build (kích thước chunk).
-- [ ] Bản đồ phụ thuộc thực tế: ai import ai (`grep -rn "^from\|^import"`) giữa `app/`, `src/`, `eta_model/`, `osm/`, `logistics_ext/`; frontend gọi endpoint nào (`grep` trong `frontend/src/services`), đối chiếu router backend.
-- [ ] Danh sách dữ liệu giả lập/hằng số minh hoạ đang được dùng (grep `is_simulated`, `illustrative`, `mock`, `demo`, `SAMPLE_`).
+- [x] Ghi commit, số file/dòng theo thư mục, kết quả: `pytest tests`, `pytest tests_ext`, `pytest --cov` (tỷ lệ phủ theo package), vitest, eslint, prettier, build (kích thước chunk).
+- [x] Bản đồ phụ thuộc thực tế: ai import ai (`grep -rn "^from\|^import"`) giữa `app/`, `src/`, `eta_model/`, `osm/`, `logistics_ext/`; frontend gọi endpoint nào (`grep` trong `frontend/src/services`), đối chiếu router backend.
+- [x] Danh sách dữ liệu giả lập/hằng số minh hoạ đang được dùng (grep `is_simulated`, `illustrative`, `mock`, `demo`, `SAMPLE_`).
 
 ### Task 3: CODE_QUALITY_REPORT.md (mục A)
-- [ ] Trùng lặp (vd. hai bản Douglas–Peucker, các hàm `escapeHtml`, `haversine` nhiều nơi), code chết (hàm không ai gọi — grep), xử lý ngoại lệ nuốt lỗi (`except Exception: pass`), bảo mật (auth trên từng router, SQL ghép chuỗi, CORS, secret), khả năng bảo trì (file > 500 dòng, hàm dài).
+- [x] Trùng lặp (vd. hai bản Douglas–Peucker, các hàm `escapeHtml`, `haversine` nhiều nơi), code chết (hàm không ai gọi — grep), xử lý ngoại lệ nuốt lỗi (`except Exception: pass`), bảo mật (auth trên từng router, SQL ghép chuỗi, CORS, secret), khả năng bảo trì (file > 500 dòng, hàm dài).
 
 ### Task 4: ARCHITECTURE_REVIEW.md (mục B)
-- [ ] Đối chiếu kiến trúc mô tả trong `docs/architecture/*` với bản đồ phụ thuộc thật (Task 2); hai hệ thống ETA song song; vi phạm phân lớp; khả năng mở rộng (SQLite + trạng thái trong bộ nhớ, 1 worker, poll 12 giây).
+- [x] Đối chiếu kiến trúc mô tả trong `docs/architecture/*` với bản đồ phụ thuộc thật (Task 2); hai hệ thống ETA song song; vi phạm phân lớp; khả năng mở rộng (SQLite + trạng thái trong bộ nhớ, 1 worker, poll 12 giây).
 
 ### Task 5: BUSINESS_LOGIC_REVIEW.md (mục C)
-- [ ] Với 11 nghiệp vụ trong đề bài: mỗi mục ghi luồng thực tế (endpoint → service → dữ liệu), đúng/sai nghiệp vụ, liên kết với nghiệp vụ khác, hỗ trợ ra quyết định ra sao. Kiểm bằng đọc code + test hiện có.
+- [x] Với 11 nghiệp vụ trong đề bài: mỗi mục ghi luồng thực tế (endpoint → service → dữ liệu), đúng/sai nghiệp vụ, liên kết với nghiệp vụ khác, hỗ trợ ra quyết định ra sao. Kiểm bằng đọc code + test hiện có.
 
 ### Task 6: FEATURE_GAP_REPORT.md (mục D)
-- [ ] Bảng 11 nghiệp vụ × trạng thái (Hoàn thiện / Chưa hoàn thiện / Chỉ có giao diện / Thiếu), bằng chứng mỗi ô; danh sách bổ sung theo ưu tiên.
+- [x] Bảng 11 nghiệp vụ × trạng thái (Hoàn thiện / Chưa hoàn thiện / Chỉ có giao diện / Thiếu), bằng chứng mỗi ô; danh sách bổ sung theo ưu tiên.
 
 ### Task 7: DATA_INTEGRATION_REPORT.md (mục E)
-- [ ] Chất lượng/nhất quán dữ liệu (`data/`, `gps_data/`), luồng frontend ↔ backend ↔ DB (hợp đồng dữ liệu ngầm, vd. `order_id`/`order_code`), dịch vụ ngoài (OSRM demo, TomTom, OpenGIS) và lỗi khi chúng sập, dữ liệu mô phỏng đang thay cho dữ liệu thật.
+- [x] Chất lượng/nhất quán dữ liệu (`data/`, `gps_data/`), luồng frontend ↔ backend ↔ DB (hợp đồng dữ liệu ngầm, vd. `order_id`/`order_code`), dịch vụ ngoài (OSRM demo, TomTom, OpenGIS) và lỗi khi chúng sập, dữ liệu mô phỏng đang thay cho dữ liệu thật.
 
 ### Task 8: IMPROVEMENT_ROADMAP.md + AI_AUDIT_REPORT.md
-- [ ] Roadmap: nhóm vấn đề `AUD` theo ưu tiên → các đợt sửa, mỗi đợt ghi việc cần người dùng duyệt.
-- [ ] AI_AUDIT_REPORT: tổng quan lần kiểm định #1 (commit, phạm vi, điểm số mức hoàn thiện theo nghiệp vụ, số vấn đề theo mức) + nhật ký các lần kiểm định.
+- [x] Roadmap: nhóm vấn đề `AUD` theo ưu tiên → các đợt sửa, mỗi đợt ghi việc cần người dùng duyệt.
+- [x] AI_AUDIT_REPORT: tổng quan lần kiểm định #1 (commit, phạm vi, điểm số mức hoàn thiện theo nghiệp vụ, số vấn đề theo mức) + nhật ký các lần kiểm định.
 
 ### Task 9: Kiểm lại và bàn giao
 - [ ] Tự đối chiếu: mỗi `AUD` có đủ 7 trường và bằng chứng; mỗi đường dẫn file:dòng trỏ đúng (script nhỏ chạy ngoài repo kiểm các tham chiếu tồn tại).
