@@ -232,3 +232,59 @@ Kho của chuyến mẫu `TRIP_101` và kho mặc định trên trang "Tối ưu
 Gòn ~34 m theo bản đồ → dời lên bờ (10.7698, 106.7061), cạnh đường Tôn Đức Thắng, Phường Sài Gòn. Các test vẫn dùng
 toạ độ cũ làm dữ liệu cố định (không ảnh hưởng kết quả). Năm điểm giao mô phỏng nằm trên sông (mục 5.4) **chưa sửa**
 vì nằm trong `gps_data/` (dữ liệu) — sửa cần sinh lại toàn bộ dữ liệu mô phỏng, làm đổi mọi con số đã công bố.
+
+## 7. ETA dự phòng theo nhịp chạy của chính chuyến (12/2026)
+
+### 7.1. Vấn đề và chẩn đoán
+
+Sau mục 6, ETA tới điểm cuối khi phát lại GPS mô phỏng vẫn **sớm hơn thực tế ~11 phút**, ở nhánh dự phòng (OSRM
+không phản hồi: đường chim bay × 1.3 ở 25 km/h). Trước khi sửa, đo hằng số này trên **dữ liệu thật** chứ không
+phải bộ mô phỏng (`data/trips_history.csv`, 3642 chuyến TomTom/Google Maps trên 3 tuyến R1–R3; thời gian là của
+nhà cung cấp bản đồ, **không phải GPS xe thật**):
+
+| Cách tính (đánh giá bỏ-một-tuyến: hiệu chỉnh trên 2 tuyến, đo trên tuyến còn lại) | MAE (phút) | Sai lệch TB |
+|---|---|---|
+| Hiện tại 25 km/h × 1.3 (= 3.12 phút/km chim bay) | 3.36 | −2.84 |
+| Hiệu chỉnh 1 hằng số chung | 3.33 | −1.83 |
+| Hiệu chỉnh theo cao điểm / thấp điểm | 3.49 | −1.30 |
+| Hiệu chỉnh theo từng giờ | 3.76 | −0.77 |
+
+→ Trên dữ liệu thật, hằng số hiện tại **ngang bằng** hằng số hiệu chỉnh tốt nhất (chênh 0.03 phút), còn hiệu chỉnh
+theo giờ/cao điểm **kém hơn**: khác biệt giữa các tuyến (R1 2.98 / R2 4.50 / R3 3.44 phút/km) lớn hơn khác biệt
+theo giờ. **Không đổi hằng số.** Bộ mô phỏng thì chạy chậm hơn dữ liệu thật: tốc độ chạy trung vị 18.9 km/h,
+3.92 phút/km chim bay (thật: 3.42) — phần lớn độ lệch 11 phút đến từ đó. Khớp hằng số vào 3.92 chỉ là khớp bộ mô
+phỏng và sẽ làm ETA trên đường thật chậm hơn ~15%.
+
+### 7.2. Thay đổi
+
+Thay vì một hằng số đúng cho mọi đội xe, nhánh dự phòng **học nhịp chạy của chính chuyến đang chạy**
+(`observed_fallback_speed_kmh`, `app/services/realtime_eta_service.py`): sau khi giao xong ít nhất 1 điểm, lấy số
+phút xe thực sự đã chạy từ lúc rời kho (trừ thời gian giao dự kiến ở các điểm trước) chia cho quãng đường chim bay,
+trộn với tiên nghiệm 25 km/h có trọng lượng như 2 km đã chạy (`PACE_PRIOR_KM`, **chọn trước, không dò theo dữ liệu
+mô phỏng**), chặn trong 5–60 km/h. Giờ rời kho = lần đầu GPS ra khỏi bán kính 150 m quanh kho (`departed_at` trong
+`trip_state_service.py`), không phải ping đầu tiên — xe có thể bật GPS lúc còn xếp hàng. Chưa giao điểm nào → vẫn
+25 km/h như cũ. Khi có OSRM thì không đổi gì (vẫn OSRM × hệ số kẹt xe ML).
+
+### 7.3. Kết quả đo (phát lại 6 kịch bản mô phỏng, `scripts/eval_service_time.py --bootstrap 2000`)
+
+| Chế độ | ETA điểm tiếp theo: MAE (sai lệch) | ETA điểm cuối: MAE (sai lệch) | Mức rủi ro đúng | Bắt được trễ thật | Báo "late" nhầm |
+|---|---|---|---|---|---|
+| phuc_vu (trước) | 3.27 (−2.57) | 11.12 (−10.97) | 0.933 | 0.856 | 3/389 |
+| phuc_vu+nhip (sau) | **2.60** (−0.70) | **7.73** (−6.70) | **0.971** | **0.976** | 16/456 |
+
+Bootstrap theo chuyến (sau − trước): MAE điểm tiếp theo −0.66 [−1.10, −0.28], điểm cuối −3.39 [−5.15, −2.17].
+Kiểm tra độ nhạy (không dùng để chọn): `PACE_PRIOR_KM` = 1 / 4 km cho 2.62 / 2.59 (tiếp theo) và 7.54 / 8.18 (cuối)
+— kết luận không phụ thuộc giá trị đã chọn. Đánh đổi: báo "late" nhầm tăng 3 → 16 (độ chính xác của cảnh báo
+"late" 99.2% → 96.5%) đổi lấy bắt được trễ thật 85.6% → 97.6%.
+
+Mô hình cảnh báo trễ huấn luyện lại với ETA mới (`eval_risk_features.py --offline`, tách theo chuyến): base 1.87 /
+0.824 / 0.937 / 0.177, base+B1 1.77 / 0.826 / 0.943 / 0.173 (MAE / phủ / recall / báo nhầm) — gần như không đổi so
+với mục 6.3; B1 vẫn tốt hơn base (MAE −0.094 [−0.207, −0.010]). `train_risk_model.py` dùng cùng cách tính ETA nên
+lúc huấn luyện và lúc chạy khớp nhau.
+
+### 7.4. Giới hạn
+
+- Kiểm chứng duy nhất của cơ chế là bộ mô phỏng (đội xe chạy chậm hơn tiên nghiệm). Không có cách tham số nào
+  được dò theo mô phỏng, nhưng **muốn biết số thật vẫn cần GPS xe thật**.
+- Còn sai lệch −6.7 phút ở điểm cuối: trước khi giao xong điểm đầu tiên chưa có gì để học; dừng lâu ngoài kế hoạch
+  (S02) bị tính là chạy chậm.

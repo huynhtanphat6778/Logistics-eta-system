@@ -71,12 +71,14 @@ class Roads:
         return float(d[i] * m_per_px), int(R[i])
 
 
-def build_dataset(every, offline, roads: Roads | None, service_time: bool = True):
+def build_dataset(every, offline, roads: Roads | None, service_time: bool = True, pace: bool = True):
     """Giống eval_risk_model.build_dataset (cùng mẫu), thêm đặc trưng B1/B2.
 
     service_time=True (mặc định, giống hệ thống từ 12/2026): ETA được tính như lúc chạy thật — mỗi điểm
     mang thời gian giao dự kiến và truyền điểm vừa giao (last_completed_stop), để đặc trưng `eta` lúc
-    huấn luyện khớp với lúc chạy. False = cách tính ETA cũ (tái hiện số liệu trước 12/2026)."""
+    huấn luyện khớp với lúc chạy. False = cách tính ETA cũ (tái hiện số liệu trước 12/2026).
+    pace=True (mặc định, giống hệ thống từ 12/2026): nhánh dự phòng dùng tốc độ theo nhịp chạy đã quan sát
+    của chuyến (observed_fallback_speed_kmh). False = 25 km/h cố định."""
     os.environ["ETA_SERVICE_TIME"] = "1" if service_time else "0"
     if offline:
         os.environ["OSRM_BASE_URL"] = "http://127.0.0.1:9"
@@ -85,14 +87,15 @@ def build_dataset(every, offline, roads: Roads | None, service_time: bool = True
     import logging
     logging.disable(logging.CRITICAL)
     import pandas as pd
-    from app.services.realtime_eta_service import calculate_realtime_eta_and_risk
+    from app.services.realtime_eta_service import calculate_realtime_eta_and_risk, haversine_km, observed_fallback_speed_kmh
+    from app.services.stop_rules import STOP_ARRIVAL_RADIUS_M
     from logistics_ext.ml.risk_model.preprocessing import gps_history_features
     vn_time = base.vn_time
     gdir = ROOT / "gps_data"
     events = pd.read_csv(gdir / "simulated" / "stop_events.csv", encoding="utf-8-sig")
     orders = pd.read_csv(gdir / "processed" / "delivery_orders.csv", encoding="utf-8-sig")
     stops = events.merge(orders[["delivery_trip_id", "stop_seq", "dest_lat", "dest_lon", "delivery_deadline",
-                                 "service_time_s"]],
+                                 "service_time_s", "depot_lat", "depot_lon"]],
                          on=["delivery_trip_id", "stop_seq"], how="left")
     # Tuyến dự kiến của từng chuyến = đường đi (toạ độ thật) của chuyến ở kịch bản chính, không bất thường
     main = pd.read_csv(gdir / "simulated" / "gps_simulated.csv", encoding="utf-8-sig")
@@ -127,10 +130,14 @@ def build_dataset(every, offline, roads: Roads | None, service_time: bool = True
             hist = []  # (t, lat, lon) mọi điểm đã nhận tới lúc này
             plan = planned.get(trip_id, [])
             last = None
+            depot = {"lat": float(ts.depot_lat.iloc[0]), "lng": float(ts.depot_lon.iloc[0])}
+            departed = None  # như trip_state_service: lần đầu GPS ra khỏi bán kính kho
             for _, row in g.iterrows():
                 t = row["t"]
                 lat, lon = float(row["lat"]), float(row["lon"])
                 hist.append((t, lat, lon))
+                if departed is None and haversine_km(lat, lon, depot["lat"], depot["lng"]) * 1000 > STOP_ARRIVAL_RADIUS_M:
+                    departed = t
                 if last is not None and (t - last).total_seconds() < every:
                     continue
                 nxt = next((i for i, a in enumerate(arr) if a > t), None)
@@ -145,7 +152,14 @@ def build_dataset(every, offline, roads: Roads | None, service_time: bool = True
                     prev = {"lat": float(pr.dest_lat), "lng": float(pr.dest_lon), "service_s": float(pr.service_time_s),
                             "completed_at": arr[nxt - 1].isoformat()}
                 speed = None if pd.isna(row.get("speed_kmh")) else float(row["speed_kmh"])
-                res = calculate_realtime_eta_and_risk(lat, lon, rem, speed, t.isoformat(), last_completed_stop=prev)
+                fb = None
+                if pace and departed is not None:
+                    done = [{"lat": float(r.dest_lat), "lng": float(r.dest_lon), "service_s": float(r.service_time_s),
+                             "status": "COMPLETED", "completed_at": arr[i].isoformat()}
+                            for i, r in enumerate(ts.iloc[:nxt].itertuples())]
+                    fb = observed_fallback_speed_kmh({"depot": depot, "departed_at": departed.isoformat(), "stops": done})
+                res = calculate_realtime_eta_and_risk(lat, lon, rem, speed, t.isoformat(), last_completed_stop=prev,
+                                                      fallback_speed_kmh=fb)
                 # B1: lịch sử GPS — đúng hàm hệ thống dùng lúc chạy (logistics_ext/ml/risk_model/preprocessing.py)
                 feat = gps_history_features(hist, lat, lon, t, plan)
                 if roads is not None:
@@ -218,9 +232,11 @@ def main():
     ap.add_argument("--bootstrap", type=int, default=0, help="số lần bootstrap theo chuyến cho chênh lệch base+B1 - base")
     ap.add_argument("--no-service-time", action="store_true",
                     help="ETA cách cũ, không tính thời gian giao tại điểm (tái hiện số liệu trước 12/2026)")
+    ap.add_argument("--no-pace", action="store_true",
+                    help="tốc độ dự phòng cố định 25 km/h (tái hiện số liệu trước khi có nhịp chạy theo chuyến)")
     args = ap.parse_args()
     roads = Roads(args.roads) if args.roads else None
-    df = build_dataset(args.every, args.offline, roads, service_time=not args.no_service_time)
+    df = build_dataset(args.every, args.offline, roads, service_time=not args.no_service_time, pace=not args.no_pace)
     sets = {"base": BASE, "base+B1": BASE + B1}
     if roads is not None:
         sets.update({"base+B2": BASE + B2, "base+B1+B2": BASE + B1 + B2})

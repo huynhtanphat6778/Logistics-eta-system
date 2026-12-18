@@ -173,7 +173,7 @@ SAMPLE_TRIP = {
 
 # Các chỉ số tính lại sau mỗi GPS; xóa khi đặt lại chuyến
 _LIVE_FIELDS = ("eta_source", "remaining_total_distance_km", "eta_to_last_stop_min", "remaining_geometry",
-                "eta_explanation", "gps_rejected_recent")
+                "eta_explanation", "gps_rejected_recent", "departed_at")
 
 
 def _now_iso() -> str:
@@ -405,6 +405,11 @@ class TripStateStore:
 
             trip["last_location"] = {"lat": lat, "lng": lng}
             trip["last_timestamp"] = timestamp_str
+            depot = trip.get("depot")
+            # giờ rời kho thật (không phải ping đầu tiên: xe có thể bật GPS lúc còn xếp hàng ở kho)
+            if (not trip.get("departed_at") and depot
+                    and haversine(lat, lng, depot["lat"], depot["lng"]) * 1000.0 > STOP_ARRIVAL_RADIUS_M):
+                trip["departed_at"] = timestamp_str
             if trip["status"] == "PLANNED":
                 trip["status"] = "IN_TRANSIT"
             if device_id:

@@ -8,6 +8,8 @@ GPS + phân định điểm giao như hệ thống hiện tại) rồi calculate
 Chế độ:
   hien_tai       ETA_SERVICE_TIME=0 (bỏ qua thời gian giao, như trước)
   phuc_vu        cộng thời gian giao (điểm cuối: các điểm phía trước; đang đứng giao: phần còn lại)
+  phuc_vu+nhip   như phuc_vu + tốc độ dự phòng theo nhịp chạy đã quan sát của chuyến
+                 (observed_fallback_speed_kmh, 12/2026 — như hệ thống hiện tại)
 
 (Đã thử thêm biến thể "không cộng phạt xe chậm 4 phút khi xe đang đứng giao" để tránh cộng trùng: kém
 hơn — MAE điểm tiếp theo 3.64, điểm cuối 11.76 — nên không giữ trong hệ thống.)
@@ -34,6 +36,7 @@ import eval_gps_filter as G  # noqa: E402  (_setup, _vn, _schema_ok)
 MODES = {
     "hien_tai": {"ETA_SERVICE_TIME": "0"},
     "phuc_vu": {"ETA_SERVICE_TIME": "1"},
+    "phuc_vu+nhip": {"ETA_SERVICE_TIME": "1"},
 }
 AT_RISK_BUFFER_MIN = 5.0
 
@@ -46,7 +49,7 @@ def _truth_risk(actual, deadline):
 def replay(mode: str):
     import pandas as pd
     os.environ.update({"GPS_OUTLIER_FILTER": "1", "STOP_ARRIVAL_DISAMBIGUATION": "1", **MODES[mode]})
-    from app.services.realtime_eta_service import calculate_realtime_eta_and_risk
+    from app.services.realtime_eta_service import calculate_realtime_eta_and_risk, observed_fallback_speed_kmh
     from app.services.trip_state_service import TripStateStore, last_completed_stop
 
     orders = pd.read_csv(G.ROOT / "gps_data" / "processed" / "delivery_orders.csv", encoding="utf-8-sig")
@@ -87,8 +90,10 @@ def replay(mode: str):
                 if not remaining or (last is not None and (t - last).total_seconds() < G.SAMPLE_EVERY_S):
                     continue
                 last = t
+                pace = observed_fallback_speed_kmh(trip) if mode.endswith("+nhip") else None
                 eta = calculate_realtime_eta_and_risk(lat, lon, remaining, speed, t.isoformat(),
-                                                      last_completed_stop=last_completed_stop(trip))
+                                                      last_completed_stop=last_completed_stop(trip),
+                                                      fallback_speed_kmh=pace)
                 for which, stop, minutes in (("next", remaining[0], eta["updated_eta_min"]),
                                              ("last", remaining[-1], eta["eta_to_last_stop_min"])):
                     actual = true_arrival.get(stop["order_id"])
@@ -128,10 +133,9 @@ def main():
         print(f"  {m}: " + ", ".join(parts))
     if args.bootstrap:
         rng = np.random.default_rng(0)
-        base = out["hien_tai"]
-        trips = base.trip.unique()
-        for m in ("phuc_vu",):
-            new = out[m]
+        trips = out["hien_tai"].trip.unique()
+        for m, ref in (("phuc_vu", "hien_tai"), ("phuc_vu+nhip", "phuc_vu")):
+            base, new = out[ref], out[m]
             for which in ("next", "last"):
                 b = base[base.which == which].groupby("trip").err.apply(lambda e: e.abs().to_numpy())
                 c = new[new.which == which].groupby("trip").err.apply(lambda e: e.abs().to_numpy())
@@ -142,7 +146,7 @@ def main():
                     cc = np.concatenate([c[t] for t in pick if t in c.index])
                     diffs.append(cc.mean() - bb.mean())
                 lo, hi = np.percentile(diffs, [2.5, 97.5])
-                print(f"bootstrap {m} - hien_tai, MAE {which}: {np.mean(diffs):+.2f}  KTC95% [{lo:+.2f}, {hi:+.2f}]")
+                print(f"bootstrap {m} - {ref}, MAE {which}: {np.mean(diffs):+.2f}  KTC95% [{lo:+.2f}, {hi:+.2f}]")
     return out
 
 
