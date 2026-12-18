@@ -265,7 +265,8 @@ def apply_simulation(db: ExtDB, user: Dict[str, Any], route_id: int, *, scenario
         db.execute("INSERT INTO route_stops(route_id, order_id, seq) VALUES (?,?,?)", (route_id, add_order_id, next_seq))
         set_order_status(db, add_order_id, "ASSIGNED", user["user_id"],
                          f"Thêm vào tuyến #{route_id} (áp dụng kết quả mô phỏng what-if)")
-        legacy.append_trip_stop(route["trip_id"], order["order_code"], order["lat"], order["lng"], order["deadline"])
+        legacy.append_trip_stop(route["trip_id"], order["order_code"], order["lat"], order["lng"], order["deadline"],
+                                service_s=order["service_s"])
         # LƯU Ý: legacy.append_trip_stop() ở trên ghi thẳng vào store riêng của trip_state_service,
         # KHÔNG nằm trong transaction sqlite này nên không tự rollback cùng. apply_stop_sequence()
         # bên dưới vẫn có thể raise ExtError(409) nếu dữ liệu đã cũ (route_stops đổi giữa lúc

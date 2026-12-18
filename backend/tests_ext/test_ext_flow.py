@@ -1061,3 +1061,16 @@ def test_apply_simulation_rejects_vehicle_delay_and_bad_role(client, world):
                        json={"scenario": "remove_order", "remove_order_id": b["order_id"]}).status_code == 403
     assert client.post(f"{API}/routes/{rid}/simulate/apply", headers=world["nv1"],
                        json={"scenario": "remove_order", "remove_order_id": 999999}).status_code == 404
+
+
+def test_route_passes_order_service_time_to_eta_trip(client, world):
+    """ETA (hệ thống cũ) cần thời gian giao từng điểm: tạo tuyến và thêm đơn đều phải truyền service_s."""
+    from logistics_ext.adapters import legacy_eta as legacy
+    a = confirmed(client, world, lat=10.779, lng=106.702, name="A")
+    rid = make_route(client, world, [a])["route_id"]
+    b = confirmed(client, world, user="kh2", lat=10.783, lng=106.705, name="B")
+    route = client.post(f"{API}/routes/{rid}/orders", headers=world["nv1"], json={"order_id": b["order_id"]}).json()
+    stops = legacy.get_trip(route["trip_id"])["stops"]
+    expected = {o["order_code"]: client.get(f"{API}/orders/{o['order_id']}", headers=world["nv1"]).json()["service_s"]
+                for o in (a, b)}
+    assert {s["order_id"]: s["service_s"] for s in stops} == expected and all(v > 0 for v in expected.values())

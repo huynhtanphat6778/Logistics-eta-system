@@ -23,14 +23,12 @@ from math import asin, cos, hypot, radians, sin, sqrt
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from app.services.stop_rules import CO_LOCATED_STOPS_M, STOP_ARRIVAL_RADIUS_M  # dùng chung với realtime_eta_service
+
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "trips.db"
 VN_TZ = timezone(timedelta(hours=7))
 MAX_FUTURE_TIMESTAMP_DRIFT = timedelta(minutes=5)
 
-# Bán kính coi là xe đã tới điểm giao (giữ nguyên giá trị nhóm đã chọn).
-STOP_ARRIVAL_RADIUS_M = 150.0
-# Hai điểm giao cách nhau không quá mức này coi là cùng một chỗ (cùng toà nhà) -> được giao cùng lúc.
-CO_LOCATED_STOPS_M = 30.0
 
 # Lọc GPS bất thường (12/2026, đo bằng scripts/eval_gps_filter.py trên kịch bản S06_bad_gps):
 # điểm nhảy vị trí và toạ độ (0,0) từng làm hệ thống đánh dấu "đã giao" sớm 10-16 phút và ETA sai
@@ -128,6 +126,17 @@ def _gps_outlier_reason(trip: Dict[str, Any], lat: float, lng: float, new_dt: da
         return None
     trip["gps_rejected_recent"] = recent
     return "gps_outlier_jump"
+
+
+def last_completed_stop(trip: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Điểm vừa giao gần nhất (điểm COMPLETED cuối cùng trước điểm còn chờ đầu tiên), hoặc None."""
+    last = None
+    for stop in trip.get("stops", []):
+        if stop.get("status") == "PENDING":
+            break
+        if stop.get("status") == "COMPLETED":
+            last = stop
+    return last
 
 
 def _still_at_previous_stop(lat: float, lng: float, stop: Dict[str, Any], anchor: Dict[str, Any]) -> bool:
@@ -284,6 +293,7 @@ class TripStateStore:
                 return None
             for stop in trip["stops"]:
                 stop["status"] = "PENDING"
+                stop.pop("completed_at", None)
             trip.update({
                 "status": "PLANNED",
                 "last_location": dict(trip["depot"]),
@@ -383,6 +393,7 @@ class TripStateStore:
                             reached = not _still_at_previous_stop(lat, lng, stop, anchor)
                         if reached:
                             stop["status"] = "COMPLETED"
+                            stop["completed_at"] = timestamp_str  # giờ tới (giờ GPS), để tính thời gian giao còn lại
                             completed.append(stop["order_id"])
                             anchor = stop
                             continue

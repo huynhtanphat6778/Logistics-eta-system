@@ -11,6 +11,10 @@ Các bước:
      vì model chỉ biết kẹt xe "thường lệ" theo giờ, không biết kẹt xe lúc này.
   4. Rủi ro trễ: có deadline thì so giờ đến dự kiến với deadline; không có thì
      dùng ngưỡng 20 / 30 phút như trước.
+  5. (12/2026) Thời gian giao hàng tại điểm (service_s của từng điểm, nếu có): ETA tới điểm cuối
+     cộng thời gian giao ở các điểm còn lại phía trước nó; xe đang đứng ở điểm vừa tới thì cộng
+     phần thời gian giao còn lại vào cả hai ETA. Đo bằng scripts/eval_service_time.py. Tắt bằng
+     ETA_SERVICE_TIME=0.
 
 Không có mạng tới OSRM: ước lượng theo đường chim bay (x1.3, 25 km/h).
 Model lỗi/thiếu: dùng thời gian OSRM.
@@ -19,10 +23,13 @@ Model lỗi/thiếu: dùng thời gian OSRM.
 from __future__ import annotations
 
 import logging
+import math
+import os
 from datetime import datetime, timedelta, timezone
 from math import asin, cos, radians, sin, sqrt
 from typing import Any, Dict, List, Optional
 
+from app.services.stop_rules import STOP_ARRIVAL_RADIUS_M
 from eta_model.inference.route_eta_model import (
     get_model_uncertainty_min,
     get_route_uncertainty_min,
@@ -109,6 +116,33 @@ def _fallback_remaining(current: Dict[str, float], stops: List[Dict[str, Any]]) 
     }
 
 
+def _service_time_enabled() -> bool:
+    return os.environ.get("ETA_SERVICE_TIME", "1").strip() != "0"
+
+
+
+def _service_min(stop: Optional[Dict[str, Any]]) -> float:
+    """Thời gian giao hàng dự kiến của điểm (phút); thiếu/không hợp lệ -> 0."""
+    value = (stop or {}).get("service_s")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return 0.0
+    return max(0.0, float(value)) / 60.0
+
+
+def _remaining_dwell_min(stop: Optional[Dict[str, Any]], lat: float, lng: float, now: datetime) -> float:
+    """Xe còn đứng ở điểm vừa tới thì còn phải giao bao lâu nữa (phút); đã rời đi -> 0."""
+    service = _service_min(stop)
+    if service <= 0 or not stop.get("completed_at"):
+        return 0.0
+    if haversine_km(lat, lng, stop["lat"], stop["lng"]) * 1000.0 > STOP_ARRIVAL_RADIUS_M:
+        return 0.0
+    try:
+        elapsed = (now - parse_timestamp(stop["completed_at"])).total_seconds() / 60.0
+    except (TypeError, ValueError):
+        return 0.0
+    return max(0.0, service - max(0.0, elapsed))
+
+
 def _delay_risk(eta_min: float, now: datetime, deadline_iso: Optional[str]) -> str:
     if deadline_iso:
         try:
@@ -133,10 +167,13 @@ def calculate_realtime_eta_and_risk(
     speed_kmh: Optional[float] = None,
     timestamp: str = "2026-11-10T14:30:00Z",
     route_id: Optional[str] = None,
+    last_completed_stop: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     remaining_stops: các điểm chưa giao theo thứ tự, mỗi điểm có lat, lng
-    (và có thể có "deadline" ISO). Rỗng = đã giao xong.
+    (và có thể có "deadline" ISO, "service_s" giây). Rỗng = đã giao xong.
+    last_completed_stop: điểm vừa giao gần nhất (có "completed_at", "service_s") — để cộng thời
+    gian giao còn lại khi xe vẫn đang đứng ở đó. None = như cũ.
     """
     if not remaining_stops:
         return {
@@ -188,6 +225,11 @@ def calculate_realtime_eta_and_risk(
             out_of_domain = meta.get("out_of_domain", False)
             is_peak = meta.get("is_peak", is_peak)
 
+    dwell_min = mid_service_min = 0.0
+    if _service_time_enabled():
+        dwell_min = _remaining_dwell_min(last_completed_stop, current_lat, current_lng, now)
+        mid_service_min = sum(_service_min(s) for s in remaining_stops[:-1])
+
     remaining_km = route["next"]["distance_km"]
     traffic_warning = speed_kmh is not None and 0 <= speed_kmh < SLOW_SPEED_KMH and remaining_km > 0.3
     warning_msg = None
@@ -198,6 +240,8 @@ def calculate_realtime_eta_and_risk(
             f"Phát hiện tốc độ di chuyển chậm (<{SLOW_SPEED_KMH:.0f} km/h). "
             f"ETA đã được cộng thêm {SLOW_PENALTY_MIN:.0f} phút."
         )
+    eta_next += dwell_min
+    eta_all += dwell_min + mid_service_min
 
     factors = []
     if is_peak:
@@ -205,6 +249,10 @@ def calculate_realtime_eta_and_risk(
     if traffic_warning:
         factors.append(f"Tốc độ xe thấp (<{SLOW_SPEED_KMH:.0f} km/h)")
     factors.append(f"Khoảng cách còn lại {round(remaining_km, 2)} km")
+    if dwell_min > 0:
+        factors.append(f"Đang giao hàng tại điểm hiện tại, còn khoảng {dwell_min:.0f} phút")
+    if mid_service_min > 0:
+        factors.append(f"ETA điểm cuối gồm {mid_service_min:.0f} phút giao hàng tại các điểm trước đó")
     if ratio_clamped:
         factors.append("Hệ số kẹt xe chạm biên giới hạn")
     if out_of_domain:
