@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from ...adapters import legacy_eta as legacy
 from ...core.db import ExtDB, now_iso
 from ...core.errors import ExtError
+from ..shared import geo_quality
 from ..shared.lifecycle import ORDER_LABELS, set_order_status
 from ..shared.notifications import notify, order_customer_user, order_code
 
@@ -22,6 +23,14 @@ def validate_deadline(deadline: Optional[str]) -> Optional[str]:
     return deadline
 
 
+def validate_delivery_point(lat: float, lng: float) -> None:
+    """Chặn toạ độ điểm giao vô lý theo bản đồ (trên mặt nước, ngoài lãnh thổ, (0,0), ngoài khu vực phục
+    vụ nếu cấu hình) — xem services/shared/geo_quality.py. Thiếu dữ liệu bản đồ: không kiểm tra."""
+    result = geo_quality.check_delivery_point(lat, lng)
+    if not result.ok:
+        raise ExtError(422, result.message)
+
+
 def create_order(db: ExtDB, customer_user_id: int, *, items: List[Dict[str, Any]], delivery_address: Optional[str],
                  lat: Optional[float], lng: Optional[float], deadline: Optional[str], service_s: float,
                  note: Optional[str]) -> Dict[str, Any]:
@@ -35,6 +44,7 @@ def create_order(db: ExtDB, customer_user_id: int, *, items: List[Dict[str, Any]
         lng = lng if lng is not None else cust["lng"]
         if not address or lat is None or lng is None:
             raise ExtError(422, "Thiếu địa chỉ giao hoặc tọa độ (nhập mới hoặc lưu địa chỉ mặc định trong hồ sơ)")
+        validate_delivery_point(lat, lng)
         ts = now_iso()
         cur = db.execute(
             "INSERT INTO orders(customer_id, delivery_address, lat, lng, deadline, service_s, note, created_at, updated_at) "
@@ -105,6 +115,8 @@ def update_order(db: ExtDB, user: Dict[str, Any], order_id: int, *, delivery_add
         allowed = {"NEW"} if user["role"] == "customer" else {"NEW", "CONFIRMED"}
         if order["status"] not in allowed:
             raise ExtError(409, f"Không sửa được đơn ở trạng thái '{ORDER_LABELS[order['status']]}'")
+        if lat is not None or lng is not None:
+            validate_delivery_point(order["lat"] if lat is None else lat, order["lng"] if lng is None else lng)
         db.execute(
             "UPDATE orders SET delivery_address = COALESCE(?, delivery_address), lat = COALESCE(?, lat), "
             "lng = COALESCE(?, lng), deadline = COALESCE(?, deadline), note = COALESCE(?, note), updated_at = ? "
