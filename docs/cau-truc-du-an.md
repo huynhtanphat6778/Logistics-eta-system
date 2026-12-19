@@ -5,12 +5,12 @@
 Logistics-eta-system/
 ├─ backend/
 │  ├─ app/                  Hệ thống ETA gốc (FastAPI): api/v1, schemas, services      [giữ nguyên]
-│  ├─ src/                  Mã dùng chung: mô hình, đặc trưng, OSRM, lưu chuyến       [giữ nguyên]
+│  ├─ src/                  Mã dùng chung: chọn tuyến, tối ưu nhiều điểm, cảnh báo trễ, lưu chuyến, client OSRM  [giữ nguyên]
 │  ├─ tests/                Bộ test gốc                                                [giữ nguyên]
 │  ├─ logistics_ext/        PHẦN MỞ RỘNG (mới), chia tầng:
 │  │   ├─ core/             cấu hình, lỗi, CSDL SQLite, bảo mật, rate limiting (ratelimit.py), hàng đợi tin nhắn (queue.py)
 │  │   ├─ adapters/         cầu nối duy nhất tới app/ (legacy_eta.py)
-│  │   ├─ services/         nghiệp vụ: đơn, tuyến, cảnh báo, thông báo, tài khoản, idempotency.py
+│  │   ├─ services/         nghiệp vụ, 8 gói con theo domain (shipment_management, route_optimization, fleet_management, risk_management, tracking, decision_support, authentication, shared)
 │  │   ├─ schemas/          mô hình Pydantic vào/ra
 │  │   ├─ api/              router mỏng, kiểm quyền
 │  │   ├─ web/              giao diện /ext (html, js, css)
@@ -18,6 +18,8 @@ Logistics-eta-system/
 │  ├─ tests_ext/            test của phần mở rộng
 │  └─ pytest_ext.ini
 ├─ frontend/                React (Vite): pages, components, services                  [giữ nguyên; sửa UX bằng ui-fixes.patch]
+├─ osm/                    client OSRM thứ hai (osm/routing: cache, ETA, so sánh tuyến) — xem AUD-019
+├─ osrm/, docker/          cấu hình OSRM tự host và Docker
 ├─ eta_model/  data/  gps_data/                                                        [dữ liệu và mô hình gốc, không đụng]
 ├─ scripts/                 eval_delay_warning.py (đánh giá cảnh báo trễ), các script gốc
 ├─ docs/                    extension.md, cau-truc-du-an.md, report/danh_gia_canh_bao_tre.*
@@ -39,4 +41,4 @@ Logistics-eta-system/
 - Nhánh: `feature/<tên>`; commit nhỏ, thông điệp nói rõ làm gì; mở Pull Request thay vì đẩy thẳng lên `main`.
 
 ## 4. Chưa chuyển file của nhóm
-Cấu trúc đích ở trên **không yêu cầu di chuyển** `app/`, `src/`, `frontend/`. Nếu nhóm muốn gom về một điểm khởi chạy duy nhất, làm riêng một Pull Request sau và chạy lại 376 test gốc.
+Cấu trúc đích ở trên **không yêu cầu di chuyển** `app/`, `src/`, `frontend/`. Nếu nhóm muốn gom về một điểm khởi chạy duy nhất, làm riêng một Pull Request sau và chạy lại bộ test gốc (403 test `tests/` + 138 `tests_ext/` tại 18/12/2026; số hiện tại xem CI).

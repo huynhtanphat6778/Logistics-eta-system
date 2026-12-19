@@ -201,6 +201,13 @@ export default function TrafficDashboard({ trafficFilter }) {
 
       <ErrorAlert title="Không tải được dữ liệu giao thông">{error}</ErrorAlert>
 
+      {result?.is_simulated && (
+        <div role="note" className="border-warning/40 bg-warning/10 rounded-xl border px-4 py-3 text-sm">
+          <strong>Dữ liệu mô phỏng</strong>: {Math.round((result.simulated_ratio ?? 1) * 100)}% bản ghi tốc độ theo đoạn
+          đường là số liệu mô phỏng, không phải đo giao thông thực tế.
+        </div>
+      )}
+
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-3">
           {[0, 1, 2].map((i) => (

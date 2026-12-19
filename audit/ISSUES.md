@@ -11,8 +11,8 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 | AUD-002 | Tile server OpenGIS chưa kiểm thật | MEDIUM | MỞ | DATA_INTEGRATION_REPORT §3 | Lần #1 (biết từ review 18/12) |
 | AUD-003 | Chạy `tests` + `tests_ext` chung 1 tiến trình: 4 test lỗi | MEDIUM | MỞ | evidence §2 (số liệu); IMPROVEMENT_ROADMAP đợt 3 | Lần #1 |
 | AUD-004 | 5 điểm giao mô phỏng nằm giữa sông Sài Gòn | LOW | MỞ | DATA_INTEGRATION_REPORT §4; BUSINESS_LOGIC_REVIEW | Lần #1 (biết từ docs/danh_gia_ml_dl.md 5.4) |
-| AUD-005 | Báo mất toàn bộ tài khoản đăng nhập khi chạy `start.ps1` | HIGH (tạm) | ĐANG ĐIỀU TRA | DATA_INTEGRATION_REPORT §3 (SQLite cục bộ) | Lần #1 (người dùng báo 18/12 21:33) |
-| AUD-006 | API `/api/v1` ghi dữ liệu không cần đăng nhập (gps/ingest, trips, reset, routes) | HIGH | MỞ | CODE_QUALITY_REPORT | Lần #1 |
+| AUD-005 | Báo mất toàn bộ tài khoản đăng nhập khi chạy `start.ps1` | HIGH (tạm) | ĐANG ĐIỀU TRA (đã giảm thiểu, 74c035f) | DATA_INTEGRATION_REPORT §3 (SQLite cục bộ) | Lần #1 (người dùng báo 18/12 21:33) |
+| AUD-006 | API `/api/v1` ghi dữ liệu không cần đăng nhập (gps/ingest, trips, reset, routes) | HIGH | ĐÃ SỬA (b6e062c) | CODE_QUALITY_REPORT | Lần #1 |
 | AUD-007 | `app/services/route_selector.py` trùng `src/route_selector.py`, phần chọn tuyến chỉ test dùng | MEDIUM | MỞ | CODE_QUALITY_REPORT | Lần #1 |
 | AUD-008 | Hàm haversine viết lại ở 9 nơi (3 bán kính khác nhau) | LOW | MỞ | CODE_QUALITY_REPORT | Lần #1 |
 | AUD-009 | Tiện ích trùng ở frontend/backend: `escapeHtml` x3, Douglas–Peucker x2, `_row_or_404` x3 | LOW | MỞ | CODE_QUALITY_REPORT | Lần #1 |
@@ -23,8 +23,8 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 | AUD-014 | Chỉ chạy đúng với 1 worker: kho chuyến, khóa, rate limit, hàng đợi đều nằm trong bộ nhớ tiến trình; không có ràng buộc/tài liệu vận hành | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-015 | Gọi OSRM đồng bộ khi đang giữ khóa DB toàn cục của `logistics_ext` (tạo tuyến, nhận GPS) | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-016 | `/ext/api/monitor` (poll 12 s): N+1 truy vấn, deepcopy + Douglas–Peucker mỗi tuyến mỗi lần, không phân trang | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
-| AUD-017 | Hai hệ thống theo dõi chuyến chung một kho trạng thái, hai cổng ghi, không có đối soát: `/api/v1` có thể làm lệch `logistics_ext.db` | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
-| AUD-018 | Tài liệu kiến trúc lệch thực tế sau Phase 4 (tên file phẳng, "vi phạm F-01" đã dọn, 376 test, bảng OSRM chỉ 1 client) | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
+| AUD-017 | Hai hệ thống theo dõi chuyến chung một kho trạng thái, hai cổng ghi, không có đối soát: `/api/v1` có thể làm lệch `logistics_ext.db` | MEDIUM | ĐÃ SỬA (b6e062c) | ARCHITECTURE_REVIEW | Lần #1 |
+| AUD-018 | Tài liệu kiến trúc lệch thực tế sau Phase 4 (tên file phẳng, "vi phạm F-01" đã dọn, 376 test, bảng OSRM chỉ 1 client) | LOW | ĐÃ SỬA (74c035f) | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-019 | Hai client OSRM chạy ở runtime với chính sách timeout/thử lại/cache khác nhau | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-020 | Adapter `legacy_eta.py` gọi handler HTTP của `app` và sửa tay dict trạng thái; test kiến trúc chỉ quét `services/`; `main.py` có tác dụng phụ khi import | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-021 | Đơn `IN_DELIVERY` không có lối thoát khi xe hỏng / shipper bị khóa: không đổi ngược trạng thái, không hủy/gán lại tuyến | HIGH | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
@@ -32,20 +32,20 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 | AUD-023 | Cảnh báo trễ chỉ xét điểm kế tiếp; điểm phía sau sẽ trễ không báo; ngưỡng at_risk và cách tính "giao xong" lệch giữa 3 nơi | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
 | AUD-024 | Tuyến > 5 điểm: không tối ưu thứ tự (im lặng) và không bao giờ có đề xuất tính lại, dù cho phép tới 20 điểm | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
 | AUD-025 | Kiểm tải trọng / vùng cấm bị bỏ qua khi shipper chưa gán xe hoặc đơn không khai cân; xe `MAINTENANCE` vẫn nhận tuyến mới | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
-| AUD-026 | Trang giao thông hiển thị 100% dữ liệu mô phỏng (2.964/2.964 dòng) mà không gắn nhãn; ETA không dùng giao thông trực tiếp | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
+| AUD-026 | Trang giao thông hiển thị 100% dữ liệu mô phỏng (2.964/2.964 dòng) mà không gắn nhãn; ETA không dùng giao thông trực tiếp | MEDIUM | ĐÃ SỬA (74c035f) | BUSINESS_LOGIC_REVIEW | Lần #1 |
 | AUD-027 | `create_route` kiểm điều kiện ngoài giao dịch: hai nhân viên giao cùng lúc → một shipper có 2 tuyến (đã tái hiện) | MEDIUM | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
 | AUD-028 | Sự cố: không chống báo trùng, không nối với giao thất bại/trạng thái đơn, `resolve` không hoàn trả xe | LOW | MỞ | BUSINESS_LOGIC_REVIEW | Lần #1 |
-| AUD-029 | Trang chủ: bộ lọc Hôm nay/7 ngày/30 ngày chỉ nhân hệ số cứng, số dự phòng cứng hiển thị như thật | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
+| AUD-029 | Trang chủ: bộ lọc Hôm nay/7 ngày/30 ngày chỉ nhân hệ số cứng, số dự phòng cứng hiển thị như thật | MEDIUM | ĐÃ SỬA (74c035f) | FEATURE_GAP_REPORT | Lần #1 |
 | AUD-030 | Không có client gửi GPS thật: mọi nguồn GPS là phát lại mô phỏng hoặc nhập tay | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
 | AUD-031 | Khách không thấy ETA và không được báo nguy cơ trễ (cảnh báo chỉ gửi nhân viên) | LOW | MỞ | FEATURE_GAP_REPORT | Lần #1 |
 | AUD-032 | Đơn `FAILED` là trạng thái cụt: không giao lại/hoàn kho, lý do tự do, không bằng chứng giao | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
 | AUD-033 | Chức năng điều phối có API nhưng không giao diện nào: duyệt đề xuất tính lại, sự cố, nhật ký, lịch sử ETA | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
 | AUD-034 | Không có vòng phản hồi chất lượng ETA/cảnh báo; mô hình rủi ro tắt mặc định và không đóng gói | MEDIUM | MỞ | FEATURE_GAP_REPORT | Lần #1 |
-| AUD-035 | Hồ sơ dữ liệu lệch thực tế: từ điển dữ liệu cũ, báo cáo chất lượng GPS trỏ tới script/đường dẫn không còn, `gps_simulator build` không chạy được từ cấu trúc hiện tại | MEDIUM | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
+| AUD-035 | Hồ sơ dữ liệu lệch thực tế: từ điển dữ liệu cũ, báo cáo chất lượng GPS trỏ tới script/đường dẫn không còn, `gps_simulator build` không chạy được từ cấu trúc hiện tại | MEDIUM | ĐÃ SỬA MỘT PHẦN (74c035f) — ghi nhận ở docs; `data/`/`gps_data/` chưa sửa | DATA_INTEGRATION_REPORT | Lần #1 |
 | AUD-036 | Gọi OSRM demo công cộng không User-Agent, không giới hạn tốc độ; TTL cache mặc định (60 s) lệch tài liệu (600 s) | LOW | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
 | AUD-037 | Geocode giữ khóa toàn cục khi gọi Nominatim (cả lượt trúng cache cũng chờ); client `fetch` không có timeout | LOW | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
 | AUD-038 | Hợp đồng ngầm: `order_id` mang hai nghĩa giữa các API (khóa số trong CSDL vs `order_code` trong `stop_etas`/chuyến), không có tài liệu | LOW | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
-| AUD-039 | Mọi nhãn ETA là ước tính của nhà cung cấp bản đồ (0 dòng đo thật): MAE 1,14 phút là độ khớp với ước tính; README mô hình và tài liệu có số/chữ "dữ liệu thật" lỗi thời | MEDIUM | MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
+| AUD-039 | Mọi nhãn ETA là ước tính của nhà cung cấp bản đồ (0 dòng đo thật): MAE 1,14 phút là độ khớp với ước tính; README mô hình và tài liệu có số/chữ "dữ liệu thật" lỗi thời | MEDIUM | ĐÃ SỬA (74c035f) — phần thu chuyến đo thật vẫn MỞ | DATA_INTEGRATION_REPORT | Lần #1 |
 
 <!-- Thêm vấn đề mới: một dòng vào bảng trên (AUD-006...) + một mục "## AUD-006" ở cuối file. -->
 
@@ -93,15 +93,18 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 - **Ảnh hưởng:** nếu đúng là mất dữ liệu người dùng thì CRITICAL; hiện chưa có bằng chứng nên chưa xếp mức đó.
 - **Đề xuất:** chờ kết quả lệnh PowerShell của người dùng (đường dẫn DB thực tế, kích thước/ngày sửa file, giá trị `EXT_DB_PATH`, `EXT_ADMIN_*`); sau đó kết luận hoặc đề xuất cảnh báo/sao lưu — chờ duyệt.
 - **Ưu tiên:** cao cho việc xác minh.
+- **Đã xử lý (19/12/2026):** giảm thiểu, vẫn **ĐANG ĐIỀU TRA** (chờ bằng chứng từ máy người dùng): `logistics_ext/main.py::log_accounts_status` ghi log đường dẫn tuyệt đối CSDL tài khoản + số tài khoản lúc khởi động, cảnh báo khi 0 tài khoản kèm hướng dẫn `EXT_ADMIN_USER`/`EXT_ADMIN_PASSWORD`; sửa đường dẫn CSDL trong `backend/logistics_ext/README.md` thành `core/data/logistics_ext.db`. Test: `backend/tests_ext/test_startup_accounts_log.py`.
+
 
 ## AUD-006 — API `/api/v1` ghi dữ liệu không cần đăng nhập
-- **Mức / Trạng thái:** HIGH / MỞ (Phát hiện: Lần #1, 18/12/2026)
+- **Mức / Trạng thái:** HIGH / ĐÃ SỬA (b6e062c) (Phát hiện: Lần #1, 18/12/2026)
 - **Vị trí:** `backend/app/api/v1/endpoints.py:321` (POST `/gps/ingest`); `backend/app/api/v1/trips.py:153` (POST `/trips`), `:209` (POST `/trips/{id}/reset`), `:183` (GET `/trips`); `backend/app/api/v1/real_routes.py:29` (POST `/routes/compare`); `backend/app/api/v1/endpoints.py:60-65` (POST `/routes/multistop`); `backend/logistics_ext/api/realtime.py:21` (WebSocket, URL thực `/ext/api/ws/trips/{id}` — thuộc `logistics_ext`, không nằm trong 15 route `/api/v1` bên dưới; ghi chú "không yêu cầu đăng nhập" ở docstring dòng 24). Đăng ký router: `backend/app/main.py:104-123`; gắn chung vào cùng ứng dụng ở `backend/logistics_ext/main.py:19` (`from app.main import app`) và `:80` (`app.include_router(router)`); cổng publish `docker-compose.yml:19-20` (`"8000:8000"`).
 - **Hiện trạng:** `grep -n "Depends\|Header(" backend/app` chỉ thấy `X-API-Key` ở `DELETE /trips/{id}` (`trips.py:188-201`). `app` có 15 route `/api/v1` (+ `/health` ở `app/main.py:89`); trừ DELETE nói trên, 14 route `/api/v1` còn lại và `/health` không có kiểm tra danh tính. Ngược lại script AST/regex trên `logistics_ext/api/*.py` (chữ ký hàm) cho thấy mọi route `/ext/api` đều có `require(...)`/`current_user` trừ 4 route cố ý công khai: `/auth/register`, `/auth/login`, `/health`, WebSocket. Frontend gọi `ingestGps`/`resetTrip`/`createTrip` qua `API_BASE_URL` (`frontend/src/services/api.js:1`) không kèm token, nên chặn thẳng sẽ làm hỏng trang Theo dõi chuyến.
 - **Nguyên nhân:** `app/` là hệ thống ETA có trước phần mở rộng; auth chỉ được thêm cho `/ext/api` (README.md:87 nêu rõ chỉ DELETE dùng khóa tĩnh). `logistics_ext.main` gắn cả hai lên cùng cổng.
 - **Ảnh hưởng:** bất kỳ ai tới được cổng 8000 có thể: tạo/đặt lại chuyến bất kỳ, đẩy GPS giả vào chuyến của shipper (làm sai ETA, cảnh báo, và `completed_at` của điểm giao — các điểm này được `/ext/api` đọc lại), kích hoạt tính OSRM/ML tốn tài nguyên (không có rate limit ở `app`; `gps_limiter`/`login_limiter` chỉ áp ở `/ext/api`, `routes.py:8`, `auth.py:6`). Bỏ qua kiểm soát sở hữu tuyến của `/ext/api/routes/{id}/gps` (shipper chỉ gửi GPS cho tuyến của mình, còn `/api/v1/gps/ingest` nhận cho mọi `trip_id`). Việc đoán `trip_id` không cần thiết: GET `/api/v1/trips` (`trips.py:183`) công khai liệt kê mọi chuyến, kể cả `RT-{id}-{6 hex}` của tuyến shipper (`routes_service.py:140`) — chính điều này làm việc bơm GPS giả vào chuyến thật khả thi, củng cố mức HIGH. Chưa kiểm bằng gửi thật (chỉ đọc code); với triển khai chỉ chạy localhost thì rủi ro thấp hơn. Chưa xếp CRITICAL vì chưa có bằng chứng bị khai thác và mặc định chạy local.
 - **Đề xuất:** (chờ duyệt) (a) yêu cầu token (hoặc khóa dịch vụ cho thiết bị GPS) cho các route ghi của `app`; (b) hoặc ít nhất đặt rate limit + giới hạn kích thước; (c) ghi rõ trong README rằng cổng 8000 không được mở ra mạng ngoài khi chưa làm (a). Cần cập nhật `frontend/src/services/api.js` kèm token nếu làm (a).
 - **Ưu tiên:** cao (trước khi triển khai ngoài máy cá nhân).
+- **Đã xử lý (19/12/2026):** middleware ở `backend/logistics_ext/main.py` (`_v1_write_guard`, đặt sau CORS) yêu cầu token hợp lệ (dùng lại `api/deps.current_user`, mọi vai trò) cho mọi POST/PUT/PATCH/DELETE của `/api/v1`, thiếu/sai token → 401; GET vẫn mở; `app/` không đổi (test `tests/` gọi `app.main:app` trực tiếp vẫn chạy). Frontend không cần sửa: mọi lời gọi ghi `/api/v1` đi qua `apiRequest` đã tự gắn token. Test: `tests_ext/test_v1_write_guard.py`. Lưu ý: `DELETE /api/v1/trips/{id}` vẫn cần thêm `X-API-Key` như cũ.
 
 ## AUD-007 — `app/services/route_selector.py` trùng `src/route_selector.py`; phần chọn tuyến chỉ test dùng
 - **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026)
@@ -194,22 +197,25 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 - **Ưu tiên:** trung bình-thấp (làm khi số tuyến vượt vài chục).
 
 ## AUD-017 — Hai hệ thống theo dõi chuyến chung một kho, hai cổng ghi, không đối soát
-- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: ARCHITECTURE_REVIEW §3.2). Liên quan nhưng khác AUD-006 (AUD-006: thiếu xác thực; ở đây: sai lệch dữ liệu giữa hai CSDL).
+- **Mức / Trạng thái:** MEDIUM / ĐÃ SỬA (b6e062c) (Phát hiện: Lần #1, 18/12/2026; báo cáo: ARCHITECTURE_REVIEW §3.2). Liên quan nhưng khác AUD-006 (AUD-006: thiếu xác thực; ở đây: sai lệch dữ liệu giữa hai CSDL).
 - **Vị trí:** `backend/app/api/v1/trips.py:153-178,209-213` (`POST /trips`, `POST /trips/{id}/reset`), `backend/app/api/v1/endpoints.py:321-338` (`POST /gps/ingest`); `backend/app/services/trip_state_service.py:290-309` (`reset_trip`); `backend/logistics_ext/services/tracking/service.py:45-60` (`sync_after_gps`: chỉ chuyển điểm `PENDING` → `COMPLETED` theo `resp.completed_stops`); `backend/logistics_ext/adapters/legacy_eta.py:72-79,91-157`; `frontend/src/services/trackingApi.js:2-17` (trang Theo dõi dùng `/api/v1`), `frontend/src/pages/HomeDashboardPage.jsx:353-357` (trang chủ dùng `/ext/api/monitor`).
 - **Hiện trạng:** chuyến của tuyến mở rộng (`RT-<route_id>-…`) được tạo trong `trips.db` qua `legacy.create_trip` (`routes_service.py:140`) và nằm cùng kho `trip_state_service` với mọi chuyến `/api/v1` (`GET /api/v1/trips` liệt kê cả chúng; frontend `LiveTrackingPage.jsx:118-119` gọi `listTrips`). Có hai đường ghi vào cùng một chuyến: `/ext/api/routes/{id}/gps` (có đăng nhập, rate limit, cập nhật `route_stops`, `eta_logs`, `delay_alerts`, `gps_locations`, đơn → DELIVERED) và `/api/v1/gps/ingest|trips/{id}/reset` (không đăng nhập — AUD-006; chỉ sửa kho chuyến). `trips.db` và `logistics_ext.db` là hai file SQLite độc lập, không khóa ngoại, không giao dịch chung (`docs/architecture/data-flow.md:113-118` ghi nhận có chủ ý). `sync_after_gps` không bao giờ đưa `route_stops` từ `COMPLETED` về `PENDING`. Không có job đối soát (git grep `reconcile` trong `logistics_ext/` không có kết quả).
 - **Nguyên nhân:** hệ ETA gốc có trước và vẫn mở cổng ghi riêng; phần mở rộng "chiếu" trạng thái chuyến sang bảng của nó chỉ ở lúc nhận GPS qua `/ext`.
 - **Ảnh hưởng:** (suy ra từ đọc mã, chưa chạy kịch bản): `POST /api/v1/trips/{id}/reset` trên chuyến `RT-*` đưa mọi điểm của kho chuyến về `PENDING`, trong khi `route_stops` vẫn `COMPLETED` và đơn vẫn `DELIVERED` — hai CSDL lệch vĩnh viễn, đường còn lại/ETA tính trên điểm đã giao. `POST /api/v1/gps/ingest` làm điểm hoàn thành trong kho chuyến trước, bản mở rộng ghi `completed_at`/trạng thái đơn muộn tới lần ping `/ext` kế tiếp (hoặc không bao giờ nếu shipper không gửi tiếp). Mất/đổi file `trips.db` (`TRIP_DB_PATH`) trong khi `logistics_ext.db` còn: tuyến `IN_PROGRESS` trỏ tới `trip_id` không còn.
 - **Đề xuất:** (chờ duyệt) chọn một chủ sở hữu: cổng ghi `/api/v1` từ chối chuyến có tiền tố `RT-` (hoặc yêu cầu đăng nhập — gộp với AUD-006); hoặc job đối soát `route_stops` ↔ kho chuyến khi khởi động; ghi rõ chủ sở hữu từng loại chuyến trong `docs/architecture/data-flow.md`.
 - **Ưu tiên:** trung bình.
+- **Đã xử lý (19/12/2026):** chọn chủ sở hữu = `/ext`: cùng middleware trả 409 "Chuyến do hệ thống điều phối quản lý, dùng /ext/api" khi `/api/v1` ghi (gps/ingest, reset, delete) vào chuyến có trong `routes.trip_id`. Adapter `legacy_eta` gọi hàm trực tiếp nên không bị chặn. Chưa làm job đối soát (ngoài phạm vi bản tối thiểu).
 
 ## AUD-018 — Tài liệu kiến trúc lệch thực tế sau Phase 4
-- **Mức / Trạng thái:** LOW / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: ARCHITECTURE_REVIEW §2)
+- **Mức / Trạng thái:** LOW / ĐÃ SỬA (74c035f) (Phát hiện: Lần #1, 18/12/2026; báo cáo: ARCHITECTURE_REVIEW §2)
 - **Vị trí:** `docs/architecture/data-flow.md:13-87` (đường dẫn `services/orders.py`, `routes.py`, `reopt.py`... — tên cũ trước Phase 4, nay là `services/shipment_management/orders_service.py` v.v. — và dòng 55,77,78 "VI PHẠM F-01"); `docs/architecture/backend-architecture.md:8,30,78` ("15 file `services/*.py` hiện tại (flat)", "3/15 file vi phạm F-01"), `:83-88` mục 5 coi dọn F-01 là việc sắp làm; `docs/architecture/target-architecture.md:31-34` (ánh xạ `services/accounts.py` — tên cũ trước Phase 4, nay `services/authentication/service.py`...); `docs/architecture/module-dependencies.md:26` ("đường tắt hiện có ở F-01"); `docs/cau-truc-du-an.md:9,13,42` (`src/` "mô hình, đặc trưng, OSRM, lưu chuyến"; `services/` phẳng; "376 test gốc"; sơ đồ thiếu `osm/`, `ml/`, `docker/`); `docs/extension.md` bảng Phase 5, hàng "Tính đường" chỉ nêu `osm/routing/*`.
 - **Hiện trạng:** đối chiếu với mã: `services/` đã tách 7 gói con (Phase 4, `docs/migration/progress.md`), F-01/F-02/F-03/F-04 đã dọn (Phase 3; `git grep` import `app`/`delay_risk_detector`/`trip_tracker`/`osm` trong `logistics_ext/` chỉ còn `adapters/legacy_eta.py` và `main.py:19`), nhưng các tài liệu trên vẫn mô tả cấu trúc cũ ở thì hiện tại. `backend/src` thực có `route_selector`, `multistop_optimizer`, `delay_risk_detector`, `trip_tracker`, `osrm_client`, `reopt_experiment` (không có mô hình/đặc trưng). Số test: 403 (`tests`) + 138 (`tests_ext`) theo evidence §2, không phải 376. `target-architecture.md:52` ghi "15 bảng", `core/db.py` có 19 `CREATE TABLE` (dòng 20-201). Bảng Phase 5 bỏ sót `backend/src/osrm_client.py` (AUD-019). Tài liệu phase-00/01 là ảnh chụp lịch sử, không tính.
 - **Nguyên nhân:** Phase 4 (tách gói) và Phase 3 làm sau khi các tài liệu Phase 2 được viết, không cập nhật ngược.
 - **Ảnh hưởng:** người đọc mới (kể cả hội đồng chấm) tìm file không có và tin còn vi phạm đã sửa. Không ảnh hưởng chạy.
 - **Đề xuất:** (chờ duyệt, chỉ sửa tài liệu) thêm dòng "Trạng thái: đã áp dụng tới Phase 4 ngày 18/12/2026" hoặc cập nhật tên đường dẫn; sửa mô tả `src/`, số test, sơ đồ thư mục.
 - **Ưu tiên:** thấp (làm trước khi nộp/bảo vệ).
+- **Đã xử lý (19/12/2026):** thêm khối "Trạng thái (19/12/2026): đã áp dụng tới Phase 4" ở 4 tài liệu `docs/architecture/*`; `docs/cau-truc-du-an.md` sửa mô tả `src/`, `services/` (8 gói), thêm `osm/`, `osrm/`, `docker/`, số test 403+138 (18/12); `target-architecture.md` 15→19 bảng; `docs/extension.md` bảng Phase 5 nêu cả hai client OSRM.
+
 
 ## AUD-019 — Hai client OSRM ở runtime với chính sách khác nhau
 - **Mức / Trạng thái:** LOW / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: ARCHITECTURE_REVIEW §3.3)
@@ -275,13 +281,15 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 - **Ưu tiên:** trung bình.
 
 ## AUD-026 — Trang giao thông hiển thị 100% dữ liệu mô phỏng mà không gắn nhãn
-- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §Traffic Integration)
+- **Mức / Trạng thái:** MEDIUM / ĐÃ SỬA (74c035f) (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §Traffic Integration)
 - **Vị trí:** `backend/app/api/v1/endpoints.py:243` (`df[df['observation_level'] == 'segment']`), `:217` (`source = "TRAFFIC_OBSERVATIONS_CSV"`), `:254-269` (không có `is_simulated`/`data_source` trong phản hồi); `frontend/src/pages/TrafficDashboard.jsx:217-218` (hiện "Nguồn dữ liệu: TRAFFIC_OBSERVATIONS_CSV"); `data/traffic_observations.csv` (vùng bảo vệ).
 - **Hiện trạng:** đọc CSV bằng pandas (chỉ đọc): `observation_level = segment` có 2.964 dòng, tất cả `is_simulated = 1`, `data_source = simulated`; 741 dòng `route` (đo thủ công) bị loại ngay bởi bộ lọc của endpoint. Tức mọi số liệu tốc độ theo đoạn/khung giờ trên trang là mô phỏng. Evidence 18/12 §5.2 ghi "80% mô phỏng" tính trên cả file; phần endpoint thực sự phục vụ là 100%. Ngoài trang này, ETA không dùng nguồn giao thông trực tiếp: `traffic_delay_warning` chỉ là ngưỡng tốc độ < 10 km/h cộng 4 phút (`realtime_eta_service.py:43-44,290-293`), hệ số kẹt xe lấy từ mô hình theo giờ trong ngày; TomTom chỉ dùng ở script thu thập/huấn luyện offline (grep `tomtom` trong `backend/app`, `logistics_ext` không có).
 - **Nguyên nhân:** endpoint dựng từ dữ liệu có sẵn; chưa có trường nguồn trong hợp đồng API.
 - **Ảnh hưởng:** người xem (giảng viên, điều phối) có thể coi đây là tình trạng giao thông thật; "Traffic Integration" thực chất là bảng thống kê tĩnh mô phỏng + hệ số theo giờ.
 - **Đề xuất:** (chờ duyệt) thêm `is_simulated`/`data_source` vào phản hồi và nhãn "Mô phỏng" trên trang (như badge ở `LiveTrackingPage.jsx:676`); đổi tên "Traffic Integration" trong tài liệu cho đúng hoặc nối nguồn trực tiếp.
 - **Ưu tiên:** trung bình (trước khi trình bày).
+- **Đã xử lý (19/12/2026):** `/traffic/summary` (`backend/app/api/v1/endpoints.py`) trả thêm `is_simulated`, `simulated_ratio`, `data_source` (`simulated`/`mixed`/`measured`/`none`) tính trên tập đang trả về; `TrafficDashboard.jsx` hiện khung "Dữ liệu mô phỏng: N% bản ghi…". Test: `backend/tests/test_traffic_summary_source.py`, `frontend/src/pages/__tests__/TrafficDashboard.test.jsx`. Phần "đổi tên Traffic Integration"/nối nguồn trực tiếp chưa làm; ghi ở `docs/data-notes.md` §8.
+
 
 ## AUD-027 — `create_route` kiểm điều kiện ngoài giao dịch: một shipper có thể nhận 2 tuyến
 - **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: BUSINESS_LOGIC_REVIEW §Transportation)
@@ -302,13 +310,15 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 - **Ưu tiên:** thấp.
 
 ## AUD-029 — Trang chủ: bộ lọc thời gian không lọc dữ liệu, số liệu dự phòng cứng hiển thị như thật
-- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: FEATURE_GAP_REPORT §1 #11)
+- **Mức / Trạng thái:** MEDIUM / ĐÃ SỬA (74c035f) (Phát hiện: Lần #1, 18/12/2026; báo cáo: FEATURE_GAP_REPORT §1 #11)
 - **Vị trí:** `frontend/src/pages/HomeDashboardPage.jsx:48-52` (`RANGE_OPTIONS`: `factor` 1,0/0,96/0,92, `target` 28/27/26), `:307-309` (tốc độ TB), `:313-319` (biểu đồ, mảng dự phòng `[31,18,26,16,24,34]`), `:329-333` (R1/R2/R3 dự phòng 24,5/21,2/27,8), `:476` (`trafficRows.length || 18`), `:360-380` (4 điểm "minh hoạ" cho khách/shipper).
 - **Hiện trạng:** `listTrips()` và `getTrafficSummary({})` gọi không tham số (`:276-279`) nên không có lọc theo khoảng thời gian; chọn "7 ngày"/"30 ngày" chỉ nhân tốc độ với 0,96/0,92 và đổi đường mục tiêu. Khi API lỗi/rỗng, `.catch(() => {})` (đã biết AUD-010) rồi dùng số cứng, vẫn hiện như số thật, không nhãn.
 - **Nguyên nhân:** dữ liệu mẫu cho giao diện chưa được thay bằng truy vấn theo khoảng thời gian.
 - **Ảnh hưởng:** người xem tin rằng tốc độ hành lang thay đổi theo khoảng thời gian; số liệu trình bày không trung thực. Nguồn tốc độ đã là mô phỏng (AUD-026).
 - **Đề xuất:** (chờ duyệt) bỏ bộ lọc hoặc cho API lọc theo ngày; hiện "—"/nhãn "mô phỏng" thay vì số dự phòng; nhãn bản đồ minh hoạ cho khách/shipper.
 - **Ưu tiên:** trung bình (trước khi trình bày).
+- **Đã xử lý (19/12/2026):** API không lọc theo ngày nên bỏ bộ lọc Hôm nay/7/30 ngày cùng hệ số 1,0/0,96/0,92 và đường mục tiêu cứng; bỏ mảng/số dự phòng (31,18,… / 24,5, 21,2, 27,8 / 18 đoạn). API lỗi hoặc rỗng: hiện "Chưa có dữ liệu"/"—"; có dữ liệu mô phỏng thì ghi "dữ liệu mô phỏng"; bản đồ khách/shipper ghi "Bản đồ minh hoạ". Test: `frontend/src/pages/__tests__/HomeDashboardPage.test.jsx`. Giao diện sẽ được thiết kế lại ở đợt UX/UI sau.
+
 
 ## AUD-030 — Không có client gửi GPS thật
 - **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: FEATURE_GAP_REPORT §1 #6)
@@ -356,13 +366,15 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 - **Ưu tiên:** trung bình (sau khi có GPS thật — AUD-030).
 
 ## AUD-035 — Hồ sơ dữ liệu lệch thực tế; pipeline GPS mô phỏng không chạy lại được
-- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: DATA_INTEGRATION_REPORT §1.5)
+- **Mức / Trạng thái:** MEDIUM / ĐÃ SỬA MỘT PHẦN (74c035f) (Phát hiện: Lần #1, 18/12/2026; báo cáo: DATA_INTEGRATION_REPORT §1.5)
 - **Vị trí:** `data/data_dictionary.xlsx` (sheet `Tu_dien_du_lieu`); `gps_data/reports/data_quality_report.md:3,27,207`; `gps_data/scripts/gps_simulator.py:330-331` (`build` đọc `PROCESSED / "traffic_observations.csv"`), `gps_data/scripts/traffic_summary.py:121`; `gps_data/processed/` (chỉ có `delivery_orders.csv`, `traffic_summary.csv`).
 - **Hiện trạng:** (1) pandas đọc từ điển: 20 cột; 6 cột không có trong `data/trips_history.csv` (`time_slot_label`, `osrm_est_duration_min`, `actual_duration_min`, `provider`, `raw_geometry_points`, `notes`) và 27/41 cột của CSV không được mô tả; từ điển ghi `route_id` mẫu `R01`, `time_slot` kiểu int, CSV dùng `R1` và chuỗi (`dem`, `toi`…). Từ điển quy định `actual_duration_min` "để trống nếu chỉ tra cứu bản đồ", nhưng `actual_travel_time` của `trips_history.csv` điền đủ 3.642/3.642 dòng và bằng `est_time_min` ở 100% dòng (nhãn là ước tính bản đồ). (2) `data_quality_report.md` nêu `prepare_week4_data.py` và đường dẫn `data/simulated/…`, `data/scripts/…`: `git ls-files | grep prepare_week4` rỗng, các file nay nằm ở `gps_data/`. (3) `gps_simulator.py build` và `traffic_summary.py` đọc `gps_data/processed/traffic_observations.csv`, file này không tồn tại (nằm ở `data/traffic_observations.csv`); chỉ kiểm bằng `ls`/đọc mã, không chạy script (script ghi file).
 - **Nguyên nhân:** dữ liệu và script được dời giữa `data/` ↔ `gps_data/` mà tài liệu/đường dẫn không cập nhật; từ điển viết trước khi thêm cột TomTom/nhãn (Tuần 3-5).
 - **Ảnh hưởng:** không tái lập được 19.645 điểm GPS mô phỏng và `traffic_summary.csv` từ mã trong repo; người đọc theo từ điển sẽ hiểu sai `actual_*` là thời gian đo thật (rủi ro khi trình bày độ chính xác). Dữ liệu hiện có vẫn đọc được và gắn cờ đúng (`is_simulated`, `data_source`).
 - **Đề xuất:** (chờ duyệt, chạm vùng bảo vệ `data/`, `gps_data/`) cập nhật từ điển theo 41 cột thực + định nghĩa `label_type`; sửa đường dẫn trong báo cáo và `ROOT`/`PROCESSED` của script hoặc ghi rõ "chỉ để lưu trữ"; thêm lại hoặc gỡ tham chiếu `prepare_week4_data.py`.
 - **Ưu tiên:** trung bình (trước khi nộp báo cáo dữ liệu).
+- **Đã xử lý (19/12/2026):** `docs/data-notes.md` §7 ghi lệch từ điển dữ liệu (6 cột thừa, 27/41 cột thiếu, kiểu/mẫu lệch, `actual_*`), đường dẫn `gps_simulator.py build`/`traffic_summary.py` (nằm trong `gps_data/`, không sửa) và báo cáo `data_quality_report.md`, kèm cách chạy tạm. Còn MỞ (cần duyệt chạm `data/`, `gps_data/`): cập nhật `data_dictionary.xlsx`, sửa `PROCESSED`/báo cáo trong `gps_data/`.
+
 
 ## AUD-036 — Gọi OSRM demo công cộng không User-Agent, không giới hạn tốc độ; TTL cache lệch tài liệu
 - **Mức / Trạng thái:** LOW / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: DATA_INTEGRATION_REPORT §3.1). Liên quan AUD-019 (hai client OSRM).
@@ -392,10 +404,11 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 - **Ưu tiên:** thấp.
 
 ## AUD-039 — Nhãn ETA toàn là ước tính của bản đồ; số liệu/chữ "dữ liệu thật" lỗi thời
-- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: DATA_INTEGRATION_REPORT §1.1). Liên quan AUD-034, AUD-035.
+- **Mức / Trạng thái:** MEDIUM / ĐÃ SỬA (74c035f) (Phát hiện: Lần #1, 18/12/2026; báo cáo: DATA_INTEGRATION_REPORT §1.1). Liên quan AUD-034, AUD-035.
 - **Vị trí:** `data/trips_history.csv` (cột `actual_travel_time`, `est_time_min`, `label_type`); `eta_model/models/route_eta_model.metrics.json` (`rows_by_source`, `metrics`, `note`); `eta_model/README.md:44-52`; `docs/danh_gia_ml_dl.md:241,252`.
 - **Hiện trạng:** pandas đọc `trips_history.csv`: `actual_travel_time == est_time_min` ở 3.642/3.642 dòng, sai khác tối đa 0,0; `label_type` chỉ có `map_api_forecast` 2.016 / `map_api_live` 885 / `map_estimate` 741, không dòng `measured` (`data/measured/` không có dữ liệu). Nên MAE 1,14 phút (time-split, n=326, `metrics.json`) là độ khớp giữa model và ước tính bản đồ, không phải sai số so với thời gian chạy thực. Bảng "Kết quả hiện tại" ở `eta_model/README.md:44-52` lỗi thời: ghi 741 chuyến (train 2026-11-28), leave-route-out R1/R2/R3 = 1,43/2,67/2,9; `metrics.json` (train 2026-12-12) ghi 3.642 dòng và 7,93/3,25/6,58 phút. `docs/danh_gia_ml_dl.md:241,252` viết "trên dữ liệu thật" cho `trips_history.csv` (3642 chuyến TomTom/Google Maps) — nguồn là thời gian của nhà cung cấp bản đồ, chữ "thật" dễ bị đọc là đo thật; ngay `:242` của cùng đoạn đã có chú thích "thời gian là của nhà cung cấp bản đồ, **không phải GPS xe thật**" (nên vấn đề là cách viết, không phải che giấu). Dự án đã công bố bản chất nhãn ở `docs/data-notes.md` §4 (phần nhãn ước tính), `eta_model/README.md:55`, `docs/danh_gia_ml_dl.md:31`, `frontend/src/pages/ModelEvaluationPage.jsx:214-215`; phần chưa có là đồng nhất 100% nhãn = ước tính và số liệu README/chữ "thật" mâu thuẫn các chỗ đó. `docs/data-notes.md` §3 chỉ nói nguồn nhãn chênh nhau, không nêu điều này.
 - **Nguyên nhân:** chưa thu được chuyến đo thật; README không cập nhật sau lần huấn luyện 12/12; cách viết "dữ liệu thật" để phân biệt với GPS mô phỏng.
 - **Ảnh hưởng:** người đọc README thấy leave-route-out 1,43-2,9 phút (lạc quan, so với 3,25-7,93) và có thể coi MAE 1,14 là độ chính xác thực tế khi trình bày/bảo vệ.
 - **Đề xuất:** (chờ duyệt, chạm vùng bảo vệ `eta_model/`, `docs/`) cập nhật bảng README theo `metrics.json`; thay "dữ liệu thật" bằng "nhãn của nhà cung cấp bản đồ"; thu 30-60 chuyến đo thật theo `data/measured/README.md` rồi báo MAE riêng cho nguồn `measured`.
 - **Ưu tiên:** trung bình (trước khi trình bày/bảo vệ).
+- **Đã xử lý (19/12/2026):** bảng `eta_model/README.md` cập nhật theo `metrics.json` (3.642 dòng; time-split 4,64/1,02/1,14; leave-route-out R1 2,65/6,88/7,93, R2 5,08/3,15/3,25, R3 6,90/4,99/6,58), nêu RF mới chỉ rõ ràng tốt hơn baseline ở R2 (R3 nhỉnh hơn về MAE 6,58 so với 6,90 nhưng kém về tỷ lệ ≤ 10 phút 84,1% so với 89,1%; R1 kém cả hai) và MAE là độ khớp với ước tính bản đồ; `docs/danh_gia_ml_dl.md` §7.1 đổi "dữ liệu thật" thành "nhãn của nhà cung cấp bản đồ"; `docs/data-notes.md` §6 ghi 100% nhãn = ước tính. Còn MỞ: thu 30-60 chuyến đo thật (`data/measured/`).

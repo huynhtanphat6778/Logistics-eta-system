@@ -477,8 +477,10 @@ def test_existing_api_still_works_beside_extension(client, world):
     assert client.get("/health").status_code == 200
     assert client.get("/api/v1/trips").status_code == 200
     assert client.get("/ext/").status_code == 200        # giao diện mở rộng
-    r = client.post("/api/v1/trips", json={"trip_id": "LEGACY_1", "depot": DEPOT, "stops": [{"order_id": "X1", "lat": 10.78, "lng": 106.70}]})
-    assert r.status_code == 201                          # hệ thống cũ vẫn tạo chuyến độc lập, không cần đăng nhập
+    body = {"trip_id": "LEGACY_1", "depot": DEPOT, "stops": [{"order_id": "X1", "lat": 10.78, "lng": 106.70}]}
+    assert client.post("/api/v1/trips", json=body).status_code == 401      # AUD-006: ghi phải đăng nhập
+    r = client.post("/api/v1/trips", json=body, headers=world["kh1"])
+    assert r.status_code == 201                          # hệ thống cũ vẫn tạo chuyến độc lập
 
 
 def test_failed_route_creation_leaves_no_orphan_trip(client, world, monkeypatch):
@@ -496,22 +498,22 @@ def test_failed_route_creation_leaves_no_orphan_trip(client, world, monkeypatch)
 
 # --- Map & Realtime: DELETE /ext/api/trips/{id} (xoá chuyến, chỉ staff/admin) + WS /ext/api/ws/trips/{id} ---
 
-def _create_legacy_trip(client, trip_id="WS_TRIP_1"):
-    r = client.post("/api/v1/trips", json={"trip_id": trip_id, "depot": DEPOT,
+def _create_legacy_trip(client, world, trip_id="WS_TRIP_1"):
+    r = client.post("/api/v1/trips", headers=world["nv1"], json={"trip_id": trip_id, "depot": DEPOT,
                                             "stops": [{"order_id": "W1", "lat": 10.7800, "lng": 106.7020}]})
     assert r.status_code == 201, r.text
     return trip_id
 
 
 def test_delete_trip_requires_staff_role(client, world):
-    trip_id = _create_legacy_trip(client, "WS_DEL_NOAUTH")
+    trip_id = _create_legacy_trip(client, world, "WS_DEL_NOAUTH")
     assert client.delete(f"{API}/trips/{trip_id}").status_code == 401          # chưa đăng nhập
     assert client.delete(f"{API}/trips/{trip_id}", headers=world["kh1"]).status_code == 403  # khách hàng không đủ quyền
     assert client.get(f"/api/v1/trips/{trip_id}/status").status_code == 200    # vẫn còn nguyên
 
 
 def test_staff_can_delete_trip_then_it_is_gone(client, world):
-    trip_id = _create_legacy_trip(client, "WS_DEL_OK")
+    trip_id = _create_legacy_trip(client, world, "WS_DEL_OK")
     r = client.delete(f"{API}/trips/{trip_id}", headers=world["nv1"])
     assert r.status_code == 204
     assert client.get(f"/api/v1/trips/{trip_id}/status").status_code == 404
@@ -523,7 +525,7 @@ def test_delete_unknown_trip_404(client, world):
 
 
 def test_ws_trip_status_streams_current_state(client, world):
-    trip_id = _create_legacy_trip(client, "WS_STREAM_1")
+    trip_id = _create_legacy_trip(client, world, "WS_STREAM_1")
     with client.websocket_connect(f"{API}/ws/trips/{trip_id}") as ws:
         data = ws.receive_json()
         assert data["trip_id"] == trip_id

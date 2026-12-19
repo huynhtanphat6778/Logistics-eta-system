@@ -65,3 +65,42 @@ nhưng không con số nào là độ chính xác thực tế.
 3. Tạm thời trong báo cáo: trình bày **cả hai** cách ở mục 4 và nêu rõ hai nguồn nhãn mâu
    thuẫn; khi có dữ liệu đo thật thì chọn nguồn khớp hơn (hoặc chỉ train bằng nguồn đó:
    `--data data/<file>.csv`).
+
+## 6. Nhãn ETA toàn bộ là ước tính của nhà cung cấp bản đồ (AUD-039, kiểm 19/12/2026)
+
+Trong `data/trips_history.csv` (3.642 dòng) `actual_travel_time` **bằng** `est_time_min` ở 3.642/3.642 dòng
+(sai khác tối đa 0,0). `label_type`: `map_api_forecast` 2.016, `map_api_live` 885, `map_estimate` 741;
+**không có dòng `measured`** (`data/measured/` chưa có dữ liệu). Hệ quả: MAE của mô hình (ví dụ 1,14 phút ở
+`eta_model/models/route_eta_model.metrics.json`) là độ khớp với ước tính của bản đồ, **không** phải sai số so với
+thời gian xe chạy thực. Khi viết báo cáo dùng cụm "nhãn của nhà cung cấp bản đồ", không dùng "dữ liệu thật".
+
+## 7. Hồ sơ dữ liệu lệch thực tế (AUD-035, kiểm 19/12/2026)
+
+`data/` và `gps_data/` là vùng dữ liệu không sửa, nên các chỗ lệch dưới đây chỉ được ghi nhận ở đây.
+
+**`data/data_dictionary.xlsx` (sheet `Tu_dien_du_lieu`) cũ so với `data/trips_history.csv`:**
+- Từ điển có 20 cột; 6 cột không có trong CSV: `time_slot_label`, `osrm_est_duration_min`, `actual_duration_min`,
+  `provider`, `raw_geometry_points`, `notes`. 27/41 cột của CSV không được mô tả.
+- Kiểu/giá trị mẫu lệch: từ điển ghi `route_id` mẫu `R01` (CSV dùng `R1`), `time_slot` kiểu số nguyên (CSV dùng
+  chuỗi `dem`, `toi`...).
+- Từ điển quy định `actual_duration_min` "để trống nếu chỉ tra cứu bản đồ", nhưng `actual_travel_time` của CSV
+  điền đủ và bằng `est_time_min` (mục 6): đừng hiểu các cột `actual_*` là thời gian đo thật.
+- Việc cần làm (khi được phép sửa `data/`): cập nhật từ điển theo 41 cột thực và định nghĩa `label_type`.
+
+**`gps_data/` — script và báo cáo trỏ đường dẫn không còn:**
+- `gps_data/scripts/gps_simulator.py build` (dòng ~330-331) và `gps_data/scripts/traffic_summary.py` (dòng ~121) đọc
+  `gps_data/processed/traffic_observations.csv`; file này không tồn tại (nằm ở `data/traffic_observations.csv`;
+  `gps_data/processed/` chỉ có `delivery_orders.csv`, `traffic_summary.csv`). Chạy `build` từ cấu trúc hiện tại sẽ
+  lỗi `FileNotFoundError`. Hai script này nằm trong `gps_data/` nên **chưa sửa**; cách chạy tạm: sao chép (không
+  di chuyển) `data/traffic_observations.csv` vào `gps_data/processed/` trước khi chạy, hoặc sửa `PROCESSED` khi được duyệt.
+- `gps_data/reports/data_quality_report.md` (dòng 3, 27, 207) nêu `prepare_week4_data.py` và đường dẫn
+  `data/simulated/…`, `data/scripts/…`: script này không còn trong repo và các file nay nằm ở `gps_data/`.
+- Hệ quả: chưa tái lập được 19.645 điểm GPS mô phỏng và `traffic_summary.csv` chỉ từ mã trong repo; dữ liệu hiện
+  có vẫn đọc được và gắn cờ đúng (`is_simulated`, `data_source`).
+
+## 8. Giao thông trên trang web là dữ liệu mô phỏng (AUD-026)
+
+`GET /api/v1/traffic/summary` chỉ phục vụ các dòng `observation_level = segment` của `data/traffic_observations.csv`
+(2.964 dòng, 100% `is_simulated = 1`). Từ 19/12/2026 phản hồi có `is_simulated`, `simulated_ratio` và `data_source`
+(`simulated` / `mixed` / `measured` / `none`), và trang "Giao thông theo tuyến" hiện nhãn "Dữ liệu mô phỏng".
+ETA không dùng nguồn giao thông trực tiếp.

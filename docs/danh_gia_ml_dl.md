@@ -238,7 +238,7 @@ vì nằm trong `gps_data/` (dữ liệu) — sửa cần sinh lại toàn bộ 
 ### 7.1. Vấn đề và chẩn đoán
 
 Sau mục 6, ETA tới điểm cuối khi phát lại GPS mô phỏng vẫn **sớm hơn thực tế ~11 phút**, ở nhánh dự phòng (OSRM
-không phản hồi: đường chim bay × 1.3 ở 25 km/h). Trước khi sửa, đo hằng số này trên **dữ liệu thật** chứ không
+không phản hồi: đường chim bay × 1.3 ở 25 km/h). Trước khi sửa, đo hằng số này trên **nhãn của nhà cung cấp bản đồ** chứ không
 phải bộ mô phỏng (`data/trips_history.csv`, 3642 chuyến TomTom/Google Maps trên 3 tuyến R1–R3; thời gian là của
 nhà cung cấp bản đồ, **không phải GPS xe thật**):
 
@@ -249,11 +249,11 @@ nhà cung cấp bản đồ, **không phải GPS xe thật**):
 | Hiệu chỉnh theo cao điểm / thấp điểm | 3.49 | −1.30 |
 | Hiệu chỉnh theo từng giờ | 3.76 | −0.77 |
 
-→ Trên dữ liệu thật, hằng số hiện tại **ngang bằng** hằng số hiệu chỉnh tốt nhất (chênh 0.03 phút), còn hiệu chỉnh
+→ Trên nhãn của nhà cung cấp bản đồ (không phải thời gian đo thật), hằng số hiện tại **ngang bằng** hằng số hiệu chỉnh tốt nhất (chênh 0.03 phút), còn hiệu chỉnh
 theo giờ/cao điểm **kém hơn**: khác biệt giữa các tuyến (R1 2.98 / R2 4.50 / R3 3.44 phút/km) lớn hơn khác biệt
-theo giờ. **Không đổi hằng số.** Bộ mô phỏng thì chạy chậm hơn dữ liệu thật: tốc độ chạy trung vị 18.9 km/h,
-3.92 phút/km chim bay (thật: 3.42) — phần lớn độ lệch 11 phút đến từ đó. Khớp hằng số vào 3.92 chỉ là khớp bộ mô
-phỏng và sẽ làm ETA trên đường thật chậm hơn ~15%.
+theo giờ. **Không đổi hằng số.** Bộ mô phỏng thì chạy chậm hơn nhãn bản đồ: tốc độ chạy trung vị 18.9 km/h,
+3.92 phút/km chim bay (nhãn bản đồ: 3.42) — phần lớn độ lệch 11 phút đến từ đó. Khớp hằng số vào 3.92 chỉ là khớp bộ mô
+phỏng và sẽ làm ETA so với ước tính bản đồ chậm hơn ~15%.
 
 ### 7.2. Thay đổi
 
