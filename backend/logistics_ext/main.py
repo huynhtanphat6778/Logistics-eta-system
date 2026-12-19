@@ -8,17 +8,22 @@ Tài khoản demo (nút "Vào nhanh" ở frontend/ gốc): đặt EXT_BOOTSTRAP_
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+import re
 from pathlib import Path
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware import Middleware
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.main import app  # ứng dụng ETA gốc, giữ nguyên
 
 from .api import router
+from .api.deps import current_user
 from .core.db import get_db
 from .core.errors import ExtError
 from .services.authentication import service as accounts
@@ -76,6 +81,39 @@ def bootstrap_demo_customer() -> None:
 async def _ext_error(request: Request, exc: ExtError):
     return JSONResponse(status_code=exc.status, content={"detail": exc.detail})
 
+
+_V1_WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_V1_TRIP_PATH = re.compile(r"^/api/v1/trips/([^/]+)(?:/reset)?/?$")
+
+
+async def _v1_write_guard(request: Request, call_next):
+    """AUD-006: route ghi của /api/v1 (app gốc, không có auth) phải kèm token /ext hợp lệ (mọi vai trò);
+    đọc vẫn mở. AUD-017: chuyến do /ext quản lý (routes.trip_id) chỉ được ghi qua /ext/api."""
+    path = request.url.path
+    if request.method not in _V1_WRITE_METHODS or not (path == "/api/v1" or path.startswith("/api/v1/")):
+        return await call_next(request)
+    try:
+        current_user(request.headers.get("authorization"), get_db())
+    except HTTPException as exc:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    trip_id = None
+    m = _V1_TRIP_PATH.match(path)
+    if m:
+        trip_id = m.group(1)
+    elif path.rstrip("/") == "/api/v1/gps/ingest":
+        try:
+            trip_id = json.loads(await request.body()).get("trip_id")
+        except (ValueError, AttributeError):
+            pass  # body hỏng: để app gốc trả 422 như cũ
+    if isinstance(trip_id, str) and get_db().one("SELECT 1 FROM routes WHERE trip_id = ?", (trip_id.strip(),)):
+        return JSONResponse(status_code=409, content={
+            "detail": "Chuyến do hệ thống điều phối quản lý, dùng /ext/api"})
+    return await call_next(request)
+
+
+# Thêm vào CUỐI danh sách (lớp trong cùng, sau CORS) để phản hồi 401/409 vẫn mang header CORS.
+app.user_middleware.append(Middleware(BaseHTTPMiddleware, dispatch=_v1_write_guard))
+app.middleware_stack = None  # buộc dựng lại ngăn xếp middleware nếu đã dựng
 
 app.include_router(router)  # phải gắn trước mount tĩnh để /ext/api/* không bị mount che
 app.mount("/ext", StaticFiles(directory=str(Path(__file__).parent / "web"), html=True), name="ext-ui")

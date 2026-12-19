@@ -12,7 +12,7 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 | AUD-003 | Chạy `tests` + `tests_ext` chung 1 tiến trình: 4 test lỗi | MEDIUM | MỞ | evidence §2 (số liệu); IMPROVEMENT_ROADMAP đợt 3 | Lần #1 |
 | AUD-004 | 5 điểm giao mô phỏng nằm giữa sông Sài Gòn | LOW | MỞ | DATA_INTEGRATION_REPORT §4; BUSINESS_LOGIC_REVIEW | Lần #1 (biết từ docs/danh_gia_ml_dl.md 5.4) |
 | AUD-005 | Báo mất toàn bộ tài khoản đăng nhập khi chạy `start.ps1` | HIGH (tạm) | ĐANG ĐIỀU TRA | DATA_INTEGRATION_REPORT §3 (SQLite cục bộ) | Lần #1 (người dùng báo 18/12 21:33) |
-| AUD-006 | API `/api/v1` ghi dữ liệu không cần đăng nhập (gps/ingest, trips, reset, routes) | HIGH | MỞ | CODE_QUALITY_REPORT | Lần #1 |
+| AUD-006 | API `/api/v1` ghi dữ liệu không cần đăng nhập (gps/ingest, trips, reset, routes) | HIGH | ĐÃ SỬA (task 1) | CODE_QUALITY_REPORT | Lần #1 |
 | AUD-007 | `app/services/route_selector.py` trùng `src/route_selector.py`, phần chọn tuyến chỉ test dùng | MEDIUM | MỞ | CODE_QUALITY_REPORT | Lần #1 |
 | AUD-008 | Hàm haversine viết lại ở 9 nơi (3 bán kính khác nhau) | LOW | MỞ | CODE_QUALITY_REPORT | Lần #1 |
 | AUD-009 | Tiện ích trùng ở frontend/backend: `escapeHtml` x3, Douglas–Peucker x2, `_row_or_404` x3 | LOW | MỞ | CODE_QUALITY_REPORT | Lần #1 |
@@ -23,7 +23,7 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 | AUD-014 | Chỉ chạy đúng với 1 worker: kho chuyến, khóa, rate limit, hàng đợi đều nằm trong bộ nhớ tiến trình; không có ràng buộc/tài liệu vận hành | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-015 | Gọi OSRM đồng bộ khi đang giữ khóa DB toàn cục của `logistics_ext` (tạo tuyến, nhận GPS) | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-016 | `/ext/api/monitor` (poll 12 s): N+1 truy vấn, deepcopy + Douglas–Peucker mỗi tuyến mỗi lần, không phân trang | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
-| AUD-017 | Hai hệ thống theo dõi chuyến chung một kho trạng thái, hai cổng ghi, không có đối soát: `/api/v1` có thể làm lệch `logistics_ext.db` | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
+| AUD-017 | Hai hệ thống theo dõi chuyến chung một kho trạng thái, hai cổng ghi, không có đối soát: `/api/v1` có thể làm lệch `logistics_ext.db` | MEDIUM | ĐÃ SỬA (task 1) | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-018 | Tài liệu kiến trúc lệch thực tế sau Phase 4 (tên file phẳng, "vi phạm F-01" đã dọn, 376 test, bảng OSRM chỉ 1 client) | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-019 | Hai client OSRM chạy ở runtime với chính sách timeout/thử lại/cache khác nhau | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-020 | Adapter `legacy_eta.py` gọi handler HTTP của `app` và sửa tay dict trạng thái; test kiến trúc chỉ quét `services/`; `main.py` có tác dụng phụ khi import | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
@@ -102,6 +102,7 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 - **Ảnh hưởng:** bất kỳ ai tới được cổng 8000 có thể: tạo/đặt lại chuyến bất kỳ, đẩy GPS giả vào chuyến của shipper (làm sai ETA, cảnh báo, và `completed_at` của điểm giao — các điểm này được `/ext/api` đọc lại), kích hoạt tính OSRM/ML tốn tài nguyên (không có rate limit ở `app`; `gps_limiter`/`login_limiter` chỉ áp ở `/ext/api`, `routes.py:8`, `auth.py:6`). Bỏ qua kiểm soát sở hữu tuyến của `/ext/api/routes/{id}/gps` (shipper chỉ gửi GPS cho tuyến của mình, còn `/api/v1/gps/ingest` nhận cho mọi `trip_id`). Việc đoán `trip_id` không cần thiết: GET `/api/v1/trips` (`trips.py:183`) công khai liệt kê mọi chuyến, kể cả `RT-{id}-{6 hex}` của tuyến shipper (`routes_service.py:140`) — chính điều này làm việc bơm GPS giả vào chuyến thật khả thi, củng cố mức HIGH. Chưa kiểm bằng gửi thật (chỉ đọc code); với triển khai chỉ chạy localhost thì rủi ro thấp hơn. Chưa xếp CRITICAL vì chưa có bằng chứng bị khai thác và mặc định chạy local.
 - **Đề xuất:** (chờ duyệt) (a) yêu cầu token (hoặc khóa dịch vụ cho thiết bị GPS) cho các route ghi của `app`; (b) hoặc ít nhất đặt rate limit + giới hạn kích thước; (c) ghi rõ trong README rằng cổng 8000 không được mở ra mạng ngoài khi chưa làm (a). Cần cập nhật `frontend/src/services/api.js` kèm token nếu làm (a).
 - **Ưu tiên:** cao (trước khi triển khai ngoài máy cá nhân).
+- **Đã xử lý (19/12/2026):** middleware ở `backend/logistics_ext/main.py` (`_v1_write_guard`, đặt sau CORS) yêu cầu token hợp lệ (dùng lại `api/deps.current_user`, mọi vai trò) cho mọi POST/PUT/PATCH/DELETE của `/api/v1`, thiếu/sai token → 401; GET vẫn mở; `app/` không đổi (test `tests/` gọi `app.main:app` trực tiếp vẫn chạy). Frontend không cần sửa: mọi lời gọi ghi `/api/v1` đi qua `apiRequest` đã tự gắn token. Test: `tests_ext/test_v1_write_guard.py`. Lưu ý: `DELETE /api/v1/trips/{id}` vẫn cần thêm `X-API-Key` như cũ.
 
 ## AUD-007 — `app/services/route_selector.py` trùng `src/route_selector.py`; phần chọn tuyến chỉ test dùng
 - **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026)
@@ -201,6 +202,7 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 - **Ảnh hưởng:** (suy ra từ đọc mã, chưa chạy kịch bản): `POST /api/v1/trips/{id}/reset` trên chuyến `RT-*` đưa mọi điểm của kho chuyến về `PENDING`, trong khi `route_stops` vẫn `COMPLETED` và đơn vẫn `DELIVERED` — hai CSDL lệch vĩnh viễn, đường còn lại/ETA tính trên điểm đã giao. `POST /api/v1/gps/ingest` làm điểm hoàn thành trong kho chuyến trước, bản mở rộng ghi `completed_at`/trạng thái đơn muộn tới lần ping `/ext` kế tiếp (hoặc không bao giờ nếu shipper không gửi tiếp). Mất/đổi file `trips.db` (`TRIP_DB_PATH`) trong khi `logistics_ext.db` còn: tuyến `IN_PROGRESS` trỏ tới `trip_id` không còn.
 - **Đề xuất:** (chờ duyệt) chọn một chủ sở hữu: cổng ghi `/api/v1` từ chối chuyến có tiền tố `RT-` (hoặc yêu cầu đăng nhập — gộp với AUD-006); hoặc job đối soát `route_stops` ↔ kho chuyến khi khởi động; ghi rõ chủ sở hữu từng loại chuyến trong `docs/architecture/data-flow.md`.
 - **Ưu tiên:** trung bình.
+- **Đã xử lý (19/12/2026):** chọn chủ sở hữu = `/ext`: cùng middleware trả 409 "Chuyến do hệ thống điều phối quản lý, dùng /ext/api" khi `/api/v1` ghi (gps/ingest, reset, delete) vào chuyến có trong `routes.trip_id`. Adapter `legacy_eta` gọi hàm trực tiếp nên không bị chặn. Chưa làm job đối soát (ngoài phạm vi bản tối thiểu).
 
 ## AUD-018 — Tài liệu kiến trúc lệch thực tế sau Phase 4
 - **Mức / Trạng thái:** LOW / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: ARCHITECTURE_REVIEW §2)
