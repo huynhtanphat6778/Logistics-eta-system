@@ -255,13 +255,17 @@ function StatusDonut({ segments, total, activeStatus, onToggleStatus }) {
 export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpenTraffic }) {
   const [statusFilter, setStatusFilter] = useState(null);
   const [trips, setTrips] = useState([]);
+  const [tripsLoaded, setTripsLoaded] = useState(false);
   const [trafficRows, setTrafficRows] = useState([]);
   const [trafficSimulated, setTrafficSimulated] = useState(false);
   const [metrics, setMetrics] = useState(null);
 
   useEffect(() => {
     listTrips()
-      .then((d) => setTrips(Array.isArray(d) ? d : []))
+      .then((d) => {
+        setTrips(Array.isArray(d) ? d : []);
+        setTripsLoaded(true);
+      })
       .catch(() => {});
     getTrafficSummary({})
       .then((d) => {
@@ -392,11 +396,19 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
                 <Truck className="size-4" />
               </span>
             </CardDescription>
-            <CardTitle className="font-mono text-3xl font-bold tabular-nums">{tripStats.total}</CardTitle>
+            <CardTitle className="font-mono text-3xl font-bold tabular-nums">
+              {tripsLoaded ? tripStats.total : "—"}
+            </CardTitle>
           </CardHeader>
           <CardContent className="flex items-center gap-2 px-5 text-xs">
-            <span className="text-success font-semibold">↑ {tripStats.inTransit} đang chạy</span>
-            <span className="text-muted-foreground">· {tripStats.planned} chờ</span>
+            {tripsLoaded ? (
+              <>
+                <span className="text-success font-semibold">↑ {tripStats.inTransit} đang chạy</span>
+                <span className="text-muted-foreground">· {tripStats.planned} chờ</span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">{NO_DATA}</span>
+            )}
           </CardContent>
         </Card>
 
@@ -411,11 +423,19 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
                 <CheckCircle2 className="size-4" />
               </span>
             </CardDescription>
-            <CardTitle className="font-mono text-3xl font-bold tabular-nums">{tripStats.completionRate}%</CardTitle>
+            <CardTitle className="font-mono text-3xl font-bold tabular-nums">
+              {tripsLoaded ? `${tripStats.completionRate}%` : "—"}
+            </CardTitle>
           </CardHeader>
           <CardContent className="flex items-center gap-2 px-5 text-xs">
-            <span className="text-success font-semibold">↑ {tripStats.completed} chuyến</span>
-            <span className="text-muted-foreground">đã giao xong</span>
+            {tripsLoaded ? (
+              <>
+                <span className="text-success font-semibold">↑ {tripStats.completed} chuyến</span>
+                <span className="text-muted-foreground">đã giao xong</span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">{NO_DATA}</span>
+            )}
           </CardContent>
         </Card>
 
@@ -466,6 +486,9 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
                 : "Random Forest"}
             </span>
             <span className="text-muted-foreground">· Mục tiêu ≤ 10p</span>
+            <span className="text-muted-foreground w-full">
+              Độ khớp với ước tính của nhà cung cấp bản đồ, chưa phải sai số so với thời gian đo thật
+            </span>
           </CardContent>
         </Card>
       </div>

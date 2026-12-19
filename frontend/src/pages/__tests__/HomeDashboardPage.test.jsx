@@ -48,6 +48,22 @@ describe("HomeDashboardPage số liệu trung thực (AUD-029)", () => {
     }
   });
 
+  it("listTrips lỗi: số chuyến/tỷ lệ hoàn thành hiện '—', không phải 0", async () => {
+    listTrips.mockRejectedValue(new Error("down"));
+    getTrafficSummary.mockResolvedValue({ data: [] });
+    renderPage();
+    await waitFor(() => expect(listTrips).toHaveBeenCalled());
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 đang chạy/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("thẻ MAE ghi chú đo độ khớp với ước tính bản đồ", () => {
+    getTrafficSummary.mockResolvedValue({ data: [] });
+    renderPage();
+    expect(screen.getByText(/ước tính của nhà cung cấp bản đồ/)).toBeInTheDocument();
+  });
+
   it("có dữ liệu: dùng đúng số API, không nhân hệ số, gắn nhãn mô phỏng", async () => {
     getTrafficSummary.mockResolvedValue({
       is_simulated: true,

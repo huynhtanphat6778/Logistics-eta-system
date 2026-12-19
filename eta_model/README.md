@@ -50,7 +50,7 @@ Script tự dùng `data/trips_history.csv`, `data/tomtom_trips.csv` và `data/me
 | Tuyến R2 (chưa thấy khi train, n=542) | 5.08 | 3.15 | 3.25 |
 | Tuyến R3 (chưa thấy khi train, n=542) | 6.90 | 4.99 | 6.58 |
 
-Trên tuyến chưa thấy khi train, RF mới **không** tốt hơn baseline ở R1 và R3.
+Trên tuyến chưa thấy khi train, RF mới chỉ rõ ràng tốt hơn baseline ở R2; ở R3 chỉ nhỉnh hơn về MAE (6.58 so với 6.90) và kém hơn về tỷ lệ sai ≤ 10 phút (84.1% so với 89.1%); ở R1 kém hơn cả hai (MAE 7.93 so với 2.65; 80.4% so với 99.6%).
 
 **Giới hạn cần ghi trong báo cáo**
 - **Toàn bộ nhãn là ước tính của nhà cung cấp bản đồ, không có dòng đo thật**: `rows_by_source` = `map_api_forecast` 2.016, `map_api_live` 885, `map_estimate` 741, không có `measured`; trong `data/trips_history.csv`, `actual_travel_time` bằng `est_time_min` ở 3.642/3.642 dòng. Vì vậy MAE 1.14 phút ở trên là **độ khớp giữa mô hình và ước tính của bản đồ**, không phải sai số so với thời gian xe chạy thực.
