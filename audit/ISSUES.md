@@ -12,7 +12,7 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 | AUD-003 | Chạy `tests` + `tests_ext` chung 1 tiến trình: 4 test lỗi | MEDIUM | MỞ | evidence §2 (số liệu); IMPROVEMENT_ROADMAP đợt 3 | Lần #1 |
 | AUD-004 | 5 điểm giao mô phỏng nằm giữa sông Sài Gòn | LOW | MỞ | DATA_INTEGRATION_REPORT §4; BUSINESS_LOGIC_REVIEW | Lần #1 (biết từ docs/danh_gia_ml_dl.md 5.4) |
 | AUD-005 | Báo mất toàn bộ tài khoản đăng nhập khi chạy `start.ps1` | HIGH (tạm) | ĐANG ĐIỀU TRA | DATA_INTEGRATION_REPORT §3 (SQLite cục bộ) | Lần #1 (người dùng báo 18/12 21:33) |
-| AUD-006 | API `/api/v1` ghi dữ liệu không cần đăng nhập (gps/ingest, trips, reset, routes) | HIGH | ĐÃ SỬA (task 1) | CODE_QUALITY_REPORT | Lần #1 |
+| AUD-006 | API `/api/v1` ghi dữ liệu không cần đăng nhập (gps/ingest, trips, reset, routes) | HIGH | ĐÃ SỬA (b6e062c) | CODE_QUALITY_REPORT | Lần #1 |
 | AUD-007 | `app/services/route_selector.py` trùng `src/route_selector.py`, phần chọn tuyến chỉ test dùng | MEDIUM | MỞ | CODE_QUALITY_REPORT | Lần #1 |
 | AUD-008 | Hàm haversine viết lại ở 9 nơi (3 bán kính khác nhau) | LOW | MỞ | CODE_QUALITY_REPORT | Lần #1 |
 | AUD-009 | Tiện ích trùng ở frontend/backend: `escapeHtml` x3, Douglas–Peucker x2, `_row_or_404` x3 | LOW | MỞ | CODE_QUALITY_REPORT | Lần #1 |
@@ -23,7 +23,7 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 | AUD-014 | Chỉ chạy đúng với 1 worker: kho chuyến, khóa, rate limit, hàng đợi đều nằm trong bộ nhớ tiến trình; không có ràng buộc/tài liệu vận hành | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-015 | Gọi OSRM đồng bộ khi đang giữ khóa DB toàn cục của `logistics_ext` (tạo tuyến, nhận GPS) | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-016 | `/ext/api/monitor` (poll 12 s): N+1 truy vấn, deepcopy + Douglas–Peucker mỗi tuyến mỗi lần, không phân trang | MEDIUM | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
-| AUD-017 | Hai hệ thống theo dõi chuyến chung một kho trạng thái, hai cổng ghi, không có đối soát: `/api/v1` có thể làm lệch `logistics_ext.db` | MEDIUM | ĐÃ SỬA (task 1) | ARCHITECTURE_REVIEW | Lần #1 |
+| AUD-017 | Hai hệ thống theo dõi chuyến chung một kho trạng thái, hai cổng ghi, không có đối soát: `/api/v1` có thể làm lệch `logistics_ext.db` | MEDIUM | ĐÃ SỬA (b6e062c) | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-018 | Tài liệu kiến trúc lệch thực tế sau Phase 4 (tên file phẳng, "vi phạm F-01" đã dọn, 376 test, bảng OSRM chỉ 1 client) | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-019 | Hai client OSRM chạy ở runtime với chính sách timeout/thử lại/cache khác nhau | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
 | AUD-020 | Adapter `legacy_eta.py` gọi handler HTTP của `app` và sửa tay dict trạng thái; test kiến trúc chỉ quét `services/`; `main.py` có tác dụng phụ khi import | LOW | MỞ | ARCHITECTURE_REVIEW | Lần #1 |
@@ -95,7 +95,7 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 - **Ưu tiên:** cao cho việc xác minh.
 
 ## AUD-006 — API `/api/v1` ghi dữ liệu không cần đăng nhập
-- **Mức / Trạng thái:** HIGH / MỞ (Phát hiện: Lần #1, 18/12/2026)
+- **Mức / Trạng thái:** HIGH / ĐÃ SỬA (b6e062c) (Phát hiện: Lần #1, 18/12/2026)
 - **Vị trí:** `backend/app/api/v1/endpoints.py:321` (POST `/gps/ingest`); `backend/app/api/v1/trips.py:153` (POST `/trips`), `:209` (POST `/trips/{id}/reset`), `:183` (GET `/trips`); `backend/app/api/v1/real_routes.py:29` (POST `/routes/compare`); `backend/app/api/v1/endpoints.py:60-65` (POST `/routes/multistop`); `backend/logistics_ext/api/realtime.py:21` (WebSocket, URL thực `/ext/api/ws/trips/{id}` — thuộc `logistics_ext`, không nằm trong 15 route `/api/v1` bên dưới; ghi chú "không yêu cầu đăng nhập" ở docstring dòng 24). Đăng ký router: `backend/app/main.py:104-123`; gắn chung vào cùng ứng dụng ở `backend/logistics_ext/main.py:19` (`from app.main import app`) và `:80` (`app.include_router(router)`); cổng publish `docker-compose.yml:19-20` (`"8000:8000"`).
 - **Hiện trạng:** `grep -n "Depends\|Header(" backend/app` chỉ thấy `X-API-Key` ở `DELETE /trips/{id}` (`trips.py:188-201`). `app` có 15 route `/api/v1` (+ `/health` ở `app/main.py:89`); trừ DELETE nói trên, 14 route `/api/v1` còn lại và `/health` không có kiểm tra danh tính. Ngược lại script AST/regex trên `logistics_ext/api/*.py` (chữ ký hàm) cho thấy mọi route `/ext/api` đều có `require(...)`/`current_user` trừ 4 route cố ý công khai: `/auth/register`, `/auth/login`, `/health`, WebSocket. Frontend gọi `ingestGps`/`resetTrip`/`createTrip` qua `API_BASE_URL` (`frontend/src/services/api.js:1`) không kèm token, nên chặn thẳng sẽ làm hỏng trang Theo dõi chuyến.
 - **Nguyên nhân:** `app/` là hệ thống ETA có trước phần mở rộng; auth chỉ được thêm cho `/ext/api` (README.md:87 nêu rõ chỉ DELETE dùng khóa tĩnh). `logistics_ext.main` gắn cả hai lên cùng cổng.
@@ -195,7 +195,7 @@ Mã kế tiếp còn trống: **AUD-040**. Thăm dò chạy thật cho AUD-021..
 - **Ưu tiên:** trung bình-thấp (làm khi số tuyến vượt vài chục).
 
 ## AUD-017 — Hai hệ thống theo dõi chuyến chung một kho, hai cổng ghi, không đối soát
-- **Mức / Trạng thái:** MEDIUM / MỞ (Phát hiện: Lần #1, 18/12/2026; báo cáo: ARCHITECTURE_REVIEW §3.2). Liên quan nhưng khác AUD-006 (AUD-006: thiếu xác thực; ở đây: sai lệch dữ liệu giữa hai CSDL).
+- **Mức / Trạng thái:** MEDIUM / ĐÃ SỬA (b6e062c) (Phát hiện: Lần #1, 18/12/2026; báo cáo: ARCHITECTURE_REVIEW §3.2). Liên quan nhưng khác AUD-006 (AUD-006: thiếu xác thực; ở đây: sai lệch dữ liệu giữa hai CSDL).
 - **Vị trí:** `backend/app/api/v1/trips.py:153-178,209-213` (`POST /trips`, `POST /trips/{id}/reset`), `backend/app/api/v1/endpoints.py:321-338` (`POST /gps/ingest`); `backend/app/services/trip_state_service.py:290-309` (`reset_trip`); `backend/logistics_ext/services/tracking/service.py:45-60` (`sync_after_gps`: chỉ chuyển điểm `PENDING` → `COMPLETED` theo `resp.completed_stops`); `backend/logistics_ext/adapters/legacy_eta.py:72-79,91-157`; `frontend/src/services/trackingApi.js:2-17` (trang Theo dõi dùng `/api/v1`), `frontend/src/pages/HomeDashboardPage.jsx:353-357` (trang chủ dùng `/ext/api/monitor`).
 - **Hiện trạng:** chuyến của tuyến mở rộng (`RT-<route_id>-…`) được tạo trong `trips.db` qua `legacy.create_trip` (`routes_service.py:140`) và nằm cùng kho `trip_state_service` với mọi chuyến `/api/v1` (`GET /api/v1/trips` liệt kê cả chúng; frontend `LiveTrackingPage.jsx:118-119` gọi `listTrips`). Có hai đường ghi vào cùng một chuyến: `/ext/api/routes/{id}/gps` (có đăng nhập, rate limit, cập nhật `route_stops`, `eta_logs`, `delay_alerts`, `gps_locations`, đơn → DELIVERED) và `/api/v1/gps/ingest|trips/{id}/reset` (không đăng nhập — AUD-006; chỉ sửa kho chuyến). `trips.db` và `logistics_ext.db` là hai file SQLite độc lập, không khóa ngoại, không giao dịch chung (`docs/architecture/data-flow.md:113-118` ghi nhận có chủ ý). `sync_after_gps` không bao giờ đưa `route_stops` từ `COMPLETED` về `PENDING`. Không có job đối soát (git grep `reconcile` trong `logistics_ext/` không có kết quả).
 - **Nguyên nhân:** hệ ETA gốc có trước và vẫn mở cổng ghi riêng; phần mở rộng "chiếu" trạng thái chuyến sang bảng của nó chỉ ở lúc nhận GPS qua `/ext`.
