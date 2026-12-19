@@ -4,6 +4,14 @@
 > chiều, không vòng lặp. Tài liệu này mô tả lại tường minh để dùng làm tham khảo, không phải một
 > thiết kế lại.
 
+> **Trạng thái (cập nhật 19/12/2026, AUD-018):** đã áp dụng tới Phase 4. `services/` nay tách thành 8 gói con
+> (`authentication`, `decision_support`, `fleet_management`, `risk_management`, `route_optimization`,
+> `shared`, `shipment_management`, `tracking`); tên file phẳng cũ (`orders.py`, `routes.py`, `reopt.py`, `accounts.py`...)
+> trong tài liệu này là tên trước Phase 4, nay là `orders_service.py`, `routes_service.py`, `reopt_service.py`,
+> `authentication/service.py`... Các vi phạm F-01..F-04 đã được dọn ở Phase 3: ngoài `adapters/legacy_eta.py` và
+> `main.py:19` không còn import `app`/`src` từ `logistics_ext/`. Chỗ nào dưới đây ghi "VI PHẠM F-01" là ảnh chụp
+> lịch sử trước khi dọn.
+
 ## 1. Luồng tạo đơn → giao hàng → cập nhật ETA (luồng chính)
 
 ```

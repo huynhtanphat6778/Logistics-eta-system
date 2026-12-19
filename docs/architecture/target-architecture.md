@@ -1,5 +1,14 @@
 # Kiến trúc đích (TƯƠNG LAI — không triển khai trong nhiệm vụ này)
 
+> **Trạng thái (cập nhật 19/12/2026, AUD-018):** đã áp dụng tới Phase 4. `services/` nay tách thành 8 gói con
+> (`authentication`, `decision_support`, `fleet_management`, `risk_management`, `route_optimization`,
+> `shared`, `shipment_management`, `tracking`); tên file phẳng cũ (`orders.py`, `routes.py`, `reopt.py`, `accounts.py`...)
+> trong tài liệu này là tên trước Phase 4, nay là `orders_service.py`, `routes_service.py`, `reopt_service.py`,
+> `authentication/service.py`... Các vi phạm F-01..F-04 đã được dọn ở Phase 3: ngoài `adapters/legacy_eta.py` và
+> `main.py:19` không còn import `app`/`src` từ `logistics_ext/`. Chỗ nào dưới đây ghi "VI PHẠM F-01" là ảnh chụp
+> lịch sử trước khi dọn.
+
+
 > Tài liệu này mô tả một kiến trúc **khả dĩ, dài hạn**, KHÔNG phải việc cần làm ngay. Khuyến nghị
 > thật sự (có nên làm hay không, làm tới đâu) nằm ở `docs/migration/migration-plan.md` — đọc file
 > đó trước khi quyết định bất kỳ việc gì từ tài liệu này.
@@ -49,7 +58,7 @@ sẽ phải cắt ngang các hàm đang gọi lẫn nhau rất tự nhiên — x
 Giữ nguyên 2 CSDL SQLite tách biệt như hiện tại — đây đã là một ranh giới domain rõ ràng và đúng
 đắn, không cần gộp:
 - `backend/app` sở hữu `trips.db` (trạng thái chuyến đi thời gian thực của hệ gốc).
-- `logistics_ext` sở hữu `logistics_ext.db` (15 bảng nghiệp vụ mở rộng).
+- `logistics_ext` sở hữu `logistics_ext.db` (19 bảng nghiệp vụ mở rộng, theo `core/db.py`).
 
 Không domain nào trong `logistics_ext` nên có CSDL SQLite riêng của chính nó — ở quy mô hiện tại
 (1 tiến trình, 1 CSDL, giao dịch nằm trong cùng kết nối), việc tách CSDL theo domain chỉ hợp lý khi

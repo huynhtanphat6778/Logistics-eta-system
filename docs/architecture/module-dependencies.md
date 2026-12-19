@@ -1,5 +1,14 @@
 # Quy tắc phụ thuộc giữa module — kiến trúc đích
 
+> **Trạng thái (cập nhật 19/12/2026, AUD-018):** đã áp dụng tới Phase 4. `services/` nay tách thành 8 gói con
+> (`authentication`, `decision_support`, `fleet_management`, `risk_management`, `route_optimization`,
+> `shared`, `shipment_management`, `tracking`); tên file phẳng cũ (`orders.py`, `routes.py`, `reopt.py`, `accounts.py`...)
+> trong tài liệu này là tên trước Phase 4, nay là `orders_service.py`, `routes_service.py`, `reopt_service.py`,
+> `authentication/service.py`... Các vi phạm F-01..F-04 đã được dọn ở Phase 3: ngoài `adapters/legacy_eta.py` và
+> `main.py:19` không còn import `app`/`src` từ `logistics_ext/`. Chỗ nào dưới đây ghi "VI PHẠM F-01" là ảnh chụp
+> lịch sử trước khi dọn.
+
+
 > Thiết kế tương lai; áp dụng ngay cả khi KHÔNG tách domain (xem `migration-plan.md`), vì đây là
 > các quy tắc kỷ luật phụ thuộc, độc lập với việc có tổ chức lại thư mục hay không.
 

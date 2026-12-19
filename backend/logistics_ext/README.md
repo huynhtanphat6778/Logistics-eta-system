@@ -2,7 +2,7 @@
 
 Gói này **chạy cạnh** hệ thống ETA có sẵn và **không sửa** `app/`, `src/`, `eta_model/`, `data/`, `gps_data/` hay `frontend/`.
 Nó chỉ gọi các hàm công khai của hệ thống cũ (tạo chuyến, nhận GPS + tính ETA bằng ML, tối ưu tuyến)
-và lưu dữ liệu nghiệp vụ vào SQLite riêng (`EXT_DB_PATH`, mặc định `logistics_ext/data/logistics_ext.db`).
+và lưu dữ liệu nghiệp vụ vào SQLite riêng (`EXT_DB_PATH`, mặc định `backend/logistics_ext/core/data/logistics_ext.db`, tính từ `core/db.py`; file bị gitignore. Khi khởi động, log in đường dẫn tuyệt đối và số tài khoản; nếu 0 tài khoản sẽ có cảnh báo kèm cách đặt `EXT_ADMIN_USER`/`EXT_ADMIN_PASSWORD`).
 
 ## Chạy
 ```bash

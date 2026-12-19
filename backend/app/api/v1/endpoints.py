@@ -215,6 +215,10 @@ class TrafficSummaryResponse(BaseModel):
     total_records: int
     data: List[TrafficSummaryItem]
     source: str = "TRAFFIC_OBSERVATIONS_CSV"
+    # AUD-026: tỷ lệ dòng mô phỏng của tập đang trả về; "simulated" | "mixed" | "measured" | "none"
+    data_source: str = "none"
+    is_simulated: bool = False
+    simulated_ratio: Optional[float] = None
     selection_reason: str
 
 
@@ -286,9 +290,14 @@ def get_traffic_summary(
                 observation_count=int(row['obs_count'])
             ))
 
+        sim = pd.to_numeric(df['is_simulated'], errors='coerce').fillna(1).astype(bool) if 'is_simulated' in df else None
+        ratio = float(sim.mean()) if sim is not None and len(sim) else 1.0  # thiếu cột -> coi là mô phỏng
         return TrafficSummaryResponse(
             total_records=len(items),
             data=items,
+            data_source="simulated" if ratio == 1.0 else "measured" if ratio == 0.0 else "mixed",
+            is_simulated=ratio > 0.0,
+            simulated_ratio=round(ratio, 4),
             selection_reason=f"Tổng hợp thành công dữ liệu giao thông cho {len(items)} đoạn đường."
         )
     except (OSError, ValueError, KeyError) as e:

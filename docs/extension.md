@@ -111,7 +111,7 @@ loại xe tải ngay trong máy định tuyến. **Tile OpenGIS chỉ là nền 
 | Thành phần | Nơi ở | Phụ thuộc |
 |---|---|---|
 | Vẽ bản đồ | `frontend/src/components/map/*` (MapLibre + tile OpenGIS) | chỉ đọc JSON từ API |
-| Tính đường | `osm/routing/*` (OSRM) | không biết gì về bản đồ |
+| Tính đường | `osm/routing/*` (OSRM; ETA, so sánh tuyến) và `backend/src/osrm_client.py` (retry/backoff; nhiều điểm, reopt) — hai client, chung `OSRM_BASE_URL` (AUD-019) | không biết gì về bản đồ |
 | Theo dõi GPS | `app/services/trip_state_service.py`, `logistics_ext/services/tracking/` | bộ lưu trạng thái không gọi OSRM; nhưng endpoint nhận GPS gọi ETA (OSRM + ML) đồng bộ ngay trong request |
 | Dự báo ETA | `app/services/realtime_eta_service.py` + `eta_model/` | gọi OSRM, dự phòng khi OSRM lỗi |
 | Tối ưu tuyến | `logistics_ext/services/route_optimization/*`, `/api/v1/multistop` | gọi OSRM (ma trận) |

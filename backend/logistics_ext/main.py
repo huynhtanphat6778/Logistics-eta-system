@@ -78,6 +78,19 @@ def bootstrap_demo_customer() -> None:
     accounts.create_user(db, username=DEMO_USERNAME, password=DEMO_PASSWORD, role="customer", full_name="Tài khoản Demo")
 
 
+def log_accounts_status(db=None) -> None:
+    """AUD-005: ghi đường dẫn CSDL tài khoản đang dùng; cảnh báo khi 0 tài khoản (vd. DB mới/rỗng do
+    đổi EXT_DB_PATH hoặc chạy từ thư mục khác) để lỗi "mất tài khoản" lộ ra ngay lúc khởi động."""
+    db = db or get_db()
+    path = db.path if db.path == ":memory:" else str(Path(db.path).resolve())
+    n = db.one("SELECT COUNT(*) AS n FROM users")["n"]
+    logger.info("CSDL tài khoản: %s (%d tài khoản)", path, n)
+    if n == 0:
+        logger.warning(
+            "CSDL tài khoản %s chưa có tài khoản nào. Nếu trước đây đã có, kiểm tra EXT_DB_PATH/thư mục chạy. "
+            "Để tạo admin đầu tiên, đặt EXT_ADMIN_USER và EXT_ADMIN_PASSWORD rồi khởi động lại.", path)
+
+
 @app.exception_handler(ExtError)
 async def _ext_error(request: Request, exc: ExtError):
     return JSONResponse(status_code=exc.status, content={"detail": exc.detail})
@@ -123,6 +136,7 @@ app.mount("/ext", StaticFiles(directory=str(Path(__file__).parent / "web"), html
 bootstrap_admin()
 bootstrap_staff()
 bootstrap_demo_customer()
+log_accounts_status()
 
 
 # ==========================================

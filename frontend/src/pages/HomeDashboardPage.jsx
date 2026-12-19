@@ -45,14 +45,14 @@ const TRIP_STATUS_META = {
   PLANNED: { label: "Chưa xuất phát", dot: "bg-warning", badge: "warning" },
 };
 
-const RANGE_OPTIONS = [
-  { id: "today", label: "Hôm nay", factor: 1.0, target: 28 },
-  { id: "7d", label: "7 ngày", factor: 0.96, target: 27 },
-  { id: "30d", label: "30 ngày", factor: 0.92, target: 26 },
-];
+const NO_DATA = "Chưa có dữ liệu";
+
+// Chỉ dùng số từ API; thiếu dữ liệu thì null và giao diện hiện "Chưa có dữ liệu" (AUD-029).
+const avgOf = (rows) =>
+  rows.length ? rows.reduce((a, r) => a + (Number(r.avg_speed_kmh) || 0), 0) / rows.length : null;
 
 // Smooth SVG Area Chart inspired by Orbit CRM & Nexa Dashboards
-function SmoothAreaChart({ points, targetSpeed, onSelectSlot }) {
+function SmoothAreaChart({ points, onSelectSlot }) {
   const [hoverIdx, setHoverIdx] = useState(null);
   const w = 560;
   const h = 210;
@@ -61,12 +61,11 @@ function SmoothAreaChart({ points, targetSpeed, onSelectSlot }) {
   const innerW = w - padX * 2;
   const innerH = h - padY * 2;
 
-  const maxVal = Math.max(45, ...points.map((p) => Math.max(p.actual, p.baseline)));
+  const maxVal = Math.max(45, ...points.map((p) => p.actual));
   const coords = points.map((p, i) => ({
     ...p,
     x: padX + (i / Math.max(points.length - 1, 1)) * innerW,
     yActual: padY + innerH - (p.actual / maxVal) * innerH,
-    yBase: padY + innerH - (p.baseline / maxVal) * innerH,
   }));
 
   const buildSmoothPath = (pts, key) => {
@@ -83,7 +82,6 @@ function SmoothAreaChart({ points, targetSpeed, onSelectSlot }) {
   };
 
   const linePath = buildSmoothPath(coords, "yActual");
-  const basePath = buildSmoothPath(coords, "yBase");
   const areaPath = coords.length
     ? `${linePath} L ${coords[coords.length - 1].x} ${h - padY} L ${coords[0].x} ${h - padY} Z`
     : "";
@@ -96,9 +94,6 @@ function SmoothAreaChart({ points, targetSpeed, onSelectSlot }) {
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5 font-medium">
             <span className="bg-primary size-2.5 rounded-full" /> Tốc độ thực tế (km/h)
-          </span>
-          <span className="text-muted-foreground flex items-center gap-1.5">
-            <span className="border-muted-foreground/60 w-3 border-t-2 border-dashed" /> Mục tiêu {targetSpeed} km/h
           </span>
         </div>
         {active && (
@@ -133,14 +128,6 @@ function SmoothAreaChart({ points, targetSpeed, onSelectSlot }) {
           );
         })}
 
-        <path
-          d={basePath}
-          fill="none"
-          stroke="var(--muted-foreground)"
-          strokeOpacity="0.45"
-          strokeWidth="1.75"
-          strokeDasharray="4 4"
-        />
         <path d={areaPath} fill="url(#etaAreaGrad)" />
         <path d={linePath} fill="none" stroke="var(--primary)" strokeWidth="2.5" strokeLinecap="round" />
 
@@ -266,10 +253,10 @@ function StatusDonut({ segments, total, activeStatus, onToggleStatus }) {
 }
 
 export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpenTraffic }) {
-  const [range, setRange] = useState("7d");
   const [statusFilter, setStatusFilter] = useState(null);
   const [trips, setTrips] = useState([]);
   const [trafficRows, setTrafficRows] = useState([]);
+  const [trafficSimulated, setTrafficSimulated] = useState(false);
   const [metrics, setMetrics] = useState(null);
 
   useEffect(() => {
@@ -277,14 +264,15 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
       .then((d) => setTrips(Array.isArray(d) ? d : []))
       .catch(() => {});
     getTrafficSummary({})
-      .then((d) => setTrafficRows(d?.data || []))
+      .then((d) => {
+        setTrafficRows(d?.data || []);
+        setTrafficSimulated(Boolean(d?.is_simulated));
+      })
       .catch(() => {});
     getModelMetrics()
       .then((d) => setMetrics(d))
       .catch(() => {});
   }, []);
-
-  const activeRange = RANGE_OPTIONS.find((r) => r.id === range) || RANGE_OPTIONS[1];
 
   const tripStats = useMemo(() => {
     const inTransit = trips.filter((t) => t.status === "IN_TRANSIT").length;
@@ -304,36 +292,27 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
   }, [trips, statusFilter]);
 
   const avgTrafficSpeed = useMemo(() => {
-    if (!trafficRows.length) return (24.5 * activeRange.factor).toFixed(1);
-    const sum = trafficRows.reduce((acc, r) => acc + (Number(r.avg_speed_kmh) || 0), 0);
-    return ((sum / trafficRows.length) * activeRange.factor).toFixed(1);
-  }, [trafficRows, activeRange]);
+    const avg = avgOf(trafficRows);
+    return avg == null ? null : avg.toFixed(1);
+  }, [trafficRows]);
 
-  const chartPoints = useMemo(() => {
-    const fallback = [31, 18, 26, 16, 24, 34];
-    return TIME_SLOTS_ORDER.map((slot, idx) => {
-      const matched = trafficRows.filter((r) => r.time_slot === slot.key);
-      const raw = matched.length
-        ? matched.reduce((a, r) => a + (Number(r.avg_speed_kmh) || 0), 0) / matched.length
-        : fallback[idx];
-      return { ...slot, actual: raw * activeRange.factor, baseline: activeRange.target };
-    });
-  }, [trafficRows, activeRange]);
+  const chartPoints = useMemo(
+    () =>
+      TIME_SLOTS_ORDER.map((slot) => ({
+        ...slot,
+        actual: avgOf(trafficRows.filter((r) => r.time_slot === slot.key)),
+      })).filter((p) => p.actual != null),
+    [trafficRows],
+  );
 
   const corridorPerf = useMemo(() => {
     return ["R1", "R2", "R3"].map((routeId) => {
-      const rows = trafficRows.filter((r) => r.route_id === routeId);
-      const rawAvg = rows.length
-        ? rows.reduce((a, r) => a + (Number(r.avg_speed_kmh) || 0), 0) / rows.length
-        : routeId === "R1"
-          ? 24.5
-          : routeId === "R2"
-            ? 21.2
-            : 27.8;
-      const avg = rawAvg * activeRange.factor;
-      return { routeId, avg: Number(avg.toFixed(1)), pct: Math.min(100, Math.round((avg / 40) * 100)) };
+      const avg = avgOf(trafficRows.filter((r) => r.route_id === routeId));
+      return avg == null
+        ? { routeId, avg: null, pct: 0 }
+        : { routeId, avg: Number(avg.toFixed(1)), pct: Math.min(100, Math.round((avg / 40) * 100)) };
     });
-  }, [trafficRows, activeRange]);
+  }, [trafficRows]);
 
   const newModel = metrics?.metrics?.time_split?.overall?.rf_new_ratio;
   const donutSegments = [
@@ -388,28 +367,11 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
             Xin chào, {user?.fullName || "Điều phối viên"} 👋
           </h1>
           <p className="text-muted-foreground text-sm">
-            Tổng quan hiệu suất vận hành ({activeRange.label.toLowerCase()}) · {user?.company || "TP.HCM Control Tower"}
+            Tổng quan hiệu suất vận hành · {user?.company || "TP.HCM Control Tower"}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="bg-muted flex rounded-lg p-1" role="group" aria-label="Khoảng thời gian">
-            {RANGE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setRange(opt.id)}
-                className={cn(
-                  "rounded-md px-3 py-1 text-xs font-medium transition-all",
-                  range === opt.id
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
           <Button onClick={() => onNavigate("routes")}>
             <Plus className="size-4" />
             Lập tuyến mới
@@ -469,11 +431,15 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
               </span>
             </CardDescription>
             <CardTitle className="font-mono text-3xl font-bold tabular-nums">
-              {avgTrafficSpeed} <span className="text-muted-foreground text-base font-medium">km/h</span>
+              {avgTrafficSpeed ?? "—"} <span className="text-muted-foreground text-base font-medium">km/h</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="flex items-center gap-2 px-5 text-xs">
-            <span className="text-muted-foreground">{trafficRows.length || 18} đoạn đường giám sát</span>
+            <span className="text-muted-foreground">
+              {trafficRows.length
+                ? `${trafficRows.length} đoạn đường${trafficSimulated ? " · dữ liệu mô phỏng" : ""}`
+                : NO_DATA}
+            </span>
           </CardContent>
         </Card>
 
@@ -509,7 +475,10 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
         <Card className="shadow-xs">
           <CardHeader>
             <CardTitle>Tốc độ lưu thông theo khung giờ</CardTitle>
-            <CardDescription>Bấm vào một điểm trên biểu đồ để xem chi tiết khung giờ đó</CardDescription>
+            <CardDescription>
+              Bấm vào một điểm trên biểu đồ để xem chi tiết khung giờ đó
+              {trafficSimulated && " · Dữ liệu mô phỏng"}
+            </CardDescription>
             <CardAction>
               <Button variant="ghost" size="sm" className="text-xs" onClick={() => onNavigate("traffic")}>
                 Chi tiết <ArrowUpRight className="size-3.5" />
@@ -517,11 +486,14 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
             </CardAction>
           </CardHeader>
           <CardContent>
-            <SmoothAreaChart
-              points={chartPoints}
-              targetSpeed={activeRange.target}
-              onSelectSlot={(slotKey) => onOpenTraffic?.({ route: "all", slot: slotKey })}
-            />
+            {chartPoints.length ? (
+              <SmoothAreaChart
+                points={chartPoints}
+                onSelectSlot={(slotKey) => onOpenTraffic?.({ route: "all", slot: slotKey })}
+              />
+            ) : (
+              <p className="text-muted-foreground py-10 text-center text-sm">{NO_DATA}</p>
+            )}
           </CardContent>
         </Card>
 
@@ -653,7 +625,9 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
                 >
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-mono font-semibold">Tuyến {c.routeId}</span>
-                    <span className="text-muted-foreground font-mono tabular-nums">{c.avg} km/h →</span>
+                    <span className="text-muted-foreground font-mono tabular-nums">
+                      {c.avg == null ? NO_DATA : `${c.avg} km/h`} →
+                    </span>
                   </div>
                   <div className="bg-muted h-2 overflow-hidden rounded-full">
                     <div className="bg-primary h-full rounded-full" style={{ width: `${c.pct}%` }} />
@@ -713,7 +687,7 @@ export default function HomeDashboardPage({ user, onNavigate, onOpenTrip, onOpen
           <CardDescription>
             {isStaffOrAdmin
               ? `${fleetRoutes.length} tuyến đang chạy/chờ xuất phát · vị trí GPS cập nhật mỗi 12 giây`
-              : "Các điểm trung chuyển chính và hành lang giao hàng đang giám sát"}
+              : "Bản đồ minh hoạ: các điểm mẫu, không phải dữ liệu vận hành thật"}
           </CardDescription>
           <CardAction>
             <Button variant="outline" size="sm" onClick={() => onNavigate("tracking")}>
